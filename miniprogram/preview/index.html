@@ -274,6 +274,8 @@
     <button class="active" onclick="setDevice(390, 844, this)">19.5:9 (iPhone)</button>
     <button onclick="setDevice(360, 800, this)">20:9 (全面屏)</button>
     <button onclick="setDevice(520, 760, this)">平板竖窗</button>
+    <button onclick="focusSingleRoom()">单房满屏</button>
+    <button onclick="showOverview()">三房全景</button>
     <button onclick="cycleAtm()">切换时段光影</button>
     <button onclick="giftDebug()">+500便便&升星</button>
   </div>
@@ -395,6 +397,16 @@
       syncHud();
     };
 
+    window.focusSingleRoom = function () {
+      renderer.focusOnRoom('living', false);
+      showToast('已切换：单房满屏视角');
+    };
+
+    window.showOverview = function () {
+      renderer.fitOverview(false);
+      showToast('已切换：三房全景视角');
+    };
+
     window.giftDebug = function () {
       engine.state.happyPoop += 500;
       engine.addHouseExp(engine.state.houseExpMax);
@@ -470,9 +482,7 @@
         syncHud();
       } else if (q.type === 'buy_furniture') openModal('shop');
       else if (q.type === 'unlock_room') {
-        const rm = engine.getRoomById('wheel_room');
-        const wg = engine.worldGridOf(rm.id, rm.cols / 2, rm.rows / 2);
-        renderer.focusOnGrid(wg.gx, wg.gy);
+        renderer.focusOnRoom('wheel_room', false);
       } else if (q.type === 'recruit_rat') openModal('rats');
       else focusRat('');
     };

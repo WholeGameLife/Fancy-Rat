@@ -287,9 +287,7 @@ Page({
     } else if (q.type === 'buy_furniture') {
       this.openModal({ currentTarget: { dataset: { modal: 'shop' } } });
     } else if (q.type === 'unlock_room') {
-      const wheel = this.engine.getRoomById('wheel_room');
-      const wg = this.engine.worldGridOf(wheel.id, wheel.cols / 2, wheel.rows / 2);
-      this.renderer.focusOnGrid(wg.gx, wg.gy);
+      this.renderer.focusOnRoom('wheel_room', false);
     } else if (q.type === 'recruit_rat') {
       this.openModal({ currentTarget: { dataset: { modal: 'rats' } } });
     } else {
@@ -413,6 +411,7 @@ Page({
   onResetProgress() {
     this.engine = new EngineMod.FancyRatGameEngine(EngineMod.createInitialState(Date.now()));
     this.renderer.engine = this.engine;
+    this.renderer.focusOnRoom('living', true);
     this.saveState();
     this.syncHudData();
     this.closeModal();

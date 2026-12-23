@@ -11,6 +11,12 @@
   const STORAGE_KEY = 'fancy_rat_verify_state_v1';
   const MAX_OFFLINE_SECONDS = 8 * 3600;
 
+  const ROOM_LAYOUT_BLUEPRINTS = {
+    living: { originX: 0, originY: 0, cols: 10, rows: 10 },
+    wheel_room: { originX: 0, originY: -8, cols: 8, rows: 8 },
+    storage: { originX: -8, originY: 0, cols: 8, rows: 8 }
+  };
+
   function clamp(val, min, max) {
     return Math.max(min, Math.min(max, val));
   }
@@ -44,8 +50,8 @@
           unlockCost: 0,
           originX: 0,
           originY: 0,
-          cols: 6,
-          rows: 6,
+          cols: 10,
+          rows: 10,
           floorStyle: 'checker',
           wallAccent: 'mint'
         },
@@ -56,9 +62,9 @@
           requiredLevel: 2,
           unlockCost: 300,
           originX: 0,
-          originY: -5,
-          cols: 5,
-          rows: 5,
+          originY: -8,
+          cols: 8,
+          rows: 8,
           floorStyle: 'wood',
           wallAccent: 'cream'
         },
@@ -68,30 +74,30 @@
           unlocked: false,
           requiredLevel: 3,
           unlockCost: 500,
-          originX: -5,
+          originX: -8,
           originY: 0,
-          cols: 5,
-          rows: 5,
+          cols: 8,
+          rows: 8,
           floorStyle: 'wood',
           wallAccent: 'coral'
         }
       ],
       furniture: [
-        { instanceId: 'f_1', itemId: 'food_bowl', roomId: 'living', gridX: 1, gridY: 1 },
-        { instanceId: 'f_2', itemId: 'water_bottle', roomId: 'living', gridX: 3, gridY: 0 },
-        { instanceId: 'f_3', itemId: 'cozy_nest', roomId: 'living', gridX: 4, gridY: 1 },
-        { instanceId: 'f_4', itemId: 'paper_tube', roomId: 'living', gridX: 1, gridY: 4 },
-        { instanceId: 'f_5', itemId: 'chew_wood', roomId: 'living', gridX: 4, gridY: 4 }
+        { instanceId: 'f_1', itemId: 'food_bowl', roomId: 'living', gridX: 3, gridY: 3 },
+        { instanceId: 'f_2', itemId: 'water_bottle', roomId: 'living', gridX: 4, gridY: 2 },
+        { instanceId: 'f_3', itemId: 'cozy_nest', roomId: 'living', gridX: 5, gridY: 3 },
+        { instanceId: 'f_4', itemId: 'paper_tube', roomId: 'living', gridX: 3, gridY: 7 },
+        { instanceId: 'f_5', itemId: 'chew_wood', roomId: 'living', gridX: 5, gridY: 6 }
       ],
       rats: [
         {
           ratId: 'rat_naitang',
           templateId: 'naitang',
           roomId: 'living',
-          x: 2.5,
-          y: 2.5,
-          targetX: 2.5,
-          targetY: 2.5,
+          x: 4.8,
+          y: 4.9,
+          targetX: 4.8,
+          targetY: 4.9,
           facing: 1,
           satiety: 62,
           water: 58,
@@ -105,7 +111,7 @@
         }
       ],
       poopDrops: [
-        { id: 'poop_init_1', roomId: 'living', x: 3.1, y: 3.3, value: 24, bornAt: ts }
+        { id: 'poop_init_1', roomId: 'living', x: 5.5, y: 5.4, value: 24, bornAt: ts }
       ],
       questIndex: 0,
       questProgress: 0,
@@ -134,11 +140,58 @@
   class FancyRatGameEngine {
     constructor(savedState) {
       this.state = savedState || createInitialState(Date.now());
+      this.migrateRoomDimensions();
       this.uidCounter = 100;
       this.poopSpawnTimer = 6.5;
       this.attrDecayTimer = 0;
       this.eventTimer = 14;
       this.pendingFocus = null;
+    }
+
+    migrateRoomDimensions() {
+      if (!this.state || !Array.isArray(this.state.rooms)) return;
+      for (const room of this.state.rooms) {
+        const bp = ROOM_LAYOUT_BLUEPRINTS[room.id];
+        if (!bp) continue;
+        const oldCols = room.cols || bp.cols;
+        const oldRows = room.rows || bp.rows;
+        if (oldCols === bp.cols && oldRows === bp.rows && room.originX === bp.originX && room.originY === bp.originY) {
+          continue;
+        }
+        const shiftX = Math.floor((bp.cols - oldCols) / 2);
+        const shiftY = Math.floor((bp.rows - oldRows) / 2);
+        room.originX = bp.originX;
+        room.originY = bp.originY;
+        room.cols = bp.cols;
+        room.rows = bp.rows;
+
+        if (Array.isArray(this.state.furniture)) {
+          for (const f of this.state.furniture) {
+            if (f.roomId === room.id) {
+              f.gridX = clamp((f.gridX || 0) + shiftX, 0, bp.cols - 1);
+              f.gridY = clamp((f.gridY || 0) + shiftY, 0, bp.rows - 1);
+            }
+          }
+        }
+        if (Array.isArray(this.state.rats)) {
+          for (const rat of this.state.rats) {
+            if (rat.roomId === room.id) {
+              rat.x = clamp((rat.x || 2.5) + shiftX, 0.8, bp.cols - 0.8);
+              rat.y = clamp((rat.y || 2.5) + shiftY, 0.8, bp.rows - 0.8);
+              rat.targetX = clamp((rat.targetX || rat.x) + shiftX, 0.8, bp.cols - 0.8);
+              rat.targetY = clamp((rat.targetY || rat.y) + shiftY, 0.8, bp.rows - 0.8);
+            }
+          }
+        }
+        if (Array.isArray(this.state.poopDrops)) {
+          for (const drop of this.state.poopDrops) {
+            if (drop.roomId === room.id) {
+              drop.x = clamp((drop.x || 2.5) + shiftX, 0.8, bp.cols - 0.8);
+              drop.y = clamp((drop.y || 2.5) + shiftY, 0.8, bp.rows - 0.8);
+            }
+          }
+        }
+      }
     }
 
     nextId(prefix) {
@@ -409,20 +462,36 @@
       const unlockedRooms = this.state.rooms.filter((r) => r.unlocked);
       let spot = null;
       for (const room of unlockedRooms) {
-        const occupied = new Set(
-          this.state.furniture
-            .filter((f) => f.roomId === room.id)
-            .map((f) => f.gridX + ',' + f.gridY)
-        );
-        for (let gy = 0; gy < room.rows; gy += 1) {
-          for (let gx = 0; gx < room.cols; gx += 1) {
-            if (!occupied.has(gx + ',' + gy)) {
-              spot = { roomId: room.id, gridX: gx, gridY: gy };
-              break;
+        const roomFurniture = this.state.furniture.filter((f) => f.roomId === room.id);
+        const occupied = new Set(roomFurniture.map((f) => f.gridX + ',' + f.gridY));
+        const cx = (room.cols - 1) * 0.5;
+        const cy = (room.rows - 1) * 0.5;
+        let best = null;
+        let bestScore = -Infinity;
+        for (let gy = 1; gy < room.rows - 1; gy += 1) {
+          for (let gx = 1; gx < room.cols - 1; gx += 1) {
+            if (occupied.has(gx + ',' + gy)) continue;
+            let minDist = 6;
+            for (const f of roomFurniture) {
+              const d = Math.hypot(gx - f.gridX, gy - f.gridY);
+              if (d < minDist) minDist = d;
+            }
+            const distToCenter = Math.hypot(gx - cx, gy - cy);
+            const score = Math.min(minDist, 3.2) * 2.2 - distToCenter * 0.45;
+            if (score > bestScore) {
+              bestScore = score;
+              best = { roomId: room.id, gridX: gx, gridY: gy };
             }
           }
-          if (spot) break;
         }
+        if (!best) {
+          for (let gy = 0; gy < room.rows && !best; gy += 1) {
+            for (let gx = 0; gx < room.cols && !best; gx += 1) {
+              if (!occupied.has(gx + ',' + gy)) best = { roomId: room.id, gridX: gx, gridY: gy };
+            }
+          }
+        }
+        spot = best;
         if (spot) break;
       }
       if (!spot) {
@@ -466,8 +535,8 @@
           instanceId: this.nextId('f'),
           itemId: 'wheel_basic',
           roomId: 'wheel_room',
-          gridX: 2,
-          gridY: 1
+          gridX: 4,
+          gridY: 3
         });
         this.unlockBehavior('bh_wheel');
       } else if (room.id === 'storage') {
@@ -475,8 +544,8 @@
           instanceId: this.nextId('f'),
           itemId: 'storage_box',
           roomId: 'storage',
-          gridX: 1,
-          gridY: 1
+          gridX: 3,
+          gridY: 3
         });
       }
       this.addHouseExp(55);
@@ -485,7 +554,7 @@
       this.spawnBurst(room.id, room.cols / 2, room.rows / 2, 'star', 14);
       this.spawnFloatingText(room.id, room.cols / 2, room.rows / 2, '解锁「' + room.name + '」!', '#E88B2E');
       this.pushFeed('新空间「' + room.name + '」整理完毕，鼠鼠们可以去玩啦！', this.state.rats[0]?.ratId);
-      this.pendingFocus = this.worldGridOf(room.id, room.cols / 2, room.rows / 2);
+      this.pendingFocus = { ...this.worldGridOf(room.id, room.cols / 2, room.rows / 2), roomId: room.id, fitRoom: true };
       this.state.revision += 1;
       return { ok: true, room };
     }
@@ -499,14 +568,17 @@
         return { ok: false, reason: '开心便便不足（需要 ' + tpl.recruitCost + '）' };
       }
       this.state.happyPoop -= tpl.recruitCost;
+      const living = this.getRoomById('living');
+      const spawnX = clamp(living.cols * 0.5 + (Math.random() - 0.5) * 2.6, 1.2, living.cols - 1.2);
+      const spawnY = clamp(living.rows * 0.5 + (Math.random() - 0.5) * 2.6, 1.2, living.rows - 1.2);
       const newRat = {
         ratId: 'rat_' + tpl.id,
         templateId: tpl.id,
         roomId: 'living',
-        x: 2 + Math.random() * 2,
-        y: 2 + Math.random() * 2,
-        targetX: 2.5,
-        targetY: 2.5,
+        x: spawnX,
+        y: spawnY,
+        targetX: spawnX,
+        targetY: spawnY,
         facing: 1,
         satiety: 80,
         water: 80,
@@ -606,12 +678,13 @@
         this.poopSpawnTimer = 9 + Math.random() * 6;
         const rat = this.state.rats[Math.floor(Math.random() * this.state.rats.length)];
         if (rat) {
+          const ratRoom = this.getRoomById(rat.roomId);
           const val = Math.max(12, Math.round(this.getHourlyRate() / 8));
           this.state.poopDrops.push({
             id: this.nextId('poop'),
             roomId: rat.roomId,
-            x: clamp(rat.x + (Math.random() - 0.5) * 0.7, 0.6, 4.4),
-            y: clamp(rat.y + (Math.random() - 0.5) * 0.7, 0.6, 4.4),
+            x: clamp(rat.x + (Math.random() - 0.5) * 0.8, 0.8, ratRoom.cols - 0.8),
+            y: clamp(rat.y + (Math.random() - 0.5) * 0.8, 0.8, ratRoom.rows - 0.8),
             value: val,
             bornAt: now
           });

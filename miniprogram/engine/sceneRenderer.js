@@ -9,11 +9,12 @@
   'use strict';
 
   const TILE_W = 96;
-  const TILE_H = 48;
+  const TILE_H = 52;
   const HALF_W = TILE_W / 2;
   const HALF_H = TILE_H / 2;
-  const WALL_H = 74;
-  const WALL_THICK = 14;
+  const WALL_H = 98;
+  const WALL_THICK = 16;
+  const RIM_H = 22;
   const C = Theme.COLORS;
 
   function drawRoundRect(ctx, x, y, w, h, r) {
@@ -37,50 +38,182 @@
       this.width = 375;
       this.height = 667;
       this.time = 0;
+      this.activeRoomId = 'living';
       this.camera = {
         panX: 0,
-        panY: 42,
-        zoom: 0.72,
+        panY: 0,
+        zoom: 0.92,
         targetPanX: 0,
-        targetPanY: 42,
-        targetZoom: 0.72
+        targetPanY: 0,
+        targetZoom: 0.92
       };
       this.hitTargets = [];
+    }
+
+    getRoomWorldBounds(room) {
+      const ox = room.originX;
+      const oy = room.originY;
+      const cols = room.cols;
+      const rows = room.rows;
+      const minX = (ox - (oy + rows)) * HALF_W - WALL_THICK;
+      const maxX = ((ox + cols) - oy) * HALF_W + WALL_THICK;
+      const minY = (ox + oy) * HALF_H - WALL_H - WALL_THICK;
+      const maxY = (ox + cols + oy + rows) * HALF_H + RIM_H;
+      return {
+        minX,
+        maxX,
+        minY,
+        maxY,
+        width: maxX - minX,
+        height: maxY - minY,
+        centerX: (minX + maxX) * 0.5,
+        centerY: (minY + maxY) * 0.5
+      };
+    }
+
+    getWorldBounds() {
+      const rooms = this.engine.state.rooms || [];
+      if (!rooms.length) {
+        return { minX: -500, maxX: 500, minY: -200, maxY: 600, width: 1000, height: 800, centerX: 0, centerY: 200 };
+      }
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const room of rooms) {
+        const b = this.getRoomWorldBounds(room);
+        if (b.minX < minX) minX = b.minX;
+        if (b.maxX > maxX) maxX = b.maxX;
+        if (b.minY < minY) minY = b.minY;
+        if (b.maxY > maxY) maxY = b.maxY;
+      }
+      return {
+        minX,
+        maxX,
+        minY,
+        maxY,
+        width: maxX - minX,
+        height: maxY - minY,
+        centerX: (minX + maxX) * 0.5,
+        centerY: (minY + maxY) * 0.5
+      };
+    }
+
+    clampPan(panX, panY, zoom) {
+      const wb = this.getWorldBounds();
+      const padX = Math.max(120, this.width * 0.25);
+      const padY = Math.max(120, this.height * 0.22);
+      const minPanX = -wb.maxX * zoom - padX;
+      const maxPanX = -wb.minX * zoom + padX;
+      const minPanY = -wb.maxY * zoom - padY;
+      const maxPanY = -wb.minY * zoom + padY;
+      return {
+        panX: Math.max(minPanX, Math.min(maxPanX, panX)),
+        panY: Math.max(minPanY, Math.min(maxPanY, panY))
+      };
+    }
+
+    computeRoomFit(room) {
+      const b = this.getRoomWorldBounds(room);
+      const topSafe = Math.min(118, this.height * 0.14);
+      const bottomSafe = Math.min(96, this.height * 0.115);
+      const stageHeight = Math.max(240, this.height - topSafe - bottomSafe);
+      const aspect = this.width / Math.max(1, this.height);
+      const zoomByStageH = (stageHeight * 1.08) / Math.max(1, b.height);
+      const zoomByFullW = (this.width * 0.96) / Math.max(1, b.width);
+      const targetZoom = aspect >= 0.85
+        ? Math.max(0.55, Math.min(1.25, Math.min(zoomByStageH, zoomByFullW * 1.15)))
+        : Math.max(0.72, Math.min(1.16, zoomByStageH));
+
+      const stageCenterY = topSafe + stageHeight * 0.5;
+      const baseAnchorY = this.height * 0.5;
+      const rawPanX = -b.centerX * targetZoom;
+      const rawPanY = -b.centerY * targetZoom + (stageCenterY - baseAnchorY);
+      const clamped = this.clampPan(rawPanX, rawPanY, targetZoom);
+      return {
+        zoom: targetZoom,
+        panX: clamped.panX,
+        panY: clamped.panY
+      };
+    }
+
+    focusOnRoom(roomOrId, immediate) {
+      const room = typeof roomOrId === 'string'
+        ? this.engine.getRoomById(roomOrId)
+        : (roomOrId || this.engine.getRoomById(this.activeRoomId || 'living'));
+      if (!room) return;
+      this.activeRoomId = room.id;
+      const fit = this.computeRoomFit(room);
+      this.camera.targetZoom = fit.zoom;
+      this.camera.targetPanX = fit.panX;
+      this.camera.targetPanY = fit.panY;
+      if (immediate) {
+        this.camera.zoom = fit.zoom;
+        this.camera.panX = fit.panX;
+        this.camera.panY = fit.panY;
+      }
+    }
+
+    fitOverview(immediate) {
+      const wb = this.getWorldBounds();
+      const topSafe = Math.min(110, this.height * 0.13);
+      const bottomSafe = Math.min(100, this.height * 0.12);
+      const stageHeight = Math.max(240, this.height - topSafe - bottomSafe);
+      const zoomW = (this.width * 0.86) / Math.max(1, wb.width);
+      const zoomH = (stageHeight * 0.88) / Math.max(1, wb.height);
+      const targetZoom = Math.max(0.20, Math.min(0.85, Math.min(zoomW, zoomH)));
+      const stageCenterY = topSafe + stageHeight * 0.5;
+      const rawPanX = -wb.centerX * targetZoom;
+      const rawPanY = -wb.centerY * targetZoom + (stageCenterY - this.height * 0.5);
+      const clamped = this.clampPan(rawPanX, rawPanY, targetZoom);
+      this.camera.targetZoom = targetZoom;
+      this.camera.targetPanX = clamped.panX;
+      this.camera.targetPanY = clamped.panY;
+      if (immediate) {
+        this.camera.zoom = targetZoom;
+        this.camera.panX = clamped.panX;
+        this.camera.panY = clamped.panY;
+      }
     }
 
     resize(width, height) {
       this.width = Math.max(1, width);
       this.height = Math.max(1, height);
-      const baseZoom = Math.max(0.56, Math.min(0.95, this.width / 520));
-      this.camera.zoom = baseZoom;
-      this.camera.targetZoom = baseZoom;
+      this.focusOnRoom(this.activeRoomId || 'living', true);
     }
 
     panBy(dx, dy) {
-      const limX = 320;
-      const limY = 280;
-      this.camera.panX = Math.max(-limX, Math.min(limX, this.camera.panX + dx));
-      this.camera.panY = Math.max(-limY, Math.min(limY, this.camera.panY + dy));
+      const clamped = this.clampPan(this.camera.panX + dx, this.camera.panY + dy, this.camera.zoom);
+      this.camera.panX = clamped.panX;
+      this.camera.panY = clamped.panY;
       this.camera.targetPanX = this.camera.panX;
       this.camera.targetPanY = this.camera.panY;
     }
 
     zoomBy(factor) {
-      const next = Math.max(0.5, Math.min(1.45, this.camera.zoom * factor));
+      const prevZoom = this.camera.zoom;
+      const next = Math.max(0.20, Math.min(1.65, prevZoom * factor));
+      const ratio = next / Math.max(0.01, prevZoom);
+      const clamped = this.clampPan(this.camera.panX * ratio, this.camera.panY * ratio, next);
       this.camera.zoom = next;
       this.camera.targetZoom = next;
+      this.camera.panX = clamped.panX;
+      this.camera.panY = clamped.panY;
+      this.camera.targetPanX = clamped.panX;
+      this.camera.targetPanY = clamped.panY;
     }
 
     focusOnGrid(gx, gy) {
       const rawX = (gx - gy) * HALF_W;
       const rawY = (gx + gy) * HALF_H;
-      this.camera.targetPanX = Math.max(-320, Math.min(320, -rawX * this.camera.zoom));
-      this.camera.targetPanY = Math.max(-260, Math.min(260, -rawY * this.camera.zoom + 30));
+      const clamped = this.clampPan(-rawX * this.camera.zoom, -rawY * this.camera.zoom + 16, this.camera.zoom);
+      this.camera.targetPanX = clamped.panX;
+      this.camera.targetPanY = clamped.panY;
     }
 
     gridToScreen(gx, gy) {
       const cx = this.width * 0.5 + this.camera.panX;
-      const cy = this.height * 0.44 + this.camera.panY;
+      const cy = this.height * 0.5 + this.camera.panY;
       return {
         x: cx + (gx - gy) * HALF_W * this.camera.zoom,
         y: cy + (gx + gy) * HALF_H * this.camera.zoom
@@ -103,7 +236,11 @@
       this.hitTargets = [];
 
       if (this.engine.pendingFocus) {
-        this.focusOnGrid(this.engine.pendingFocus.gx, this.engine.pendingFocus.gy);
+        if (this.engine.pendingFocus.fitRoom && this.engine.pendingFocus.roomId) {
+          this.focusOnRoom(this.engine.pendingFocus.roomId, false);
+        } else {
+          this.focusOnGrid(this.engine.pendingFocus.gx, this.engine.pendingFocus.gy);
+        }
         this.engine.pendingFocus = null;
       }
 
@@ -159,7 +296,7 @@
       }
 
       for (const room of rooms) {
-        this.drawRoomFrontRim(ctx, room);
+        this.drawRoomFrontRim(ctx, room, rooms);
         if (!room.unlocked) {
           this.drawRoomLockBadge(ctx, room);
         }
@@ -175,14 +312,14 @@
       const z = this.camera.zoom;
       ctx.save();
       ctx.fillStyle = C.grassLight;
-      const p1 = this.gridToScreen(-2, -7.5);
+      const p1 = this.gridToScreen(-3, -11.5);
       ctx.beginPath();
-      ctx.ellipse(p1.x, p1.y, 290 * z, 110 * z, -0.1, 0, Math.PI * 2);
+      ctx.ellipse(p1.x, p1.y, 380 * z, 140 * z, -0.1, 0, Math.PI * 2);
       ctx.fill();
 
       const tufts = [
-        [-5.5, -3.5], [-1.5, -7.2], [4.5, -6.5], [7.2, -1.2],
-        [-6.5, 4.2], [7.4, 5.2], [2.2, 7.6], [-2.8, 7.2]
+        [-10.2, -5.5], [-4.5, -10.8], [4.5, -10.2], [11.4, -3.2],
+        [-10.5, 6.2], [11.8, 6.8], [4.2, 11.8], [-3.8, 11.2]
       ];
       ctx.strokeStyle = C.grassShadow;
       ctx.lineWidth = Math.max(1.5, 2 * z);
@@ -210,9 +347,10 @@
       }
 
       const backTrees = [
-        { gx: -1.6, gy: -6.8, s: 1.05 },
-        { gx: 2.2, gy: -7.2, s: 1.2 },
-        { gx: -6.6, gy: -1.6, s: 0.95 }
+        { gx: -3.2, gy: -10.8, s: 1.15 },
+        { gx: 4.0, gy: -10.6, s: 1.28 },
+        { gx: -10.8, gy: -2.4, s: 1.05 },
+        { gx: -10.6, gy: 4.5, s: 1.12 }
       ];
       for (const tree of backTrees) {
         const pt = this.gridToScreen(tree.gx, tree.gy);
@@ -223,8 +361,14 @@
 
     drawForegroundTrees(ctx) {
       const z = this.camera.zoom;
-      const pt = this.gridToScreen(7.2, 2.2);
-      this.drawPuffyTree(ctx, pt.x, pt.y, 0.9 * z);
+      const frontTrees = [
+        { gx: 12.2, gy: 4.4, s: 0.98 },
+        { gx: 3.8, gy: 12.4, s: 0.95 }
+      ];
+      for (const tree of frontTrees) {
+        const pt = this.gridToScreen(tree.gx, tree.gy);
+        this.drawPuffyTree(ctx, pt.x, pt.y, tree.s * z);
+      }
     }
 
     drawPuffyTree(ctx, x, y, s) {
@@ -318,15 +462,40 @@
             ctx.strokeStyle = 'rgba(90, 64, 50, 0.14)';
             ctx.lineWidth = Math.max(1, 1.2 * z);
             ctx.stroke();
+          } else if (room.unlocked) {
+            ctx.strokeStyle = 'rgba(90, 64, 50, 0.06)';
+            ctx.lineWidth = Math.max(0.8, 1 * z);
+            ctx.stroke();
           }
         }
       }
 
+      if (room.unlocked) {
+        const wallShadeL0 = this.gridToScreen(ox, oy);
+        const wallShadeL1 = this.gridToScreen(ox, oy + rows);
+        const wallShadeL2 = this.gridToScreen(ox + 0.55, oy + rows);
+        const wallShadeL3 = this.gridToScreen(ox + 0.55, oy + 0.55);
+        const wallShadeR2 = this.gridToScreen(ox + cols, oy + 0.55);
+        const wallShadeR1 = this.gridToScreen(ox + cols, oy);
+        ctx.fillStyle = 'rgba(90, 64, 50, 0.07)';
+        ctx.beginPath();
+        ctx.moveTo(wallShadeL0.x, wallShadeL0.y);
+        ctx.lineTo(wallShadeL1.x, wallShadeL1.y);
+        ctx.lineTo(wallShadeL2.x, wallShadeL2.y);
+        ctx.lineTo(wallShadeL3.x, wallShadeL3.y);
+        ctx.lineTo(wallShadeR2.x, wallShadeR2.y);
+        ctx.lineTo(wallShadeR1.x, wallShadeR1.y);
+        ctx.closePath();
+        ctx.fill();
+      }
+
       if (room.unlocked && room.id === 'living') {
-        const r0 = this.gridToScreen(ox + 1.4, oy + 1.5);
-        const r1 = this.gridToScreen(ox + 4.4, oy + 1.5);
-        const r2 = this.gridToScreen(ox + 4.4, oy + 4.2);
-        const r3 = this.gridToScreen(ox + 1.4, oy + 4.2);
+        const padX = cols * 0.22;
+        const padY = rows * 0.22;
+        const r0 = this.gridToScreen(ox + padX, oy + padY);
+        const r1 = this.gridToScreen(ox + cols - padX, oy + padY);
+        const r2 = this.gridToScreen(ox + cols - padX, oy + rows - padY);
+        const r3 = this.gridToScreen(ox + padX, oy + rows - padY);
         ctx.fillStyle = C.rugBg;
         ctx.strokeStyle = '#89B8B8';
         ctx.lineWidth = Math.max(1.5, 2.5 * z);
@@ -339,10 +508,12 @@
         ctx.fill();
         ctx.stroke();
 
-        const ir0 = this.gridToScreen(ox + 1.65, oy + 1.75);
-        const ir1 = this.gridToScreen(ox + 4.15, oy + 1.75);
-        const ir2 = this.gridToScreen(ox + 4.15, oy + 3.95);
-        const ir3 = this.gridToScreen(ox + 1.65, oy + 3.95);
+        const inX = padX + 0.35;
+        const inY = padY + 0.35;
+        const ir0 = this.gridToScreen(ox + inX, oy + inY);
+        const ir1 = this.gridToScreen(ox + cols - inX, oy + inY);
+        const ir2 = this.gridToScreen(ox + cols - inX, oy + rows - inY);
+        const ir3 = this.gridToScreen(ox + inX, oy + rows - inY);
         ctx.strokeStyle = C.rugStripe;
         ctx.lineWidth = Math.max(2, 3.2 * z);
         ctx.beginPath();
@@ -352,11 +523,62 @@
         ctx.lineTo(ir3.x, ir3.y);
         ctx.closePath();
         ctx.stroke();
+
+        const cr0 = this.gridToScreen(ox + cols * 0.36, oy + rows * 0.36);
+        const cr1 = this.gridToScreen(ox + cols * 0.64, oy + rows * 0.36);
+        const cr2 = this.gridToScreen(ox + cols * 0.64, oy + rows * 0.64);
+        const cr3 = this.gridToScreen(ox + cols * 0.36, oy + rows * 0.64);
+        ctx.fillStyle = 'rgba(255, 248, 232, 0.38)';
+        ctx.beginPath();
+        ctx.moveTo(cr0.x, cr0.y);
+        ctx.lineTo(cr1.x, cr1.y);
+        ctx.lineTo(cr2.x, cr2.y);
+        ctx.lineTo(cr3.x, cr3.y);
+        ctx.closePath();
+        ctx.fill();
+      } else if (room.unlocked) {
+        const pad = 1.6;
+        const m0 = this.gridToScreen(ox + pad, oy + pad);
+        const m1 = this.gridToScreen(ox + cols - pad, oy + pad);
+        const m2 = this.gridToScreen(ox + cols - pad, oy + rows - pad);
+        const m3 = this.gridToScreen(ox + pad, oy + rows - pad);
+        ctx.fillStyle = room.id === 'wheel_room' ? 'rgba(248, 206, 94, 0.25)' : 'rgba(234, 157, 130, 0.24)';
+        ctx.strokeStyle = 'rgba(90, 64, 50, 0.16)';
+        ctx.lineWidth = Math.max(1.2, 2 * z);
+        ctx.beginPath();
+        ctx.moveTo(m0.x, m0.y);
+        ctx.lineTo(m1.x, m1.y);
+        ctx.lineTo(m2.x, m2.y);
+        ctx.lineTo(m3.x, m3.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      if (room.unlocked && this.engine.state.atmosphere === 'day') {
+        const sunBands = [
+          [0.18, 0.38],
+          [0.54, 0.74]
+        ];
+        ctx.fillStyle = 'rgba(255, 250, 224, 0.24)';
+        for (const band of sunBands) {
+          const s0 = this.gridToScreen(ox + 0.15, oy + rows * band[0]);
+          const s1 = this.gridToScreen(ox + 0.15, oy + rows * band[1]);
+          const s2 = this.gridToScreen(ox + cols * 0.36, oy + rows * band[1] + 0.55);
+          const s3 = this.gridToScreen(ox + cols * 0.36, oy + rows * band[0] + 0.55);
+          ctx.beginPath();
+          ctx.moveTo(s0.x, s0.y);
+          ctx.lineTo(s1.x, s1.y);
+          ctx.lineTo(s2.x, s2.y);
+          ctx.lineTo(s3.x, s3.y);
+          ctx.closePath();
+          ctx.fill();
+        }
       }
 
       if (!room.unlocked) {
-        const c1 = this.gridToScreen(ox + 1.6, oy + 2.0);
-        const c2 = this.gridToScreen(ox + 3.3, oy + 2.6);
+        const c1 = this.gridToScreen(ox + cols * 0.3, oy + rows * 0.38);
+        const c2 = this.gridToScreen(ox + cols * 0.66, oy + rows * 0.58);
         ctx.strokeStyle = '#6E6960';
         ctx.lineWidth = Math.max(1.4, 2 * z);
         ctx.beginPath();
@@ -413,6 +635,18 @@
       ctx.fill();
       ctx.stroke();
 
+      if (room.unlocked && room.wallAccent === 'mint') {
+        ctx.fillStyle = '#A8CC98';
+        ctx.beginPath();
+        ctx.moveTo(top.x, top.y - wh * 0.42);
+        ctx.lineTo(right.x, right.y - wh * 0.42);
+        ctx.lineTo(right.x, right.y);
+        ctx.lineTo(top.x, top.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
       ctx.fillStyle = room.unlocked ? C.wallTop : '#DFDAD0';
       ctx.beginPath();
       ctx.moveTo(top.x, top.y - wh - wt);
@@ -433,36 +667,103 @@
       ctx.stroke();
 
       if (room.unlocked) {
-        const w1 = this.gridToScreen(ox, oy + rows * 0.25);
-        const w2 = this.gridToScreen(ox, oy + rows * 0.52);
-        ctx.fillStyle = this.engine.state.atmosphere === 'night' ? '#5874A8' : '#A8DCE8';
-        ctx.strokeStyle = C.trunk;
-        ctx.lineWidth = Math.max(2, 4 * z);
-        ctx.beginPath();
-        ctx.moveTo(w1.x, w1.y - wh * 0.78);
-        ctx.lineTo(w2.x, w2.y - wh * 0.78);
-        ctx.lineTo(w2.x, w2.y - wh * 0.42);
-        ctx.lineTo(w1.x, w1.y - wh * 0.42);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.strokeStyle = C.ink;
-        ctx.lineWidth = Math.max(1.2, 2 * z);
-        ctx.stroke();
+        const winSpans = [
+          [0.18, 0.38],
+          [0.54, 0.74]
+        ];
+        for (const span of winSpans) {
+          const w1 = this.gridToScreen(ox, oy + rows * span[0]);
+          const w2 = this.gridToScreen(ox, oy + rows * span[1]);
+          const wm = this.gridToScreen(ox, oy + rows * ((span[0] + span[1]) * 0.5));
+          ctx.fillStyle = this.engine.state.atmosphere === 'night'
+            ? '#526B9E'
+            : (this.engine.state.atmosphere === 'dusk' ? '#F3B891' : '#A8DCE8');
+          ctx.strokeStyle = C.trunk;
+          ctx.lineWidth = Math.max(2, 3.8 * z);
+          ctx.beginPath();
+          ctx.moveTo(w1.x, w1.y - wh * 0.80);
+          ctx.lineTo(w2.x, w2.y - wh * 0.80);
+          ctx.lineTo(w2.x, w2.y - wh * 0.46);
+          ctx.lineTo(w1.x, w1.y - wh * 0.46);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
 
-        const p1 = this.gridToScreen(ox + cols * 0.35, oy);
-        const p2 = this.gridToScreen(ox + cols * 0.55, oy);
+          ctx.strokeStyle = C.uiCream;
+          ctx.lineWidth = Math.max(1.2, 2 * z);
+          ctx.beginPath();
+          ctx.moveTo(wm.x, wm.y - wh * 0.80);
+          ctx.lineTo(wm.x, wm.y - wh * 0.46);
+          ctx.moveTo(w1.x, w1.y - wh * 0.63);
+          ctx.lineTo(w2.x, w2.y - wh * 0.63);
+          ctx.stroke();
+
+          ctx.strokeStyle = C.ink;
+          ctx.lineWidth = Math.max(1.2, 2 * z);
+          ctx.beginPath();
+          ctx.moveTo(w1.x, w1.y - wh * 0.80);
+          ctx.lineTo(w2.x, w2.y - wh * 0.80);
+          ctx.lineTo(w2.x, w2.y - wh * 0.46);
+          ctx.lineTo(w1.x, w1.y - wh * 0.46);
+          ctx.closePath();
+          ctx.stroke();
+        }
+
+        const p1 = this.gridToScreen(ox + cols * 0.22, oy);
+        const p2 = this.gridToScreen(ox + cols * 0.38, oy);
         ctx.fillStyle = '#F7D794';
         ctx.strokeStyle = C.ink;
         ctx.lineWidth = Math.max(1.4, 2.2 * z);
         ctx.beginPath();
-        ctx.moveTo(p1.x, p1.y - wh * 0.72);
-        ctx.lineTo(p2.x, p2.y - wh * 0.72);
-        ctx.lineTo(p2.x, p2.y - wh * 0.44);
-        ctx.lineTo(p1.x, p1.y - wh * 0.44);
+        ctx.moveTo(p1.x, p1.y - wh * 0.78);
+        ctx.lineTo(p2.x, p2.y - wh * 0.78);
+        ctx.lineTo(p2.x, p2.y - wh * 0.48);
+        ctx.lineTo(p1.x, p1.y - wh * 0.48);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+
+        const p3 = this.gridToScreen(ox + cols * 0.46, oy);
+        const p4 = this.gridToScreen(ox + cols * 0.62, oy);
+        ctx.fillStyle = '#EBC4A4';
+        ctx.beginPath();
+        ctx.moveTo(p3.x, p3.y - wh * 0.74);
+        ctx.lineTo(p4.x, p4.y - wh * 0.74);
+        ctx.lineTo(p4.x, p4.y - wh * 0.50);
+        ctx.lineTo(p3.x, p3.y - wh * 0.50);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        const lampPos = this.gridToScreen(ox + cols * 0.76, oy);
+        ctx.fillStyle = C.accentYellow;
+        ctx.beginPath();
+        ctx.arc(lampPos.x, lampPos.y - wh * 0.68, 6.5 * z, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        if (room.id === 'living') {
+          const wheelRoom = this.engine.getRoomById('wheel_room');
+          const d1 = this.gridToScreen(ox + cols * 0.66, oy);
+          const d2 = this.gridToScreen(ox + cols * 0.84, oy);
+          ctx.fillStyle = (wheelRoom && wheelRoom.unlocked) ? '#8B684C' : '#C99666';
+          ctx.strokeStyle = C.ink;
+          ctx.lineWidth = Math.max(1.6, 2.4 * z);
+          ctx.beginPath();
+          ctx.moveTo(d1.x, d1.y);
+          ctx.lineTo(d1.x, d1.y - wh * 0.56);
+          ctx.lineTo(d2.x, d2.y - wh * 0.56);
+          ctx.lineTo(d2.x, d2.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          if (!wheelRoom || !wheelRoom.unlocked) {
+            ctx.fillStyle = C.accentYellow;
+            ctx.beginPath();
+            ctx.arc((d1.x + d2.x) * 0.5 + 8 * z, (d1.y + d2.y) * 0.5 - wh * 0.25, 3 * z, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
       }
 
       ctx.strokeStyle = C.ink;
@@ -477,39 +778,57 @@
       ctx.restore();
     }
 
-    drawRoomFrontRim(ctx, room) {
+    drawRoomFrontRim(ctx, room, allRooms) {
       const z = this.camera.zoom;
       const ox = room.originX;
       const oy = room.originY;
       const left = this.gridToScreen(ox, oy + room.rows);
       const bottom = this.gridToScreen(ox + room.cols, oy + room.rows);
       const right = this.gridToScreen(ox + room.cols, oy);
-      const rimH = 18 * z;
+      const rimH = RIM_H * z;
+
+      const roomsList = allRooms || this.engine.state.rooms || [];
+      const hasFrontLeftNeighbor = roomsList.some((other) => (
+        other.id !== room.id &&
+        other.originY === oy + room.rows &&
+        other.originX < ox + room.cols &&
+        other.originX + other.cols > ox
+      ));
+      const hasFrontRightNeighbor = roomsList.some((other) => (
+        other.id !== room.id &&
+        other.originX === ox + room.cols &&
+        other.originY < oy + room.rows &&
+        other.originY + other.rows > oy
+      ));
 
       ctx.save();
       ctx.strokeStyle = C.ink;
       ctx.lineWidth = Math.max(1.8, 2.5 * z);
       ctx.lineJoin = 'round';
 
-      ctx.fillStyle = room.unlocked ? C.wallCoral : '#ABA49A';
-      ctx.beginPath();
-      ctx.moveTo(left.x, left.y);
-      ctx.lineTo(bottom.x, bottom.y);
-      ctx.lineTo(bottom.x, bottom.y + rimH);
-      ctx.lineTo(left.x, left.y + rimH);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      if (!hasFrontLeftNeighbor) {
+        ctx.fillStyle = room.unlocked ? C.wallCoral : '#ABA49A';
+        ctx.beginPath();
+        ctx.moveTo(left.x, left.y);
+        ctx.lineTo(bottom.x, bottom.y);
+        ctx.lineTo(bottom.x, bottom.y + rimH);
+        ctx.lineTo(left.x, left.y + rimH);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
 
-      ctx.fillStyle = room.unlocked ? '#D8866C' : '#969087';
-      ctx.beginPath();
-      ctx.moveTo(bottom.x, bottom.y);
-      ctx.lineTo(right.x, right.y);
-      ctx.lineTo(right.x, right.y + rimH);
-      ctx.lineTo(bottom.x, bottom.y + rimH);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      if (!hasFrontRightNeighbor) {
+        ctx.fillStyle = room.unlocked ? '#D8866C' : '#969087';
+        ctx.beginPath();
+        ctx.moveTo(bottom.x, bottom.y);
+        ctx.lineTo(right.x, right.y);
+        ctx.lineTo(right.x, right.y + rimH);
+        ctx.lineTo(bottom.x, bottom.y + rimH);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -563,7 +882,7 @@
     }
 
     drawFurniture(ctx, x, y, inst) {
-      const z = this.camera.zoom;
+      const z = this.camera.zoom * 1.22;
       ctx.save();
       ctx.fillStyle = 'rgba(90, 64, 50, 0.16)';
       ctx.beginPath();
@@ -721,7 +1040,7 @@
     }
 
     drawPoopDrop(ctx, x, y, drop) {
-      const z = this.camera.zoom;
+      const z = this.camera.zoom * 1.18;
       const bob = Math.sin(this.time * 4 + drop.x * 3) * 3 * z;
       ctx.save();
       ctx.fillStyle = 'rgba(90, 64, 50, 0.16)';
@@ -762,7 +1081,7 @@
     }
 
     drawRat(ctx, x, y, rat) {
-      const z = this.camera.zoom;
+      const z = this.camera.zoom * 1.24;
       const tpl = this.engine.getTemplate(rat.templateId);
       const hop = rat.action === 'walk'
         ? Math.abs(Math.sin(rat.walkPhase)) * 7 * z
@@ -982,7 +1301,7 @@
         for (const room of rooms) {
           if (!room.unlocked) continue;
           const center = this.gridToScreen(room.originX + room.cols * 0.5, room.originY + room.rows * 0.45);
-          const rad = 160 * z;
+          const rad = Math.max(220, (room.cols + room.rows) * 18) * z;
           const grad = ctx.createRadialGradient(center.x, center.y - 20 * z, 10, center.x, center.y - 20 * z, rad);
           grad.addColorStop(0, 'rgba(255, 226, 150, 0.34)');
           grad.addColorStop(1, 'rgba(255, 226, 150, 0)');

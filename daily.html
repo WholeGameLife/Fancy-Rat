@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>鼠鼠的一天 · 养鼠鼠</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      background: #f6ecd7; color: #583f33;
+      font: 16px system-ui, 'Microsoft YaHei', sans-serif;
+    }
+    main {
+      width: min(100%, 720px, max(360px, 100dvh - 100px));
+      background: #fff9ec; border-radius: 24px; overflow: hidden;
+      box-shadow: 0 12px 42px #62442118;
+    }
+    section { position: relative; }
+    header { position: absolute; top: 4%; left: 5%; }
+    h1 { margin: 0; font-size: clamp(19px, 4vw, 26px); }
+    p { margin: 6px 0; font-size: 15px; }
+    canvas { display: block; width: 100%; height: auto; }
+    footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 4%; }
+    button, select {
+      color: inherit; font: inherit; font-weight: 600; background: #efe2c9;
+      padding: 0 14px; border: 0; border-radius: 16px; min-height: 44px; cursor: pointer;
+    }
+    select { margin-right: auto; }
+    #pause { background: #fad16b; }
+    button[aria-pressed="true"] { background: #bad8ab; }
+    @media (max-width: 520px) {
+      button, select { padding: 0 8px; font-size: 14px; }
+      footer { gap: 5px; padding-inline: 2%; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section>
+      <canvas width="800" height="800" aria-label="鼠鼠在小屋里活动"></canvas>
+      <header><h1>鼠鼠的一天</h1><p id="caption" aria-live="polite"></p></header>
+    </section>
+    <footer>
+      <select aria-label="选择鼠鼠"></select>
+      <button id="walk" aria-pressed="false">循环走路</button>
+      <button id="groom" aria-pressed="false">循环洗脸</button>
+      <button id="replay">重播</button>
+      <button id="pause">暂停</button>
+    </footer>
+  </main>
+  <script src="miniprogram/engine/theme.js"></script>
+  <script src="miniprogram/engine/gameEngine.js"></script>
+  <script src="miniprogram/engine/sceneRenderer.js"></script>
+  <script>
+    'use strict';
+    const { FancyRatGameEngine, walkTo, startAction, ACTION_SECONDS } = FancyRatEngine;
+    const { FancyRatSceneRenderer, createTextureLoader } = FancyRatRenderer;
+    const texture = createTextureLoader(() => new Image(), 'miniprogram/assets/ui/');
+    const ctx = document.querySelector('canvas').getContext('2d');
+    ctx.scale(2, 2);
+    const caption = document.querySelector('#caption');
+    const select = document.querySelector('select');
+    const pause = document.querySelector('#pause');
+    const walk = document.querySelector('#walk');
+    const groom = document.querySelector('#groom');
+    let loop = null;
+    const route = [[9.6, 6.6], [6, 2.4], [3.2, 8.2], [8.6, 8.2], [2.4, 6.6]];
+    for (const template of FancyRatTheme.RAT_TEMPLATES) {
+      select.add(new Option(template.name, template.id));
+    }
+
+    const labels = {
+      idle: '四下看看', walk: '小步探路', sniff: '停下嗅闻', rear: '站起探看',
+      drink: '小口喝水', eat: '捧着慢慢吃', groom: '揉揉小脸', sleep: '蜷身小睡', rest: '趴着歇脚'
+    };
+    let engine, scene, rat, paused, step;
+    // Direct the demo at action boundaries. Walking, arrival and follow-up
+    // actions use the same engine as the live game, in a disposable room.
+    function restart() {
+      engine = new FancyRatGameEngine();
+      engine.state.poopDrops = [];
+      scene = new FancyRatSceneRenderer(engine, texture);
+      scene.resize(400, 400);
+      scene.magnification = 1.23;
+      rat = engine.state.rats[0];
+      rat.templateId = select.value;
+      rat.bubble = null;
+      step = 0;
+      if (loop === groom) {
+        startAction(rat, 'groom', ACTION_SECONDS.groom);
+      } else if (loop === walk) {
+        rat.x = 2.4;
+        rat.y = 6.6;
+        walkTo(rat, ...route[step]);
+      }
+      paused = false;
+      pause.textContent = '暂停';
+    }
+
+    function advance(dt) {
+      if (loop === groom) {
+        if (rat.actionTimer <= dt) startAction(rat, 'groom', ACTION_SECONDS.groom);
+        else engine.tickRat(rat, dt);
+        return;
+      }
+      if (loop === walk) {
+        if (rat.action === 'sniff' && rat.actionAge >= 0.24) {
+          step = (step + 1) % route.length;
+          walkTo(rat, ...route[step]);
+        }
+        engine.tickRat(rat, dt);
+        return;
+      }
+      const ended = rat.actionTimer <= dt;
+      if (step === 0 && ended) {
+        walkTo(rat, 8.3, 7.4);
+        step++;
+      } else if (step === 1 && rat.action === 'sniff' && ended) {
+        startAction(rat, 'rear', ACTION_SECONDS.rear);
+        step++;
+      } else if (step === 2 && rat.action === 'rear' && ended) {
+        engine.visitFurniture(rat, 'water_bottle');
+        step++;
+      } else if (step === 3 && rat.action === 'drink' && ended) {
+        engine.visitFurniture(rat, 'food_bowl');
+        step++;
+      } else if (step === 4 && rat.action === 'idle' && ended) {
+        walkTo(rat, 6.4, 6);
+        step++;
+      } else if (step === 5 && rat.action === 'sniff' && ended) {
+        startAction(rat, 'groom', ACTION_SECONDS.groom);
+        step++;
+      } else if (step === 6 && rat.action === 'groom' && ended) {
+        engine.visitFurniture(rat, 'cozy_nest');
+        step++;
+      } else if (step === 7 && rat.action === 'rest' && ended) {
+        walkTo(rat, 5.8, 5.9);
+        step++;
+      } else if (step === 8 && rat.action === 'sniff' && ended) {
+        rat.facing = 1;
+        startAction(rat, 'idle', ACTION_SECONDS.idle);
+        step = 0;
+      } else {
+        engine.tickRat(rat, dt);
+      }
+    }
+
+    let last = 0;
+    function frame(now) {
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      if (!paused && texture('fancy/' + rat.templateId + '-cycle')) {
+        advance(dt);
+        scene.render(ctx, dt);
+        const label = rat.action === 'groom' && step === 4 ? '饭后洗脸' : labels[rat.action];
+        if (caption.textContent !== label) caption.textContent = label;
+      }
+      requestAnimationFrame(frame);
+    }
+    select.onchange = restart;
+    for (const button of [walk, groom]) {
+      button.onclick = () => {
+        loop = loop === button ? null : button;
+        walk.setAttribute('aria-pressed', loop === walk);
+        groom.setAttribute('aria-pressed', loop === groom);
+        restart();
+      };
+    }
+    document.querySelector('#replay').onclick = restart;
+    pause.onclick = () => {
+      paused = !paused;
+      pause.textContent = paused ? '继续' : '暂停';
+    };
+    restart();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

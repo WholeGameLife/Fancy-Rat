@@ -8,12 +8,6 @@
   'use strict';
 
   const COLORS = {
-    grass: '#BDD17A',
-    grassLight: '#C9DC8B',
-    grassShadow: '#A3BC60',
-    treeLeafLight: '#88BA66',
-    treeLeafMid: '#6FA152',
-    treeLeafDark: '#598842',
     trunk: '#A5754F',
     wallCream: '#FDF4DF',
     wallTop: '#F3E3C2',
@@ -247,7 +241,7 @@
   const QUEST_CHAIN = [
     {
       id: 'q_care_1',
-      title: '点击头顶气泡喂食或照料奶糖',
+      title: '照料奶糖',
       type: 'care',
       target: 2,
       rewardPoop: 90,
@@ -255,7 +249,7 @@
     },
     {
       id: 'q_roam_1',
-      title: '点击右下圆钮体验一次放风',
+      title: '带鼠鼠放风',
       type: 'mode_roam',
       target: 1,
       rewardPoop: 110,
@@ -263,7 +257,7 @@
     },
     {
       id: 'q_buy_1',
-      title: '在商店购买并摆放 1 件新家具',
+      title: '摆放新家具',
       type: 'buy_furniture',
       target: 1,
       rewardPoop: 140,
@@ -271,7 +265,7 @@
     },
     {
       id: 'q_unlock_wheel',
-      title: '小屋达 2 星并解锁右上「跑轮房」',
+      title: '解锁跑轮房',
       type: 'unlock_room',
       target: 1,
       rewardPoop: 220,
@@ -279,7 +273,7 @@
     },
     {
       id: 'q_recruit_1',
-      title: '招募第 2 只新花枝鼠伙伴',
+      title: '领养新伙伴',
       type: 'recruit_rat',
       target: 1,
       rewardPoop: 260,

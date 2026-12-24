@@ -1,256 +1,37 @@
+<template name="control">
+  <view
+    class="control {{item.interactive || item.id === 'paper' ? 'hit' : ''}}"
+    style="left:{{item.x}}px;top:{{item.y}}px;width:{{item.w}}px;height:{{item.h}}px;"
+    data-id="{{item.id}}"
+    aria-label="{{item.label}}"
+    aria-role="{{item.interactive ? 'button' : 'text'}}"
+    hover-class="{{item.interactive && item.id !== 'dismiss' ? 'pressed' : 'none'}}"
+    hover-start-time="0"
+    hover-stay-time="80"
+    bindtap="onControlTap"
+  >
+    <block wx:for="{{item.parts}}" wx:for-item="part" wx:for-index="layer" wx:key="layer">
+      <image
+        wx:if="{{part.asset}}" class="part" mode="scaleToFill"
+        src="/assets/ui/{{part.asset}}.png"
+        style="left:{{part.x}}px;top:{{part.y}}px;width:{{part.w}}px;height:{{part.h}}px;opacity:{{part.opacity}};"
+      />
+      <text
+        wx:else class="part"
+        style="left:{{part.x}}px;top:{{part.y}}px;width:{{part.w}}px;height:{{part.h}}px;line-height:{{part.h}}px;font-size:{{part.font}}px;font-weight:{{part.weight}};color:{{part.color}};"
+      >{{part.value}}</text>
+    </block>
+  </view>
+</template>
+
 <view class="stage">
-  <!-- Full-screen 2.5D Isometric Cutaway Scene -->
   <canvas
-    type="2d"
-    id="sceneCanvas"
-    class="scene-canvas"
+    type="2d" id="sceneCanvas" class="scene-canvas"
     bindtouchstart="onCanvasTouchStart"
     bindtouchmove="onCanvasTouchMove"
     bindtouchend="onCanvasTouchEnd"
-    bindtouchcancel="onCanvasTouchEnd"
+    bindtouchcancel="onCanvasTouchCancel"
   />
-
-  <!-- Zone 1: Top Status Bar (auto-positioned below WeChat capsule) -->
-  <view class="hud-top" style="top: {{hudTopPx}}px;">
-    <view class="level-badge" bindtap="openModal" data-modal="rats">
-      <view class="level-ring">
-        <text class="level-star">★</text>
-        <text class="level-num">{{hud.houseLevel}}</text>
-      </view>
-      <view class="level-exp-bar">
-        <view class="level-exp-fill" style="width: {{hud.houseExpPct}}%;"></view>
-      </view>
-    </view>
-
-    <view class="currency-stack">
-      <view class="pill pill-main">
-        <text class="pill-icon">💩</text>
-        <text class="pill-val">{{hud.happyPoopText}}</text>
-        <view class="pill-plus" bindtap="openModal" data-modal="report">+</view>
-      </view>
-      <view class="pill pill-rate">
-        <text class="pill-rate-icon">📈</text>
-        <text class="pill-rate-val">{{hud.hourlyRateText}}</text>
-      </view>
-    </view>
-
-    <view class="capacity-stack">
-      <view class="pill pill-mini" bindtap="openModal" data-modal="rats">
-        <text class="mini-ic">🐭</text>
-        <text class="mini-val">{{hud.ratCountText}}</text>
-      </view>
-      <view class="pill pill-mini" bindtap="openModal" data-modal="decor">
-        <text class="mini-ic">🏠</text>
-        <text class="mini-val">{{hud.roomCountText}}</text>
-      </view>
-    </view>
-
-    <view class="right-top-col">
-      <view class="pill pill-nut" bindtap="openModal" data-modal="shop">
-        <text class="pill-icon">🥜</text>
-        <text class="pill-val">{{hud.nutTokenText}}</text>
-        <view class="pill-plus">+</view>
-      </view>
-      <view class="btn-gear" bindtap="openModal" data-modal="settings">⚙️</view>
-    </view>
-  </view>
-
-  <!-- Zone 2: Upper-left Live Rat Feed Ticker (max 2) -->
-  <view class="hud-feed" style="top: {{hudTopPx + 74}}px;">
-    <view
-      class="feed-row"
-      wx:for="{{hud.liveFeed}}"
-      wx:key="id"
-      data-rat-id="{{item.ratId}}"
-      bindtap="onFeedTap"
-    >
-      <text class="feed-speaker">📢</text>
-      <text class="feed-text">{{item.text}}</text>
-    </view>
-  </view>
-
-  <!-- Zone 3: Right Collapsible Shortcut Drawer -->
-  <view class="hud-drawer-wrap" style="top: {{hudTopPx + 98}}px;">
-    <view class="drawer-expanded" wx:if="{{!drawerCollapsed}}">
-      <view class="drawer-header" bindtap="openModal" data-modal="report">
-        <text class="drawer-header-ic">🎁</text>
-        <text class="drawer-header-txt">奖励中心</text>
-      </view>
-      <view class="drawer-item" bindtap="openModal" data-modal="report">
-        <text class="drawer-ic">📋</text>
-        <text class="drawer-lbl">报告</text>
-        <view class="red-dot" wx:if="{{hud.hasReportBadge}}">!</view>
-      </view>
-      <view class="drawer-item" bindtap="onCheckInTap">
-        <text class="drawer-ic">📅</text>
-        <text class="drawer-lbl">签到</text>
-        <view class="red-dot" wx:if="{{hud.hasCheckInBadge}}">!</view>
-      </view>
-      <view class="drawer-item" bindtap="openModal" data-modal="codex">
-        <text class="drawer-ic">📖</text>
-        <text class="drawer-lbl">图鉴</text>
-      </view>
-      <view class="drawer-item" bindtap="onCycleAtmosphere">
-        <text class="drawer-ic">{{hud.atmosphere === 'night' ? '🌙' : (hud.atmosphere === 'dusk' ? '🌇' : '☀️')}}</text>
-        <text class="drawer-lbl">时段</text>
-      </view>
-      <view class="drawer-toggle" bindtap="toggleDrawer">▲</view>
-    </view>
-    <view class="drawer-collapsed" wx:else bindtap="toggleDrawer">
-      <text class="drawer-collapsed-ic">🎁</text>
-      <text class="drawer-collapsed-arrow">◀</text>
-      <view class="red-dot" wx:if="{{hud.hasReportBadge || hud.hasCheckInBadge}}">!</view>
-    </view>
-  </view>
-
-  <!-- Zone 4: Bottom-left Main Goal Progress Tracker -->
-  <view
-    class="hud-goal {{hud.quest.claimable ? 'hud-goal-ready' : ''}}"
-    style="bottom: {{hudBottomPx + 82}}px;"
-    bindtap="onGoalTap"
-  >
-    <view class="goal-note">{{hud.quest.claimable ? '✅' : '📝'}}</view>
-    <view class="goal-body">
-      <text class="goal-title">{{hud.quest.title}}</text>
-      <text class="goal-prog">{{hud.quest.claimable ? '点击领取奖励!' : (hud.quest.progress + '/' + hud.quest.target)}}</text>
-    </view>
-  </view>
-
-  <!-- Zone 5: Bottom Navigation Dock + Right Oversized Focal FAB -->
-  <view class="hud-bottom" style="bottom: {{hudBottomPx}}px;">
-    <view class="nav-dock">
-      <view class="nav-btn" bindtap="openModal" data-modal="shop">
-        <text class="nav-ic">🏪</text>
-        <text class="nav-lbl">商店</text>
-      </view>
-      <view class="nav-btn" bindtap="openModal" data-modal="codex">
-        <text class="nav-ic">🔍</text>
-        <text class="nav-lbl">图鉴</text>
-      </view>
-      <view class="nav-btn" bindtap="openModal" data-modal="rats">
-        <text class="nav-ic">🐹</text>
-        <text class="nav-lbl">鼠鼠</text>
-      </view>
-      <view class="nav-btn" bindtap="openModal" data-modal="decor">
-        <text class="nav-ic">🎨</text>
-        <text class="nav-lbl">装修</text>
-      </view>
-    </view>
-
-    <view class="fab-main fab-{{hud.lifeMode}}" bindtap="onFabTap">
-      <view class="fab-inner">
-        <text class="fab-ic">{{hud.lifeMode === 'caged' ? '🏠' : (hud.lifeMode === 'safeRoam' ? '🛡️' : '🐾')}}</text>
-        <text class="fab-lbl">{{hud.lifeModeLabel}}</text>
-      </view>
-    </view>
-  </view>
-
-  <!-- Lightweight Storybook Modal Sheet -->
-  <view class="modal-mask" wx:if="{{activeModal}}" bindtap="closeModal">
-    <view class="modal-card" catchtap="noop">
-      <view class="modal-head">
-        <text class="modal-title">{{modalTitle}}</text>
-        <view class="modal-close" bindtap="closeModal">✕</view>
-      </view>
-
-      <!-- Shop / Decor Panel -->
-      <scroll-view scroll-y class="modal-scroll" wx:if="{{activeModal === 'shop' || activeModal === 'decor'}}">
-        <view class="section-tip" wx:if="{{activeModal === 'decor'}}">
-          已解锁房间：{{hud.roomCountText}} · 拖动画布可点击相邻未解锁房间的「星解锁」牌扩建空间
-        </view>
-        <view class="list-card" wx:for="{{catalog}}" wx:key="id">
-          <view class="list-main">
-            <text class="list-name">{{item.name}} <text class="tag">{{item.category}}</text></text>
-            <text class="list-desc">{{item.desc}}（产率 +{{item.rateBonus}}/时）</text>
-          </view>
-          <view class="btn-action" data-item-id="{{item.id}}" bindtap="onBuyFurniture">
-            💩{{item.price}}
-          </view>
-        </view>
-      </scroll-view>
-
-      <!-- Rats Panel -->
-      <scroll-view scroll-y class="modal-scroll" wx:if="{{activeModal === 'rats'}}">
-        <view class="sub-head">已入住鼠鼠（点击喂食/喝水/摸摸）</view>
-        <view class="rat-card" wx:for="{{ratViews}}" wx:key="ratId">
-          <view class="rat-top">
-            <view class="rat-swatch" style="background: {{item.bodyColor}};"></view>
-            <view class="rat-info">
-              <text class="list-name">{{item.name}} <text class="tag">{{item.personalityTag}}</text></text>
-              <text class="list-desc">饱食 {{item.satiety}} · 饮水 {{item.water}} · 好感 {{item.affection}} · 健康 {{item.health}}</text>
-            </view>
-          </view>
-          <view class="rat-actions">
-            <view class="btn-mini" data-rat-id="{{item.ratId}}" data-act="feed" bindtap="onCareRat">🥕喂食</view>
-            <view class="btn-mini" data-rat-id="{{item.ratId}}" data-act="drink" bindtap="onCareRat">💧饮水</view>
-            <view class="btn-mini" data-rat-id="{{item.ratId}}" data-act="pet" bindtap="onCareRat">💛抚摸</view>
-            <view class="btn-mini" data-rat-id="{{item.ratId}}" data-act="clean" bindtap="onCareRat">✨清洁</view>
-          </view>
-        </view>
-
-        <view class="sub-head">可招募新花枝鼠</view>
-        <view class="list-card" wx:for="{{recruitCandidates}}" wx:key="id">
-          <view class="list-main">
-            <text class="list-name">{{item.name}} <text class="tag">{{item.personalityTag}}</text></text>
-            <text class="list-desc">{{item.clue}}</text>
-          </view>
-          <view class="btn-action" data-tpl-id="{{item.id}}" bindtap="onRecruitRat">
-            💩{{item.recruitCost}}
-          </view>
-        </view>
-      </scroll-view>
-
-      <!-- Codex Panel -->
-      <scroll-view scroll-y class="modal-scroll" wx:if="{{activeModal === 'codex'}}">
-        <view class="section-tip">已发现行为图鉴：{{hud.codexCountText}}</view>
-        <view class="list-card {{item.unlocked ? '' : 'list-locked'}}" wx:for="{{codexList}}" wx:key="id">
-          <view class="list-main">
-            <text class="list-name">{{item.unlocked ? item.title : '？？？待发现行为'}} <text class="tag">{{item.ratName}}</text></text>
-            <text class="list-desc">{{item.hint}}</text>
-          </view>
-          <text class="codex-flag">{{item.unlocked ? '⭐' : '🔒'}}</text>
-        </view>
-      </scroll-view>
-
-      <!-- Offline Life Report Panel -->
-      <view class="modal-body" wx:if="{{activeModal === 'report'}}">
-        <view class="report-box">
-          <text class="report-meta">离线时长 {{offlineReport.offlineMinutes}} 分钟 · 跑轮里程 {{offlineReport.wheelMeters}}m · 最爱 {{offlineReport.favoriteFurniture}}</text>
-          <text class="report-story">{{offlineReport.highlightStory}}</text>
-        </view>
-        <view class="report-actions">
-          <view class="btn-wide {{offlineReport.claimedBase ? 'btn-disabled' : ''}}" bindtap="onClaimReport" data-double="0">
-            {{offlineReport.claimedBase ? '基础收益已领' : ('领取 💩' + offlineReport.baseReward)}}
-          </view>
-          <view class="btn-wide btn-orange {{offlineReport.claimedDouble ? 'btn-disabled' : ''}}" bindtap="onClaimReport" data-double="1">
-            {{offlineReport.claimedDouble ? '双倍加成已领' : ('看激励翻倍 +💩' + offlineReport.baseReward)}}
-          </view>
-        </view>
-      </view>
-
-      <!-- Room Unlock Modal -->
-      <view class="modal-body" wx:if="{{activeModal === 'unlock' && pendingRoom}}">
-        <view class="report-box">
-          <text class="list-name">扩建空间：{{pendingRoom.name}}</text>
-          <text class="report-story">解锁条件：小屋达到 {{pendingRoom.requiredLevel}} 星（当前 {{hud.houseLevel}} 星）且消耗 {{pendingRoom.unlockCost}} 开心便便。解锁后可原地摆放跑轮/储藏家具，提升产出效率！</text>
-        </view>
-        <view class="btn-wide btn-orange" bindtap="onConfirmUnlockRoom">确认解锁（💩{{pendingRoom.unlockCost}}）</view>
-      </view>
-
-      <!-- Settings Modal -->
-      <view class="modal-body" wx:if="{{activeModal === 'settings'}}">
-        <view class="sub-head">《猫咪和汤》式柔和时段氛围</view>
-        <view class="rat-actions">
-          <view class="btn-mini {{hud.atmosphere === 'day' ? 'btn-active' : ''}}" data-atm="day" bindtap="onSetAtmosphere">☀️ 暖阳日间</view>
-          <view class="btn-mini {{hud.atmosphere === 'dusk' ? 'btn-active' : ''}}" data-atm="dusk" bindtap="onSetAtmosphere">🌇 蜜桃黄昏</view>
-          <view class="btn-mini {{hud.atmosphere === 'night' ? 'btn-active' : ''}}" data-atm="night" bindtap="onSetAtmosphere">🌙 静谧夜晚</view>
-        </view>
-        <view class="sub-head">验证调试快捷工具</view>
-        <view class="rat-actions">
-          <view class="btn-mini" bindtap="onDebugGift">+500便便 & 升1星</view>
-          <view class="btn-mini" bindtap="onResetProgress">重置新手体验</view>
-        </view>
-      </view>
-    </view>
-  </view>
+  <template is="control" wx:for="{{markers}}" wx:key="id" data="{{item}}" />
+  <template is="control" wx:for="{{controls}}" wx:key="id" data="{{item}}" />
 </view>

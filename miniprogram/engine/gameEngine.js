@@ -12,10 +12,41 @@
   const MAX_OFFLINE_SECONDS = 8 * 3600;
 
   const ROOM_LAYOUT_BLUEPRINTS = {
-    living: { originX: 0, originY: 0, cols: 10, rows: 10 },
-    wheel_room: { originX: 0, originY: -8, cols: 8, rows: 8 },
-    storage: { originX: -8, originY: 0, cols: 8, rows: 8 }
+    living: { originX: 0, originY: 0, cols: 12, rows: 12 },
+    wheel_room: { originX: 0, originY: -10, cols: 10, rows: 10 },
+    storage: { originX: -10, originY: 0, cols: 10, rows: 10 }
   };
+
+  const RAT_ACTIVITY = {
+    walk: '在小屋里探路', sniff: '停下来嗅了嗅', rear: '站起来闻了闻空气', rest: '趴下歇脚了',
+    sleep: '蜷起来打盹了', groom: '正用小爪揉脸', eat: '在吃零食', drink: '在喝水'
+  };
+
+  // Durations in seconds, shared by the game and the guided preview.
+  const ACTION_SECONDS = {
+    idle: 2.6, rear: 3.8, drink: 4.5, eat: 5.6, wash: 3.9, groom: 6.6, happy: 3.2
+  };
+
+  function startAction(rat, action, duration, visit = null) {
+    rat.afterSnack = action === 'groom' && rat.action === 'eat';
+    rat.waking = action === 'rest' && rat.action === 'sleep';
+    rat.departure = null;
+    rat.action = action;
+    rat.actionAge = 0;
+    rat.actionTimer = duration;
+    rat.visit = visit;
+  }
+
+  function walkTo(rat, x, y, visit = null) {
+    const departure = rat.action === 'walk' ? null : rat.visit;
+    startAction(rat, 'walk', 0, visit);
+    rat.departure = departure;
+    rat.targetX = x;
+    rat.targetY = y;
+    rat.walkDistance = Math.hypot(x - rat.x, y - rat.y);
+    rat.walkStartX = rat.x;
+    rat.walkStartY = rat.y;
+  }
 
   function clamp(val, min, max) {
     return Math.max(min, Math.min(max, val));
@@ -48,10 +79,7 @@
           unlocked: true,
           requiredLevel: 1,
           unlockCost: 0,
-          originX: 0,
-          originY: 0,
-          cols: 10,
-          rows: 10,
+          ...ROOM_LAYOUT_BLUEPRINTS.living,
           floorStyle: 'checker',
           wallAccent: 'mint'
         },
@@ -61,10 +89,7 @@
           unlocked: false,
           requiredLevel: 2,
           unlockCost: 300,
-          originX: 0,
-          originY: -8,
-          cols: 8,
-          rows: 8,
+          ...ROOM_LAYOUT_BLUEPRINTS.wheel_room,
           floorStyle: 'wood',
           wallAccent: 'cream'
         },
@@ -74,30 +99,27 @@
           unlocked: false,
           requiredLevel: 3,
           unlockCost: 500,
-          originX: -8,
-          originY: 0,
-          cols: 8,
-          rows: 8,
+          ...ROOM_LAYOUT_BLUEPRINTS.storage,
           floorStyle: 'wood',
           wallAccent: 'coral'
         }
       ],
       furniture: [
-        { instanceId: 'f_1', itemId: 'food_bowl', roomId: 'living', gridX: 3, gridY: 3 },
-        { instanceId: 'f_2', itemId: 'water_bottle', roomId: 'living', gridX: 4, gridY: 2 },
-        { instanceId: 'f_3', itemId: 'cozy_nest', roomId: 'living', gridX: 5, gridY: 3 },
-        { instanceId: 'f_4', itemId: 'paper_tube', roomId: 'living', gridX: 3, gridY: 7 },
-        { instanceId: 'f_5', itemId: 'chew_wood', roomId: 'living', gridX: 5, gridY: 6 }
+        { instanceId: 'f_1', itemId: 'food_bowl', roomId: 'living', gridX: 1, gridY: 7 },
+        { instanceId: 'f_2', itemId: 'water_bottle', roomId: 'living', gridX: 1, gridY: 4 },
+        { instanceId: 'f_3', itemId: 'cozy_nest', roomId: 'living', gridX: 8, gridY: 1 },
+        { instanceId: 'f_4', itemId: 'paper_tube', roomId: 'living', gridX: 4, gridY: 10 },
+        { instanceId: 'f_5', itemId: 'chew_wood', roomId: 'living', gridX: 10, gridY: 5 }
       ],
       rats: [
         {
           ratId: 'rat_naitang',
           templateId: 'naitang',
           roomId: 'living',
-          x: 4.8,
-          y: 4.9,
-          targetX: 4.8,
-          targetY: 4.9,
+          x: 5.8,
+          y: 5.9,
+          targetX: 5.8,
+          targetY: 5.9,
           facing: 1,
           satiety: 62,
           water: 58,
@@ -105,21 +127,19 @@
           playNeed: 48,
           health: 92,
           action: 'idle',
-          actionTimer: 1.4,
-          walkPhase: 0,
-          bubble: { type: 'hungry', icon: '🥕', label: '想吃零食' }
+          actionTimer: ACTION_SECONDS.idle,
+          bubble: { type: 'hungry', label: '想吃零食' }
         }
       ],
       poopDrops: [
-        { id: 'poop_init_1', roomId: 'living', x: 5.5, y: 5.4, value: 24, bornAt: ts }
+        { id: 'poop_init_1', roomId: 'living', x: 7.6, y: 6.6, value: 24, bornAt: ts }
       ],
       questIndex: 0,
       questProgress: 0,
       questCompletedAll: false,
       discoveredBehaviors: ['bh_eat'],
       liveFeed: [
-        { id: 'feed_1', text: '奶糖在纸筒边偷偷打招呼。', ratId: 'rat_naitang', createdAt: ts },
-        { id: 'feed_2', text: '奶糖肚子咕咕叫，想吃坚果啦！', ratId: 'rat_naitang', createdAt: ts }
+        { id: 'feed_1', text: '奶糖想吃零食了', ratId: 'rat_naitang', createdAt: ts }
       ],
       floatingTexts: [],
       particles: [],
@@ -130,8 +150,7 @@
         favoriteFurniture: '牛皮纸筒',
         highlightStory: '奶糖趁你离开时往纸筒里藏了 3 颗瓜子，还绕着食盆巡逻了两圈。',
         baseReward: 120,
-        claimedBase: false,
-        claimedDouble: false
+        claimedBase: false
       },
       dailyCheckInDone: false
     };
@@ -176,10 +195,12 @@
         if (Array.isArray(this.state.rats)) {
           for (const rat of this.state.rats) {
             if (rat.roomId === room.id) {
-              rat.x = clamp((rat.x || 2.5) + shiftX, 0.8, bp.cols - 0.8);
-              rat.y = clamp((rat.y || 2.5) + shiftY, 0.8, bp.rows - 0.8);
-              rat.targetX = clamp((rat.targetX || rat.x) + shiftX, 0.8, bp.cols - 0.8);
-              rat.targetY = clamp((rat.targetY || rat.y) + shiftY, 0.8, bp.rows - 0.8);
+              const x = rat.x ?? 2.5;
+              const y = rat.y ?? 2.5;
+              rat.x = clamp(x + shiftX, 0.8, bp.cols - 0.8);
+              rat.y = clamp(y + shiftY, 0.8, bp.rows - 0.8);
+              rat.targetX = clamp((rat.targetX ?? x) + shiftX, 0.8, bp.cols - 0.8);
+              rat.targetY = clamp((rat.targetY ?? y) + shiftY, 0.8, bp.rows - 0.8);
             }
           }
         }
@@ -189,6 +210,12 @@
               drop.x = clamp((drop.x || 2.5) + shiftX, 0.8, bp.cols - 0.8);
               drop.y = clamp((drop.y || 2.5) + shiftY, 0.8, bp.rows - 0.8);
             }
+          }
+        }
+        for (const effect of [...(this.state.floatingTexts || []), ...(this.state.particles || [])]) {
+          if (effect.roomId === room.id) {
+            effect.x += shiftX;
+            effect.y += shiftY;
           }
         }
       }
@@ -243,7 +270,10 @@
         };
       }
       const q = Theme.QUEST_CHAIN[this.state.questIndex] || Theme.QUEST_CHAIN[Theme.QUEST_CHAIN.length - 1];
-      const progress = Math.min(this.state.questProgress, q.target);
+      // Players can expand or adopt before the corresponding goal appears.
+      let progress = Math.min(this.state.questProgress, q.target);
+      if (q.id === 'q_unlock_wheel' && this.getRoomById('wheel_room').unlocked) progress = q.target;
+      if (q.type === 'recruit_rat' && this.state.rats.length > 1) progress = q.target;
       return {
         id: q.id,
         title: q.title,
@@ -269,7 +299,7 @@
       if (!q.claimable || q.done) return { ok: false, reason: '目标尚未达成' };
       this.state.happyPoop += q.rewardPoop;
       this.addHouseExp(q.rewardExp);
-      this.pushFeed('目标完成！获得 +' + q.rewardPoop + ' 开心便便与星级经验。', this.state.rats[0]?.ratId);
+      this.pushFeed('目标完成，开心便便 +' + q.rewardPoop, this.state.rats[0]?.ratId);
       if (this.state.questIndex + 1 >= Theme.QUEST_CHAIN.length) {
         this.state.questCompletedAll = true;
       } else {
@@ -287,7 +317,7 @@
         this.state.houseLevel += 1;
         this.state.houseExpMax = Math.round(this.state.houseExpMax * 1.35);
         this.state.nutToken += 5;
-        this.pushFeed('恭喜！小屋升至 ' + this.state.houseLevel + ' 星，赠送 5 颗坚果零食！', this.state.rats[0]?.ratId);
+        this.pushFeed('小屋升至 ' + this.state.houseLevel + ' 星，坚果 +5', this.state.rats[0]?.ratId);
       }
     }
 
@@ -297,7 +327,7 @@
         const meta = Theme.CODEX_BEHAVIORS.find((b) => b.id === behaviorId);
         if (meta) {
           this.addHouseExp(20);
-          this.pushFeed('解锁新行为图鉴：《' + meta.title + '》！', this.state.rats[0]?.ratId);
+          this.pushFeed('新发现：' + meta.title, this.state.rats[0]?.ratId);
         }
       }
     }
@@ -352,21 +382,13 @@
       return this.state.rooms.find((r) => r.id === roomId) || this.state.rooms[0];
     }
 
-    worldGridOf(roomId, localX, localY) {
-      const room = this.getRoomById(roomId);
-      return {
-        gx: room.originX + localX,
-        gy: room.originY + localY
-      };
-    }
-
     cycleLifeMode() {
       const order = ['caged', 'freeRoam', 'safeRoam'];
       const curIdx = order.indexOf(this.state.lifeMode);
       let nextMode = order[(curIdx + 1) % order.length];
       if (nextMode === 'safeRoam' && this.getSafeFacilityCount() < 2) {
         nextMode = 'caged';
-        this.pushFeed('安全放风需要至少 2 件安全/生活设施（如水壶+磨牙木）。', this.state.rats[0]?.ratId);
+        this.pushFeed('安全放风需要两件安全设施', this.state.rats[0]?.ratId);
       }
       this.state.lifeMode = nextMode;
       this.state.revision += 1;
@@ -379,13 +401,12 @@
         if (firstRat) {
           firstRat.playNeed = clamp(firstRat.playNeed - 24, 0, 100);
           firstRat.affection = clamp(firstRat.affection + 8, 0, 100);
-          firstRat.action = 'happy';
-          firstRat.actionTimer = 1.8;
+          startAction(firstRat, 'happy', ACTION_SECONDS.happy);
           this.spawnBurst(firstRat.roomId, firstRat.x, firstRat.y, 'heart', 8);
           this.spawnFloatingText(firstRat.roomId, firstRat.x, firstRat.y, modeNames[nextMode] + '!', '#E87B35');
         }
       }
-      this.pushFeed('已切换至「' + modeNames[nextMode] + '」模式，观察鼠鼠的新反应吧！', firstRat?.ratId);
+      this.pushFeed('已切换至' + modeNames[nextMode], firstRat?.ratId);
       return { ok: true, mode: nextMode, label: modeNames[nextMode] };
     }
 
@@ -399,8 +420,7 @@
       if (actionType === 'feed' || actionType === 'hungry') {
         rat.satiety = clamp(rat.satiety + 28, 0, 100);
         rat.affection = clamp(rat.affection + 6, 0, 100);
-        rat.action = 'eat';
-        rat.actionTimer = 2.4;
+        startAction(rat, 'eat', ACTION_SECONDS.eat);
         text = '饱食 +28';
         burst = 'star';
         this.unlockBehavior('bh_eat');
@@ -408,12 +428,13 @@
       } else if (actionType === 'drink' || actionType === 'thirsty') {
         rat.water = clamp(rat.water + 30, 0, 100);
         rat.health = clamp(rat.health + 5, 0, 100);
-        rat.action = 'drink';
-        rat.actionTimer = 2.0;
+        const approaching = this.visitFurniture(rat, 'water_bottle', true);
+        if (!approaching) startAction(rat, 'drink', ACTION_SECONDS.drink);
         text = '饮水 +30';
         burst = 'star';
-        this.pushFeed(tpl.name + '抱住滚珠水壶咕嘟咕嘟喝水。', rat.ratId);
+        this.pushFeed(tpl.name + (approaching ? '跑去水壶边喝水了。' : '凑过来，小口小口地舔水。'), rat.ratId);
       } else if (actionType === 'clean') {
+        startAction(rat, 'groom', ACTION_SECONDS.groom);
         rat.health = clamp(rat.health + 22, 0, 100);
         rat.affection = clamp(rat.affection + 5, 0, 100);
         text = '健康 +22';
@@ -422,8 +443,7 @@
       } else {
         rat.affection = clamp(rat.affection + 12, 0, 100);
         rat.playNeed = clamp(rat.playNeed - 14, 0, 100);
-        rat.action = 'happy';
-        rat.actionTimer = 1.9;
+        startAction(rat, 'happy', ACTION_SECONDS.happy);
         text = '好感 +12';
         burst = 'heart';
         this.pushFeed(tpl.name + '被轻轻抚摸后发出满足的小吱叫。', rat.ratId);
@@ -453,13 +473,18 @@
       return { ok: true, value: drop.value };
     }
 
-    buyAndPlaceFurniture(itemId) {
+    buyAndPlaceFurniture(itemId, preferredRoomId) {
       const meta = this.getCatalogItem(itemId);
       if (!meta) return { ok: false, reason: '家具不存在' };
       if (this.state.happyPoop < meta.price) {
         return { ok: false, reason: '开心便便不足（需要 ' + meta.price + '）' };
       }
       const unlockedRooms = this.state.rooms.filter((r) => r.unlocked);
+      const preferredIndex = unlockedRooms.findIndex((room) => room.id === preferredRoomId);
+      if (preferredIndex > 0) {
+        const [preferred] = unlockedRooms.splice(preferredIndex, 1);
+        unlockedRooms.unshift(preferred);
+      }
       let spot = null;
       for (const room of unlockedRooms) {
         const roomFurniture = this.state.furniture.filter((f) => f.roomId === room.id);
@@ -513,8 +538,8 @@
       if (meta.id === 'wood_bridge') this.unlockBehavior('bh_bridge');
       this.spawnBurst(spot.roomId, spot.gridX + 0.5, spot.gridY + 0.5, 'star', 12);
       this.spawnFloatingText(spot.roomId, spot.gridX + 0.5, spot.gridY + 0.5, '摆放「' + meta.name + '」', '#4B8E66');
-      this.pushFeed('新家具「' + meta.name + '」已摆放，产率提升至 ' + this.getHourlyRate() + '/时！', this.state.rats[0]?.ratId);
-      this.pendingFocus = this.worldGridOf(spot.roomId, spot.gridX + 0.5, spot.gridY + 0.5);
+      this.pushFeed(meta.name + '已摆好，产出 +' + meta.rateBonus + '/时', this.state.rats[0]?.ratId);
+      this.pendingFocus = { roomId: spot.roomId };
       this.state.revision += 1;
       return { ok: true, instance: inst };
     }
@@ -535,8 +560,8 @@
           instanceId: this.nextId('f'),
           itemId: 'wheel_basic',
           roomId: 'wheel_room',
-          gridX: 4,
-          gridY: 3
+          gridX: Math.floor(room.cols / 2),
+          gridY: Math.floor(room.rows / 2) - 1
         });
         this.unlockBehavior('bh_wheel');
       } else if (room.id === 'storage') {
@@ -544,17 +569,17 @@
           instanceId: this.nextId('f'),
           itemId: 'storage_box',
           roomId: 'storage',
-          gridX: 3,
-          gridY: 3
+          gridX: Math.floor(room.cols / 2) - 1,
+          gridY: Math.floor(room.rows / 2) - 1
         });
       }
       this.addHouseExp(55);
-      this.advanceQuest('unlock_room', 1);
+      if (room.id === 'wheel_room') this.advanceQuest('unlock_room', 1);
       this.spawnBurst(room.id, room.cols / 2, room.rows / 2, 'dust', 18);
       this.spawnBurst(room.id, room.cols / 2, room.rows / 2, 'star', 14);
       this.spawnFloatingText(room.id, room.cols / 2, room.rows / 2, '解锁「' + room.name + '」!', '#E88B2E');
-      this.pushFeed('新空间「' + room.name + '」整理完毕，鼠鼠们可以去玩啦！', this.state.rats[0]?.ratId);
-      this.pendingFocus = { ...this.worldGridOf(room.id, room.cols / 2, room.rows / 2), roomId: room.id, fitRoom: true };
+      this.pushFeed(room.name + '已开放', this.state.rats[0]?.ratId);
+      this.pendingFocus = { roomId: room.id };
       this.state.revision += 1;
       return { ok: true, room };
     }
@@ -586,38 +611,30 @@
         playNeed: 35,
         health: 95,
         action: 'happy',
-        actionTimer: 2.2,
-        walkPhase: 0,
-        bubble: { type: 'pet', icon: '💛', label: '新伙伴报到' }
+        actionTimer: ACTION_SECONDS.happy,
+        bubble: { type: 'pet', label: '新伙伴报到' }
       };
       this.state.rats.push(newRat);
       this.addHouseExp(45);
       this.advanceQuest('recruit_rat', 1);
       this.spawnBurst(newRat.roomId, newRat.x, newRat.y, 'heart', 14);
       this.spawnFloatingText(newRat.roomId, newRat.x, newRat.y, tpl.name + '入住小屋!', '#E86F78');
-      this.pushFeed('新伙伴「' + tpl.name + '」入住小屋啦，快去和它打招呼！', newRat.ratId);
-      this.pendingFocus = this.worldGridOf(newRat.roomId, newRat.x, newRat.y);
+      this.pushFeed(tpl.name + '入住小屋了', newRat.ratId);
+      this.pendingFocus = { roomId: newRat.roomId };
       this.state.revision += 1;
       return { ok: true, rat: newRat };
     }
 
-    claimOfflineReport(isDouble) {
+    claimOfflineReport() {
       const rep = this.state.offlineReport;
-      if (!rep) return { ok: false };
-      if (!isDouble) {
-        if (rep.claimedBase) return { ok: false, reason: '基础收益已领取' };
-        rep.claimedBase = true;
-        this.state.happyPoop += rep.baseReward;
-        this.addHouseExp(25);
-        this.pushFeed('已领取离线生活报告收益 +' + rep.baseReward + ' 开心便便！', this.state.rats[0]?.ratId);
-        return { ok: true, amount: rep.baseReward };
-      }
-      if (rep.claimedDouble) return { ok: false, reason: '双倍加成已领取' };
-      rep.claimedDouble = true;
-      const bonus = rep.baseReward;
-      this.state.happyPoop += bonus;
-      this.pushFeed('已领取激励视频双倍加成 +' + bonus + ' 开心便便！', this.state.rats[0]?.ratId);
-      return { ok: true, amount: bonus };
+      if (!rep || rep.available === false) return { ok: false, reason: '暂无离线记录' };
+      if (rep.claimedBase) return { ok: false, reason: '已经领取了' };
+      rep.claimedBase = true;
+      this.state.happyPoop += rep.baseReward;
+      this.addHouseExp(25);
+      this.state.revision += 1;
+      this.pushFeed('离线收集 +' + rep.baseReward + ' 开心便便', this.state.rats[0]?.ratId);
+      return { ok: true, amount: rep.baseReward };
     }
 
     claimDailyCheckIn() {
@@ -626,7 +643,7 @@
       this.state.happyPoop += 120;
       this.state.nutToken += 6;
       this.addHouseExp(30);
-      this.pushFeed('每日签到成功！获得 +120 开心便便与 6 颗坚果零食。', this.state.rats[0]?.ratId);
+      this.pushFeed('签到成功，便便 +120，坚果 +6', this.state.rats[0]?.ratId);
       return { ok: true };
     }
 
@@ -648,8 +665,7 @@
         favoriteFurniture: '静音大跑轮',
         highlightStory: '在你离开的 ' + mins + ' 分钟里，鼠鼠们安静晒了会儿太阳，还藏起了几颗松子。',
         baseReward,
-        claimedBase: false,
-        claimedDouble: false
+        claimedBase: false
       };
       this.state.lastSettledAt = nowMs;
     }
@@ -658,7 +674,7 @@
       const dt = Math.min(dtSec, 0.1);
       const now = Date.now();
 
-      this.state.liveFeed = this.state.liveFeed.filter((item) => now - item.createdAt < 9500);
+      this.state.liveFeed = this.state.liveFeed.filter((item) => now - item.createdAt < 5000);
 
       for (let i = this.state.floatingTexts.length - 1; i >= 0; i -= 1) {
         const ft = this.state.floatingTexts[i];
@@ -704,67 +720,135 @@
           }
           if (!rat.bubble) {
             if (rat.satiety < 45) {
-              rat.bubble = { type: 'hungry', icon: '🥕', label: '想吃零食' };
+              rat.bubble = { type: 'hungry', label: '想吃零食' };
             } else if (rat.water < 42) {
-              rat.bubble = { type: 'thirsty', icon: '💧', label: '口渴啦' };
+              rat.bubble = { type: 'thirsty', label: '口渴啦' };
             } else if (Math.random() < 0.12) {
-              rat.bubble = { type: 'pet', icon: '💛', label: '求摸摸' };
+              rat.bubble = { type: 'pet', label: '求摸摸' };
             }
           }
         }
       }
 
-      const unlockedRooms = this.state.rooms.filter((r) => r.unlocked);
-      for (const rat of this.state.rats) {
-        rat.actionTimer -= dt;
-        if (rat.action === 'walk') {
-          const dx = rat.targetX - rat.x;
-          const dy = rat.targetY - rat.y;
-          const dist = Math.hypot(dx, dy);
-          const speed = this.state.lifeMode === 'caged' ? 0.95 : 1.35;
-          if (dist < 0.08) {
-            rat.x = rat.targetX;
-            rat.y = rat.targetY;
-            rat.action = Math.random() < 0.35 ? 'sleep' : 'idle';
-            if (rat.action === 'sleep') this.unlockBehavior('bh_sleep');
-            rat.actionTimer = 2.0 + Math.random() * 2.5;
-          } else {
-            rat.x += (dx / dist) * speed * dt;
-            rat.y += (dy / dist) * speed * dt;
-            rat.facing = (dx - dy) >= 0 ? 1 : -1;
-            rat.walkPhase += dt * 11;
-          }
-        } else if (rat.actionTimer <= 0) {
-          const targetRoom = (this.state.lifeMode !== 'caged' && unlockedRooms.length > 1 && Math.random() < 0.35)
-            ? unlockedRooms[Math.floor(Math.random() * unlockedRooms.length)]
-            : this.getRoomById(rat.roomId);
-          if (targetRoom.id !== rat.roomId) {
-            rat.roomId = targetRoom.id;
-            rat.x = targetRoom.cols * 0.5;
-            rat.y = targetRoom.rows * 0.5;
-          }
-          rat.targetX = 0.7 + Math.random() * (targetRoom.cols - 1.4);
-          rat.targetY = 0.7 + Math.random() * (targetRoom.rows - 1.4);
-          rat.action = 'walk';
-          rat.actionTimer = 5.0;
-        }
-      }
+      for (const rat of this.state.rats) this.tickRat(rat, dt);
 
       this.eventTimer -= dt;
       if (this.eventTimer <= 0) {
         this.eventTimer = 16 + Math.random() * 10;
         const rat = this.state.rats[Math.floor(Math.random() * this.state.rats.length)];
-        if (rat) {
-          const tpl = this.getTemplate(rat.templateId);
-          const lines = [
-            tpl.name + '正在纸筒口晃动小耳朵。',
-            tpl.name + '闻了闻食盆，看起来心情不错！',
-            tpl.name + '绕着木屑地毯巡逻了一圈。',
-            tpl.name + '团成小糯米球打了个小哈欠。'
-          ];
-          this.pushFeed(lines[Math.floor(Math.random() * lines.length)], rat.ratId);
+        const activity = rat && RAT_ACTIVITY[rat.action];
+        if (activity) this.pushFeed(this.getTemplate(rat.templateId).name + activity, rat.ratId);
+      }
+    }
+
+    // Keep the destination in the save so a walk can resume after hiding the game.
+    visitFurniture(rat, itemId, assisted = false) {
+      const room = this.getRoomById(rat.roomId);
+      let closest = null;
+      let distance = Infinity;
+      for (const item of this.state.furniture) {
+        if (item.roomId !== room.id || item.itemId !== itemId) continue;
+        if (this.state.rats.some(other => other !== rat && other.visit?.id === item.instanceId)) continue;
+        const d = Math.hypot(item.gridX + 0.5 - rat.x, item.gridY + 0.5 - rat.y);
+        if (d < distance) {
+          distance = d;
+          closest = item;
         }
       }
+      if (!closest) return false;
+      const x = closest.gridX + 0.5;
+      const side = x < room.cols / 2 ? 1 : -1;
+      const offset = itemId === 'cozy_nest' ? 0 : 1.8 * side;
+      const visit = {
+        id: closest.instanceId, itemId, side, assisted, x: x + offset, y: closest.gridY + 0.5
+      };
+      walkTo(rat, visit.x, visit.y, visit);
+      return true;
+    }
+
+    finishApproach(rat) {
+      const visit = rat.visit;
+      if (visit.itemId === 'cozy_nest') {
+        this.unlockBehavior('bh_sleep');
+        return startAction(rat, 'sleep', 6 + Math.random() * 5, visit);
+      }
+      const drinking = visit.itemId === 'water_bottle';
+      if (!visit.assisted) {
+        const need = drinking ? 'water' : 'satiety';
+        rat[need] = Math.min(100, rat[need] + 16);
+        if (rat.bubble?.type === (drinking ? 'thirsty' : 'hungry')) rat.bubble = null;
+      }
+      const action = drinking ? 'drink' : 'eat';
+      startAction(rat, action, ACTION_SECONDS[action], visit);
+    }
+
+    tickRat(rat, dt) {
+      rat.actionTimer -= dt;
+      rat.actionAge = (rat.actionAge || 0) + dt;
+      if (rat.action === 'walk') {
+        const dx = rat.targetX - rat.x;
+        const dy = rat.targetY - rat.y;
+        const distance = Math.hypot(dx, dy);
+        const pace = this.state.lifeMode === 'caged' ? 2.05 : 2.4;
+        const speed = rat.visit?.assisted ? 2.8 : pace * (this.state.atmosphere === 'day' ? 1 : 1.12);
+        const step = speed * dt * Math.min(1, 0.32 + rat.actionAge * 2.6, 0.32 + distance * 1.55);
+        if (distance <= step) {
+          rat.x = rat.targetX;
+          rat.y = rat.targetY;
+          if (rat.visit) {
+            rat.facing = -rat.visit.side;
+            return startAction(rat, 'sniff', 1.35, rat.visit);
+          }
+          return startAction(rat, 'sniff', 1.8 + Math.random() * 0.9);
+        }
+        rat.x += dx * step / distance;
+        rat.y += dy * step / distance;
+        if (Math.abs(dx) > 0.01) rat.facing = dx >= 0 ? 1 : -1;
+        return;
+      }
+      if (rat.actionTimer > 0) return;
+      if (rat.action === 'sniff' && rat.visit) return this.finishApproach(rat);
+      if (rat.action === 'eat') return startAction(rat, 'groom', ACTION_SECONDS.wash, rat.visit);
+      if (rat.action === 'sleep') return startAction(rat, 'rest', 2.8, rat.visit);
+      if (rat.action === 'idle' || rat.action === 'sniff') {
+        if (rat.water < 42 && this.visitFurniture(rat, 'water_bottle')) return;
+        if (rat.satiety < 45 && this.visitFurniture(rat, 'food_bowl')) return;
+      }
+      if (rat.action === 'sniff') {
+        const day = this.state.atmosphere === 'day';
+        const choice = Math.random();
+        if (choice < (day ? 0.16 : 0.35)) return startAction(rat, 'rear', ACTION_SECONDS.rear + Math.random());
+        if (choice < (day ? 0.39 : 0.52)) return startAction(rat, 'groom', Math.random() < 0.5 ? ACTION_SECONDS.wash : ACTION_SECONDS.groom);
+        if (choice < (day ? 0.81 : 0.62)) {
+          if (rat.satiety >= 45 && rat.water >= 42 && Math.random() < 0.55 && this.visitFurniture(rat, 'cozy_nest')) return;
+          return startAction(rat, 'rest', 4.6 + Math.random() * 2);
+        }
+      } else if (rat.action !== 'idle') {
+        return startAction(rat, 'idle', 1.5 + Math.random() * 0.8, rat.visit);
+      }
+      this.startExploration(rat);
+    }
+
+    startExploration(rat) {
+      let room = this.getRoomById(rat.roomId);
+      if (this.state.lifeMode !== 'caged' && Math.random() < 0.35) {
+        const rooms = this.state.rooms.filter(r => r.unlocked);
+        room = rooms[Math.floor(Math.random() * rooms.length)];
+        if (room.id !== rat.roomId) {
+          rat.roomId = room.id;
+          rat.x = room.cols / 2;
+          rat.y = room.rows / 2;
+        }
+      }
+      // Short bouts with a pause at the end. Turn inward at the edge.
+      const angle = Math.random() * Math.PI * 2;
+      const distance = 2.4 + Math.random() * 2.4;
+      const target = (pos, delta, limit) => {
+        const next = pos + delta;
+        return clamp(next < 1 || next > limit - 1 ? pos - delta : next, 1, limit - 1);
+      };
+      walkTo(rat, target(rat.x, distance * Math.cos(angle), room.cols),
+        target(rat.y, distance * Math.sin(angle), room.rows));
     }
 
     getHudSnapshot() {
@@ -785,7 +869,7 @@
         atmosphere: this.state.atmosphere,
         liveFeed: this.state.liveFeed.slice(0, 2),
         quest,
-        hasReportBadge: !!(this.state.offlineReport && (!this.state.offlineReport.claimedBase || !this.state.offlineReport.claimedDouble)),
+        hasReportBadge: !!(this.state.offlineReport && this.state.offlineReport.available !== false && !this.state.offlineReport.claimedBase),
         hasCheckInBadge: !this.state.dailyCheckInDone,
         codexCountText: this.state.discoveredBehaviors.length + '/' + Theme.CODEX_BEHAVIORS.length
       };
@@ -794,6 +878,9 @@
 
   return {
     STORAGE_KEY,
+    ACTION_SECONDS,
+    startAction,
+    walkTo,
     createInitialState,
     formatCompact,
     FancyRatGameEngine

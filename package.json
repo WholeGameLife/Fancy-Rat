@@ -1,0 +1,11 @@
+{
+  "name": "fancy-rat",
+  "version": "0.1.0",
+  "private": true,
+  "description": "《养鼠鼠》项目根目录脚本与本地预览入口",
+  "scripts": {
+    "preview": "node scripts/preview.js",
+    "preview:serve": "node scripts/preview.js --no-open",
+    "test": "npm --prefix server test"
+  }
+}

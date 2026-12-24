@@ -1,11 +1,17 @@
 {
-  "description": "《养鼠鼠》微信小程序验证场景工程",
+  "description": "《养鼠鼠》微信小游戏",
   "packOptions": {
     "ignore": [
+      { "type": "folder", "value": "assets/ui/rats" },
       {
         "value": "preview",
         "type": "folder"
-      }
+      },
+      { "type": "folder", "value": "pages" },
+      { "type": "file", "value": "app.js" },
+      { "type": "file", "value": "app.json" },
+      { "type": "file", "value": "app.wxss" },
+      { "type": "file", "value": "sitemap.json" }
     ],
     "include": []
   },
@@ -38,9 +44,9 @@
     "showES6CompileOption": false,
     "useCompilerPlugins": false
   },
-  "compileType": "miniprogram",
-  "libVersion": "3.5.0",
-  "appid": "touristappid",
-  "projectname": "fancy-rat-miniprogram",
+  "compileType": "game",
+  "libVersion": "3.18.3",
+  "appid": "wx812247c4b23a4859",
+  "projectname": "Fancy-Rat",
   "condition": {}
 }

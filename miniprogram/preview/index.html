@@ -2,635 +2,118 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>《养鼠鼠》微信小程序场景验证器</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>《养鼠鼠》微信小游戏场景预览</title>
   <style>
-    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
     body {
       margin: 0;
-      min-height: 100vh;
-      background: #2D2622;
-      color: #FFF8E8;
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 12px;
-      gap: 10px;
-    }
-    .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-      justify-content: center;
-      background: rgba(255, 248, 232, 0.1);
-      border: 1px solid rgba(255, 248, 232, 0.2);
-      border-radius: 14px;
-      padding: 8px 12px;
-      font-size: 12px;
-    }
-    .toolbar button {
-      background: #FFF8E8;
-      color: #5A4032;
-      border: 2px solid #5A4032;
-      border-radius: 10px;
-      padding: 5px 10px;
-      font-weight: 700;
-      cursor: pointer;
-      font-size: 12px;
-    }
-    .toolbar button.active { background: #F8CE5E; }
-    .phone-frame {
-      position: relative;
-      width: 390px;
-      height: 844px;
-      max-height: calc(100vh - 76px);
-      border-radius: 36px;
-      border: 8px solid #1C1714;
-      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+      height: 100vh;
+      height: 100dvh;
       overflow: hidden;
-      background: #BDD17A;
-      transition: width 0.25s, height 0.25s;
+      display: grid;
+      place-items: center;
+      color: #5A4032;
+      background: #2D2622;
+      font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
     }
-    canvas {
-      position: absolute;
-      inset: 0;
+    #phone {
+      position: relative;
       width: 100%;
       height: 100%;
-      cursor: grab;
+      max-width: 100vw;
+      max-height: 100dvh;
+      overflow: hidden;
+      background: #FDF4DF;
+      touch-action: none;
+      --top: max(13px, calc(env(safe-area-inset-top, 0px) + 6px));
+      --bottom: max(14px, calc(env(safe-area-inset-bottom, 0px) + 6px));
     }
-    canvas:active { cursor: grabbing; }
-
-    /* Simulated WeChat Mini Program top capsule */
-    .wx-status {
+    #phone.device { border-radius: 22px; --top: 58px; --bottom: 22px; }
+    #safeArea { position: absolute; top: var(--top); bottom: var(--bottom); pointer-events: none; }
+    .wx-status { display: none; }
+    .device .wx-status {
       position: absolute;
-      top: 10px;
-      left: 18px;
-      right: 14px;
+      top: 12px;
+      width: 100%;
+      padding: 0 14px 0 22px;
       display: flex;
-      align-items: center;
       justify-content: space-between;
-      pointer-events: none;
-      z-index: 35;
-    }
-    .wx-time { font-size: 12px; font-weight: 800; color: #5A4032; opacity: 0.85; }
-    .wx-capsule {
-      width: 86px;
-      height: 30px;
-      border-radius: 15px;
-      background: rgba(255, 255, 255, 0.65);
-      border: 1px solid rgba(90, 64, 50, 0.22);
-      display: flex;
       align-items: center;
-      justify-content: space-evenly;
-      color: #332720;
       font-size: 13px;
-      font-weight: 900;
-      backdrop-filter: blur(6px);
-    }
-
-    /* Zone 1: Top HUD */
-    .hud-top {
-      position: absolute;
-      top: 52px;
-      left: 8px;
-      right: 8px;
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 4px;
-      z-index: 20;
+      font-weight: 600;
       pointer-events: none;
     }
-    .hud-top > * { pointer-events: auto; }
-    .level-badge { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
-    .level-ring {
-      width: 44px; height: 44px; border-radius: 50%;
-      background: #F8CE5E; border: 3px solid #5A4032; box-shadow: 0 3px 0 #5A4032;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    .wx-capsule { padding: 5px 14px; background: url(../assets/ui/counter.png) center/100% 100%; }
+    #sceneCanvas, #markers, #hud { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #sceneCanvas { touch-action: none; }
+    #markers, #hud { pointer-events: none; }
+    .control, .control > * {
+      position: absolute;
+      display: block;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      font-family: inherit;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      text-align: center;
+      pointer-events: none;
+      -webkit-tap-highlight-color: transparent;
     }
-    .level-star { font-size: 10px; line-height: 1; color: #B96D1E; }
-    .level-num { font-size: 17px; font-weight: 900; line-height: 1; color: #5A4032; }
-    .exp-bar {
-      margin-top: 3px; width: 40px; height: 6px; border-radius: 4px;
-      background: #FFF8E8; border: 1.5px solid #5A4032; overflow: hidden;
+    button.control, .control[data-id="paper"] { pointer-events: auto; }
+    button.control { cursor: pointer; transition: transform 110ms ease-out; }
+    button.control:not([data-id="dismiss"]):active { transform: scale(0.94); }
+    button:focus-visible { outline: 2px solid #397765; outline-offset: 1px; }
+    [data-id="live"] { animation: fade 5s ease-in both; }
+    @keyframes fade { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
+    #tools {
+      width: min(324px, 92vw);
+      padding: 24px;
+      border: 0;
+      color: inherit;
+      background: url(../assets/ui/short.png) center/100% 100%;
     }
-    .exp-fill { height: 100%; background: #8DD6B0; transition: width 0.25s; }
-    .stack { display: flex; flex-direction: column; gap: 4px; }
-    .right-col { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-    .pill {
-      display: flex; align-items: center; justify-content: space-between; gap: 4px;
-      background: #FFF8E8; border: 2.5px solid #5A4032; border-radius: 999px;
-      box-shadow: 0 2px 0 rgba(90, 64, 50, 0.25); padding: 2px 6px;
-      font-size: 12px; font-weight: 800; color: #5A4032; cursor: pointer;
+    #tools::backdrop { background: rgba(62,44,30,.46); }
+    #tools form { display: grid; gap: 12px; }
+    #tools button, #tools select {
+      cursor: pointer;
+      font: inherit;
+      color: inherit;
+      padding: 10px 12px;
+      border: 0;
+      background: url(../assets/ui/row.png) center/100% 100%;
     }
-    .pill-main { min-width: 112px; height: 26px; }
-    .pill-rate { min-width: 104px; height: 22px; background: #FDE394; justify-content: center; font-size: 11px; }
-    .pill-mini { min-width: 56px; height: 23px; justify-content: center; font-size: 11px; }
-    .pill-nut { min-width: 78px; height: 26px; }
-    .plus {
-      width: 18px; height: 18px; border-radius: 50%; background: #F59B42; color: #FFF8E8;
-      border: 1.5px solid #5A4032; display: flex; align-items: center; justify-content: center;
-      font-size: 13px; font-weight: 900; line-height: 1;
-    }
-    .btn-gear {
-      width: 30px; height: 30px; border-radius: 10px; background: #FFF8E8;
-      border: 2.5px solid #5A4032; box-shadow: 0 2px 0 rgba(90, 64, 50, 0.25);
-      display: flex; align-items: center; justify-content: center; font-size: 16px; cursor: pointer;
-    }
-
-    /* Zone 2: Live Feed */
-    .hud-feed {
-      position: absolute; top: 112px; left: 8px; width: 178px;
-      display: flex; flex-direction: column; gap: 5px; z-index: 18;
-    }
-    .feed-row {
-      background: rgba(74, 57, 44, 0.80); border: 1.5px solid rgba(255, 248, 232, 0.35);
-      border-radius: 10px; padding: 5px 8px; display: flex; align-items: center; gap: 5px;
-      font-size: 11px; color: #FFF8E8; line-height: 1.3; cursor: pointer;
-    }
-
-    /* Zone 3: Right Collapsible Drawer */
-    .hud-drawer { position: absolute; top: 120px; right: 8px; z-index: 20; }
-    .drawer-box {
-      width: 52px; background: #FFF8E8; border: 2.5px solid #5A4032; border-radius: 20px;
-      box-shadow: 0 3px 0 rgba(90, 64, 50, 0.26); padding: 6px 3px 4px;
-      display: flex; flex-direction: column; align-items: center; gap: 6px;
-    }
-    .drawer-head {
-      display: flex; flex-direction: column; align-items: center; width: 100%;
-      border-bottom: 1.5px dashed #D8C9B8; padding-bottom: 4px; cursor: pointer;
-      font-size: 9px; font-weight: 900; color: #5A4032;
-    }
-    .drawer-btn {
-      position: relative; width: 42px; height: 42px; border-radius: 12px;
-      background: #FDF2DA; border: 2px solid #5A4032;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      cursor: pointer; color: #5A4032; font-size: 9px; font-weight: 800;
-    }
-    .drawer-btn .ic { font-size: 16px; line-height: 1; }
-    .drawer-toggle { font-size: 11px; color: #5A4032; cursor: pointer; padding: 2px 10px; }
-    .drawer-mini {
-      position: relative; width: 38px; height: 56px; background: #FFF8E8;
-      border: 2.5px solid #5A4032; border-radius: 16px;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 3px; cursor: pointer; font-size: 16px; color: #5A4032;
-    }
-    .dot {
-      position: absolute; top: -5px; right: -5px; width: 16px; height: 16px;
-      border-radius: 50%; background: #EF6F78; border: 1.5px solid #FFF8E8;
-      color: #FFF; font-size: 10px; font-weight: 900; display: flex; align-items: center; justify-content: center;
-    }
-
-    /* Zone 4: Goal Bar */
-    .hud-goal {
-      position: absolute; left: 8px; bottom: 88px; max-width: 245px;
-      background: rgba(74, 57, 44, 0.85); border: 2.5px solid #5A4032; border-radius: 14px;
-      padding: 6px 10px; display: flex; align-items: center; gap: 8px; z-index: 20; cursor: pointer;
-    }
-    .hud-goal.ready { background: #5E9E72; border-color: #FFF8E8; }
-    .goal-ic {
-      width: 30px; height: 30px; border-radius: 9px; background: #FFF8E8; border: 2px solid #5A4032;
-      display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0;
-    }
-    .goal-t { font-size: 11px; font-weight: 800; color: #FFF8E8; }
-    .goal-p { font-size: 10px; font-weight: 900; color: #F8CE5E; margin-top: 2px; }
-
-    /* Zone 5: Bottom Nav + Focal FAB */
-    .hud-bottom {
-      position: absolute; left: 8px; right: 8px; bottom: 14px;
-      display: flex; align-items: flex-end; justify-content: space-between;
-      z-index: 22; pointer-events: none;
-    }
-    .nav-dock, .fab { pointer-events: auto; }
-    .nav-dock { display: flex; gap: 7px; }
-    .nav-btn {
-      width: 54px; height: 54px; border-radius: 15px; background: #FFF8E8;
-      border: 3px solid #5A4032; box-shadow: 0 4px 0 #5A4032;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      cursor: pointer; color: #5A4032; font-size: 11px; font-weight: 900;
-    }
-    .nav-btn .ic { font-size: 22px; line-height: 1; }
-    .nav-btn:active, .fab:active, .drawer-btn:active { transform: scale(0.94); }
-    .fab {
-      width: 78px; height: 78px; border-radius: 50%; border: 3.5px solid #5A4032;
-      box-shadow: 0 4px 0 #5A4032; display: flex; align-items: center; justify-content: center;
-      cursor: pointer; background: #7BB7EC;
-    }
-    .fab.freeRoam { background: #F59B42; }
-    .fab.safeRoam { background: #8DD6B0; }
-    .fab-in {
-      width: 62px; height: 62px; border-radius: 50%; background: #FFF8E8;
-      border: 2.5px solid #5A4032; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; color: #5A4032; font-size: 11px; font-weight: 900;
-    }
-    .fab-in .ic { font-size: 23px; line-height: 1; }
-
-    /* Modal */
-    .modal-mask {
-      position: absolute; inset: 0; background: rgba(52, 38, 28, 0.52);
-      display: none; align-items: center; justify-content: center; z-index: 50; padding: 18px;
-    }
-    .modal-mask.open { display: flex; }
-    .modal-card {
-      width: 100%; max-height: 78%; background: #FFF8E8; border: 3.5px solid #5A4032;
-      border-radius: 20px; box-shadow: 0 6px 0 #5A4032; overflow: hidden;
-      display: flex; flex-direction: column; color: #5A4032;
-    }
-    .modal-head {
-      background: #F8CE5E; border-bottom: 3px solid #5A4032; padding: 10px 14px;
-      display: flex; align-items: center; justify-content: space-between; font-weight: 900; font-size: 16px;
-    }
-    .modal-close {
-      width: 28px; height: 28px; border-radius: 50%; background: #FFF8E8; border: 2px solid #5A4032;
-      display: flex; align-items: center; justify-content: center; cursor: pointer; font-weight: 900;
-    }
-    .modal-content { overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-    .item-card {
-      background: #FFF; border: 2px solid #D8C9B8; border-radius: 14px; padding: 10px;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    }
-    .item-title { font-size: 13px; font-weight: 800; }
-    .item-sub { font-size: 11px; color: #7D6656; margin-top: 3px; line-height: 1.35; }
-    .btn-act {
-      background: #F59B42; color: #FFF8E8; border: 2px solid #5A4032; border-radius: 10px;
-      padding: 6px 10px; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap;
-    }
-    .btn-mint { background: #8DD6B0; color: #5A4032; }
-    .toast {
-      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-      background: rgba(58, 43, 33, 0.9); color: #FFF8E8; padding: 8px 16px; border-radius: 12px;
-      font-size: 13px; font-weight: 700; z-index: 60; pointer-events: none; opacity: 0; transition: opacity 0.2s;
-    }
-    .toast.show { opacity: 1; }
+    #tools button[type="submit"] { background-image: url(../assets/ui/honey.png); }
   </style>
 </head>
 <body>
-  <div class="toolbar">
-    <span>微信小程序验证端：</span>
-    <button onclick="setDevice(375, 667, this)">9:16 (SE)</button>
-    <button class="active" onclick="setDevice(390, 844, this)">19.5:9 (iPhone)</button>
-    <button onclick="setDevice(360, 800, this)">20:9 (全面屏)</button>
-    <button onclick="setDevice(520, 760, this)">平板竖窗</button>
-    <button onclick="focusSingleRoom()">单房满屏</button>
-    <button onclick="showOverview()">三房全景</button>
-    <button onclick="cycleAtm()">切换时段光影</button>
-    <button onclick="giftDebug()">+500便便&升星</button>
-  </div>
-
-  <div class="phone-frame" id="phone">
-    <canvas id="sceneCanvas"></canvas>
-
-    <div class="wx-status">
-      <span class="wx-time">14:42</span>
-      <div class="wx-capsule"><span>···</span><span>|</span><span>◎</span></div>
-    </div>
-
-    <div class="hud-top">
-      <div class="level-badge" onclick="openModal('rats')">
-        <div class="level-ring"><span class="level-star">★</span><span class="level-num" id="lvlNum">1</span></div>
-        <div class="exp-bar"><div class="exp-fill" id="expFill" style="width:35%"></div></div>
-      </div>
-      <div class="stack">
-        <div class="pill pill-main" onclick="openModal('report')">
-          <span>💩</span><span id="poopVal">160</span><span class="plus">+</span>
-        </div>
-        <div class="pill pill-rate"><span>📈</span><span id="rateVal">140/时</span></div>
-      </div>
-      <div class="stack">
-        <div class="pill pill-mini" onclick="openModal('rats')"><span>🐭</span><span id="ratCnt">1/6</span></div>
-        <div class="pill pill-mini" onclick="openModal('decor')"><span>🏠</span><span id="roomCnt">1/3</span></div>
-      </div>
-      <div class="right-col">
-        <div class="pill pill-nut" onclick="openModal('shop')"><span>🥜</span><span id="nutVal">16</span><span class="plus">+</span></div>
-        <div class="btn-gear" onclick="openModal('settings')">⚙️</div>
-      </div>
-    </div>
-
-    <div class="hud-feed" id="feedWrap"></div>
-    <div class="hud-drawer" id="drawerWrap"></div>
-
-    <div class="hud-goal" id="goalBar" onclick="onGoalTap()">
-      <div class="goal-ic" id="goalIc">📝</div>
-      <div>
-        <div class="goal-t" id="goalTitle">加载中...</div>
-        <div class="goal-p" id="goalProg">0/2</div>
-      </div>
-    </div>
-
-    <div class="hud-bottom">
-      <div class="nav-dock">
-        <div class="nav-btn" onclick="openModal('shop')"><span class="ic">🏪</span><span>商店</span></div>
-        <div class="nav-btn" onclick="openModal('codex')"><span class="ic">🔍</span><span>图鉴</span></div>
-        <div class="nav-btn" onclick="openModal('rats')"><span class="ic">🐹</span><span>鼠鼠</span></div>
-        <div class="nav-btn" onclick="openModal('decor')"><span class="ic">🎨</span><span>装修</span></div>
-      </div>
-      <div class="fab" id="fabBtn" onclick="onFabTap()">
-        <div class="fab-in"><span class="ic" id="fabIc">🏠</span><span id="fabLbl">关笼</span></div>
-      </div>
-    </div>
-
-    <div class="modal-mask" id="modalMask" onclick="closeModal()">
-      <div class="modal-card" onclick="event.stopPropagation()">
-        <div class="modal-head">
-          <span id="modalTitle">面板</span>
-          <div class="modal-close" onclick="closeModal()">✕</div>
-        </div>
-        <div class="modal-content" id="modalContent"></div>
-      </div>
-    </div>
-
-    <div class="toast" id="toast"></div>
-  </div>
-
+  <main id="phone">
+    <canvas id="sceneCanvas" aria-label="鼠鼠小屋"></canvas>
+    <div id="safeArea"></div>
+    <div class="wx-status" aria-hidden="true"><span>14:42</span><span class="wx-capsule">···　|　◎</span></div>
+    <div id="markers" aria-hidden="true"></div>
+    <div id="hud"></div>
+  </main>
+  <dialog id="tools" aria-label="预览工具">
+    <form method="dialog">
+      <label for="device">预览尺寸</label>
+      <select id="device">
+        <option value="0,0">铺满窗口</option>
+        <option value="375,667">9:16 · 375 × 667</option>
+        <option value="390,844">19.5:9 · 390 × 844</option>
+        <option value="360,800">20:9 · 360 × 800</option>
+        <option value="520,760">平板竖窗 · 520 × 760</option>
+      </select>
+      <button type="button" id="giftDebug">调试 · 补充 500 便便并升一星</button>
+      <button type="submit">返回小屋</button>
+    </form>
+  </dialog>
   <script src="../engine/theme.js"></script>
   <script src="../engine/gameEngine.js"></script>
   <script src="../engine/sceneRenderer.js"></script>
-  <script>
-    const Theme = window.FancyRatTheme;
-    const EngineMod = window.FancyRatEngine;
-    const RendererMod = window.FancyRatRenderer;
-
-    const engine = new EngineMod.FancyRatGameEngine(EngineMod.createInitialState(Date.now()));
-    const renderer = new RendererMod.FancyRatSceneRenderer(engine);
-    const canvas = document.getElementById('sceneCanvas');
-    const ctx = canvas.getContext('2d');
-    const phone = document.getElementById('phone');
-
-    let drawerCollapsed = false;
-    let activeModal = '';
-    let pendingUnlockRoomId = null;
-    let toastTimer = null;
-
-    function showToast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.classList.add('show');
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 1600);
-    }
-
-    function resizeCanvas() {
-      const rect = phone.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 2, 2);
-      canvas.width = Math.round(rect.width * dpr);
-      canvas.height = Math.round(rect.height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      renderer.resize(rect.width, rect.height);
-    }
-
-    window.setDevice = function (w, h, btn) {
-      phone.style.width = w + 'px';
-      phone.style.height = h + 'px';
-      document.querySelectorAll('.toolbar button').forEach((b) => b.classList.remove('active'));
-      if (btn) btn.classList.add('active');
-      setTimeout(resizeCanvas, 270);
-    };
-
-    window.cycleAtm = function () {
-      const order = ['day', 'dusk', 'night'];
-      const next = order[(order.indexOf(engine.state.atmosphere) + 1) % order.length];
-      engine.setAtmosphere(next);
-      showToast('已切换：' + Theme.ATMOSPHERES[next].label);
-      syncHud();
-    };
-
-    window.focusSingleRoom = function () {
-      renderer.focusOnRoom('living', false);
-      showToast('已切换：单房满屏视角');
-    };
-
-    window.showOverview = function () {
-      renderer.fitOverview(false);
-      showToast('已切换：三房全景视角');
-    };
-
-    window.giftDebug = function () {
-      engine.state.happyPoop += 500;
-      engine.addHouseExp(engine.state.houseExpMax);
-      showToast('已发放 +500 开心便便 & 升 1 星!');
-      syncHud();
-    };
-
-    function syncHud() {
-      const h = engine.getHudSnapshot();
-      document.getElementById('lvlNum').textContent = h.houseLevel;
-      document.getElementById('expFill').style.width = h.houseExpPct + '%';
-      document.getElementById('poopVal').textContent = h.happyPoopText;
-      document.getElementById('rateVal').textContent = h.hourlyRateText;
-      document.getElementById('ratCnt').textContent = h.ratCountText;
-      document.getElementById('roomCnt').textContent = h.roomCountText;
-      document.getElementById('nutVal').textContent = h.nutTokenText;
-
-      // Feed
-      document.getElementById('feedWrap').innerHTML = h.liveFeed.map((f) =>
-        '<div class="feed-row" onclick="focusRat(\'' + (f.ratId || '') + '\')"><span>📢</span><span>' + f.text + '</span></div>'
-      ).join('');
-
-      // Drawer
-      const atmIc = h.atmosphere === 'night' ? '🌙' : (h.atmosphere === 'dusk' ? '🌇' : '☀️');
-      if (!drawerCollapsed) {
-        document.getElementById('drawerWrap').innerHTML =
-          '<div class="drawer-box">' +
-          '<div class="drawer-head" onclick="openModal(\'report\')"><span style="font-size:18px">🎁</span><span>奖励中心</span></div>' +
-          '<div class="drawer-btn" onclick="openModal(\'report\')"><span class="ic">📋</span><span>报告</span>' + (h.hasReportBadge ? '<span class="dot">!</span>' : '') + '</div>' +
-          '<div class="drawer-btn" onclick="onCheckIn()"><span class="ic">📅</span><span>签到</span>' + (h.hasCheckInBadge ? '<span class="dot">!</span>' : '') + '</div>' +
-          '<div class="drawer-btn" onclick="openModal(\'codex\')"><span class="ic">📖</span><span>图鉴</span></div>' +
-          '<div class="drawer-btn" onclick="cycleAtm()"><span class="ic">' + atmIc + '</span><span>时段</span></div>' +
-          '<div class="drawer-toggle" onclick="toggleDrawer()">▲</div></div>';
-      } else {
-        document.getElementById('drawerWrap').innerHTML =
-          '<div class="drawer-mini" onclick="toggleDrawer()"><span>🎁</span><span style="font-size:10px">◀</span>' +
-          ((h.hasReportBadge || h.hasCheckInBadge) ? '<span class="dot">!</span>' : '') + '</div>';
-      }
-
-      // Goal
-      const gBar = document.getElementById('goalBar');
-      gBar.className = 'hud-goal' + (h.quest.claimable ? ' ready' : '');
-      document.getElementById('goalIc').textContent = h.quest.claimable ? '✅' : '📝';
-      document.getElementById('goalTitle').textContent = h.quest.title;
-      document.getElementById('goalProg').textContent = h.quest.claimable ? '点击领取奖励!' : (h.quest.progress + '/' + h.quest.target);
-
-      // FAB
-      const fab = document.getElementById('fabBtn');
-      fab.className = 'fab ' + h.lifeMode;
-      document.getElementById('fabIc').textContent = h.lifeMode === 'caged' ? '🏠' : (h.lifeMode === 'safeRoam' ? '🛡️' : '🐾');
-      document.getElementById('fabLbl').textContent = h.lifeModeLabel;
-    }
-
-    window.focusRat = function (ratId) {
-      const rat = engine.state.rats.find((r) => r.ratId === ratId) || engine.state.rats[0];
-      if (rat) {
-        const wg = engine.worldGridOf(rat.roomId, rat.x, rat.y);
-        renderer.focusOnGrid(wg.gx, wg.gy);
-      }
-    };
-    window.toggleDrawer = function () { drawerCollapsed = !drawerCollapsed; syncHud(); };
-    window.onCheckIn = function () {
-      const r = engine.claimDailyCheckIn();
-      showToast(r.ok ? '每日签到 +120 便便!' : r.reason);
-      syncHud();
-    };
-    window.onFabTap = function () { engine.cycleLifeMode(); syncHud(); };
-    window.onGoalTap = function () {
-      const q = engine.getCurrentQuest();
-      if (q.claimable) {
-        const r = engine.claimCurrentQuest();
-        if (r.ok) showToast('目标领奖 +' + r.rewardPoop + ' 便便!');
-        syncHud();
-      } else if (q.type === 'buy_furniture') openModal('shop');
-      else if (q.type === 'unlock_room') {
-        renderer.focusOnRoom('wheel_room', false);
-      } else if (q.type === 'recruit_rat') openModal('rats');
-      else focusRat('');
-    };
-
-    window.openModal = function (type) {
-      activeModal = type;
-      const titles = {
-        shop: '家具与零食商店', decor: '小屋装修与扩建', rats: '花枝鼠档案与招募',
-        codex: '行为图鉴收集', report: '离线生活报告', unlock: '空间扩建确认', settings: '小屋氛围与设置'
-      };
-      document.getElementById('modalTitle').textContent = titles[type] || '面板';
-      renderModalBody();
-      document.getElementById('modalMask').classList.add('open');
-    };
-    window.closeModal = function () {
-      activeModal = '';
-      document.getElementById('modalMask').classList.remove('open');
-    };
-
-    function renderModalBody() {
-      const el = document.getElementById('modalContent');
-      if (activeModal === 'shop' || activeModal === 'decor') {
-        el.innerHTML = Theme.FURNITURE_CATALOG.map((item) =>
-          '<div class="item-card"><div><div class="item-title">' + item.name + ' · ' + item.category + '</div>' +
-          '<div class="item-sub">' + item.desc + '（+' + item.rateBonus + '/时）</div></div>' +
-          '<button class="btn-act" onclick="buyItem(\'' + item.id + '\')">💩' + item.price + '</button></div>'
-        ).join('');
-      } else if (activeModal === 'rats') {
-        const owned = new Set(engine.state.rats.map((r) => r.templateId));
-        const ownedHtml = engine.state.rats.map((r) => {
-          const tpl = engine.getTemplate(r.templateId);
-          return '<div class="item-card" style="flex-direction:column;align-items:stretch">' +
-            '<div><div class="item-title">' + tpl.name + '（' + tpl.personalityTag + '）</div>' +
-            '<div class="item-sub">饱食 ' + Math.round(r.satiety) + ' · 饮水 ' + Math.round(r.water) + ' · 好感 ' + Math.round(r.affection) + ' · 健康 ' + Math.round(r.health) + '</div></div>' +
-            '<div style="display:flex;gap:6px;margin-top:6px">' +
-            '<button class="btn-act btn-mint" onclick="careAct(\'' + r.ratId + '\',\'feed\')">🥕喂食</button>' +
-            '<button class="btn-act btn-mint" onclick="careAct(\'' + r.ratId + '\',\'drink\')">💧饮水</button>' +
-            '<button class="btn-act btn-mint" onclick="careAct(\'' + r.ratId + '\',\'pet\')">💛抚摸</button>' +
-            '<button class="btn-act btn-mint" onclick="careAct(\'' + r.ratId + '\',\'clean\')">✨清洁</button></div></div>';
-        }).join('');
-        const recHtml = Theme.RAT_TEMPLATES.filter((t) => !owned.has(t.id)).map((t) =>
-          '<div class="item-card"><div><div class="item-title">' + t.name + ' · ' + t.personalityTag + '</div>' +
-          '<div class="item-sub">' + t.clue + '</div></div>' +
-          '<button class="btn-act" onclick="recruitAct(\'' + t.id + '\')">💩' + t.recruitCost + '</button></div>'
-        ).join('');
-        el.innerHTML = ownedHtml + '<div style="font-size:13px;font-weight:900;margin-top:4px">可招募伙伴</div>' + recHtml;
-      } else if (activeModal === 'codex') {
-        el.innerHTML = Theme.CODEX_BEHAVIORS.map((b) => {
-          const ok = engine.state.discoveredBehaviors.includes(b.id);
-          return '<div class="item-card" style="opacity:' + (ok ? 1 : 0.65) + '"><div><div class="item-title">' +
-            (ok ? b.title : '？？？待发现') + '（' + b.ratName + '）</div><div class="item-sub">' + b.hint + '</div></div><span>' + (ok ? '⭐' : '🔒') + '</span></div>';
-        }).join('');
-      } else if (activeModal === 'report') {
-        const rep = engine.state.offlineReport;
-        el.innerHTML = '<div class="item-card" style="flex-direction:column;align-items:flex-start">' +
-          '<div class="item-sub">离线 ' + rep.offlineMinutes + ' 分钟 · 跑轮 ' + rep.wheelMeters + 'm · 最爱 ' + rep.favoriteFurniture + '</div>' +
-          '<div class="item-title" style="margin-top:6px">' + rep.highlightStory + '</div></div>' +
-          '<button class="btn-act btn-mint" onclick="claimRep(false)">' + (rep.claimedBase ? '基础收益已领' : ('领取 💩' + rep.baseReward)) + '</button>' +
-          '<button class="btn-act" onclick="claimRep(true)">' + (rep.claimedDouble ? '双倍加成已领' : ('看激励翻倍 +💩' + rep.baseReward)) + '</button>';
-      } else if (activeModal === 'unlock' && pendingUnlockRoomId) {
-        const rm = engine.getRoomById(pendingUnlockRoomId);
-        el.innerHTML = '<div class="item-card" style="flex-direction:column;align-items:flex-start">' +
-          '<div class="item-title">扩建：' + rm.name + '</div>' +
-          '<div class="item-sub">需要小屋达到 ' + rm.requiredLevel + ' 星（当前 ' + engine.state.houseLevel + ' 星）并消耗 💩' + rm.unlockCost + '</div></div>' +
-          '<button class="btn-act" onclick="confirmUnlock()">确认原地解锁</button>';
-      } else if (activeModal === 'settings') {
-        el.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-          '<button class="btn-act btn-mint" onclick="setAtm(\'day\')">☀️ 暖阳日间</button>' +
-          '<button class="btn-act btn-mint" onclick="setAtm(\'dusk\')">🌇 蜜桃黄昏</button>' +
-          '<button class="btn-act btn-mint" onclick="setAtm(\'night\')">🌙 静谧夜晚</button></div>' +
-          '<button class="btn-act" onclick="giftDebug()">验证快捷：+500便便 & 升1星</button>';
-      }
-    }
-
-    window.buyItem = function (id) {
-      const r = engine.buyAndPlaceFurniture(id);
-      showToast(r.ok ? '已摆放到小屋!' : r.reason);
-      syncHud();
-      if (r.ok) closeModal();
-    };
-    window.careAct = function (ratId, act) { engine.careRat(ratId, act); syncHud(); renderModalBody(); };
-    window.recruitAct = function (tplId) {
-      const r = engine.recruitRat(tplId);
-      showToast(r.ok ? '新伙伴入住啦!' : r.reason);
-      syncHud();
-      if (r.ok) closeModal();
-    };
-    window.claimRep = function (dbl) {
-      const r = engine.claimOfflineReport(dbl);
-      showToast(r.ok ? ('到账 +' + r.amount + ' 便便!') : r.reason);
-      syncHud();
-      renderModalBody();
-    };
-    window.confirmUnlock = function () {
-      const r = engine.unlockRoom(pendingUnlockRoomId);
-      showToast(r.ok ? '解锁成功!' : r.reason);
-      syncHud();
-      if (r.ok) closeModal();
-    };
-    window.setAtm = function (a) { engine.setAtmosphere(a); syncHud(); showToast(Theme.ATMOSPHERES[a].label); };
-
-    // Mouse / Touch pan, zoom, and hit-test
-    let drag = false, moved = false, lx = 0, ly = 0;
-    canvas.addEventListener('pointerdown', (e) => {
-      drag = true; moved = false; lx = e.clientX; ly = e.clientY;
-      canvas.setPointerCapture(e.pointerId);
-    });
-    canvas.addEventListener('pointermove', (e) => {
-      if (!drag) return;
-      const dx = e.clientX - lx, dy = e.clientY - ly;
-      if (Math.hypot(dx, dy) > 4) moved = true;
-      renderer.panBy(dx, dy);
-      lx = e.clientX; ly = e.clientY;
-    });
-    canvas.addEventListener('pointerup', (e) => {
-      drag = false;
-      if (moved) return;
-      const rect = canvas.getBoundingClientRect();
-      const hit = renderer.hitTest(e.clientX - rect.left, e.clientY - rect.top);
-      if (!hit) return;
-      if (hit.type === 'poop') { engine.collectPoop(hit.poopId); syncHud(); }
-      else if (hit.type === 'rat_bubble') { engine.careRat(hit.ratId, hit.bubbleType); syncHud(); }
-      else if (hit.type === 'rat') { engine.careRat(hit.ratId, 'pet'); syncHud(); }
-      else if (hit.type === 'room_unlock') { pendingUnlockRoomId = hit.roomId; openModal('unlock'); }
-      else if (hit.type === 'furniture') {
-        const m = engine.getCatalogItem(hit.itemId);
-        showToast(m.name + '（产率 +' + m.rateBonus + '/时）');
-      }
-    });
-    canvas.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      renderer.zoomBy(e.deltaY < 0 ? 1.08 : 0.92);
-    }, { passive: false });
-
-    resizeCanvas();
-    syncHud();
-    let last = performance.now();
-    let hudTimer = 0;
-    function frame(now) {
-      const dt = Math.min((now - last) / 1000, 0.1);
-      last = now;
-      engine.tick(dt);
-      renderer.render(ctx, dt);
-      hudTimer += dt;
-      if (hudTimer >= 0.45) { hudTimer = 0; syncHud(); }
-      requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
-  </script>
+  <script src="../engine/gameHud.js"></script>
+  <script src="preview.js"></script>
 </body>
 </html>

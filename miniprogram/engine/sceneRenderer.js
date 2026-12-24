@@ -10,6 +10,7 @@
 
   const TILE_W = 96;
   const TILE_H = 52;
+  const CELLS_PER_TILE = 2;
   const C = Theme.COLORS;
 
   function drawRoundRect(ctx, x, y, w, h, r) {
@@ -114,6 +115,8 @@
       this.time = 0;
       this.activeRoomId = 'living';
       this.hitTargets = [];
+      this.arranging = false;
+      this.placement = null;
       this.resize(375, 667);
     }
 
@@ -138,6 +141,10 @@
       const target = this.engine.getRoomById(id);
       if (!target) return;
       const changed = target.id !== this.activeRoomId;
+      if (changed) {
+        this.arranging = false;
+        this.placement = null;
+      }
       this.gesture = null;
       this.hitTargets = [];
       if (!immediate && changed) {
@@ -160,12 +167,45 @@
     }
 
     zoomBy(factor) {
+      if (this.arranging || this.placement) return;
       this.magnification = Math.max(1, Math.min(1.5, this.magnification * factor));
+    }
+
+    startPlacement(itemId, instanceId = null) {
+      const room = this.engine.getRoomById(this.activeRoomId);
+      const original = this.engine.state.furniture.find(f => f.instanceId === instanceId);
+      const { width, height } = this.engine.getCatalogItem(itemId).footprint;
+      const gridX = Math.floor((room.cols - width) / 2);
+      const gridY = Math.floor((room.rows - height) / 2);
+      const spot = original || this.engine.nearestSpace(room, itemId, gridX, gridY);
+      this.magnification = 1;
+      this.placement = {
+        itemId, instanceId, gridX: spot?.gridX ?? gridX, gridY: spot?.gridY ?? gridY, full: !spot
+      };
+      this.layoutRoom(room, this.magnification);
     }
 
     beginGesture(x, y) {
       if (this.slide) return;
-      this.gesture = { x, y, moved: false };
+      const g = { x, y, moved: false };
+      this.gesture = g;
+      const hit = this.hitTest(x, y);
+      if (this.arranging && !this.placement && hit?.type === 'furniture') {
+        this.startPlacement(hit.itemId, hit.instanceId);
+      }
+      const draft = this.placement;
+      if (!draft) return;
+      const cell = this.screenToFloor(x, y);
+      const { width, height } = this.engine.getCatalogItem(draft.itemId).footprint;
+      const onFootprint = cell.x >= draft.gridX && cell.x < draft.gridX + width &&
+        cell.y >= draft.gridY && cell.y < draft.gridY + height;
+      if (onFootprint || (hit?.type === 'furniture' && hit.instanceId === draft.instanceId)) {
+        const center = this.engine.furnitureCenter(draft);
+        const anchor = this.actorPosition(center.x, center.y);
+        g.grab = { x: x - anchor.x, y: y - anchor.y };
+      } else if (cell.x < 0 || cell.y < 0 || cell.x > this.camera.room.cols || cell.y > this.camera.room.rows) {
+        this.gesture = null;
+      }
     }
 
     moveGesture(x, y) {
@@ -174,6 +214,18 @@
       const dx = x - g.x;
       const dy = y - g.y;
       if (Math.hypot(dx, dy) > 8) g.moved = true;
+      if (this.placement) {
+        const point = this.screenToFloor(x - (g.grab?.x ?? 0), y - (g.grab?.y ?? 0));
+        const { width, height } = this.engine.getCatalogItem(this.placement.itemId).footprint;
+        const { cols, rows } = this.camera.room;
+        const gridX = Math.max(0, Math.min(cols - width, Math.round(point.x - width / 2)));
+        const gridY = Math.max(0, Math.min(rows - height, Math.round(point.y - height / 2)));
+        if (gridX !== this.placement.gridX || gridY !== this.placement.gridY) {
+          this.placement = { ...this.placement, gridX, gridY };
+        }
+        return;
+      }
+      if (this.arranging) return;
       const horizontal = g.moved && Math.abs(dx) > Math.abs(dy) * 1.25;
       this.offset = horizontal && this.engine.state.rooms.length > 1
         ? Math.max(-1, Math.min(1, dx / this.width)) : 0;
@@ -189,24 +241,27 @@
       if (!g) return null;
       this.moveGesture(x, y);
       this.gesture = null;
+      if (this.placement || this.arranging) return null;
       if (Math.abs(this.offset) * this.width >= Math.min(72, this.width * 0.14)) {
         this.switchRoom(this.offset < 0 ? 1 : -1);
       }
       return g.moved ? null : this.hitTest(x, y);
     }
 
-    // Keep the original 96 × 52 isometric tiles at every aspect ratio.
-    // The camera crops an interior: the wall corner is above the play area,
-    // and the floor continues past both lower corners of the viewport.
-    layoutRoom(room, scale) {
+    layoutRoom(room, scale = 1) {
       const w = this.width;
       const h = this.height;
       const playHeight = Math.max(1, h - this.topInset - this.bottomInset);
-      const zoom = Math.max(0.84, Math.min(1.9, Math.sqrt(w * playHeight / 190000))) * scale;
-      const halfW = TILE_W * zoom / 2;
-      const halfH = TILE_H * zoom / 2;
-      const rear = Math.min(this.topInset + playHeight * 0.23, h * 0.31);
-      const centerY = Math.max(rear + playHeight * 0.33, this.topInset + playHeight * 0.61);
+      const top = Math.min(this.topInset + playHeight * 0.23, h * 0.31);
+      const availableHeight = Math.max(h * 0.2, h - this.bottomInset - 8 - top);
+      const floorWidth = Math.min(w * 0.94, availableHeight / 0.28);
+      const floorHeight = Math.min(availableHeight, floorWidth * (w < h ? 0.7 : TILE_H / TILE_W));
+      const span = room.cols + room.rows;
+      const halfW = floorWidth * CELLS_PER_TILE * scale / span;
+      const halfH = floorHeight * CELLS_PER_TILE * scale / span;
+      const centerY = top + (availableHeight - floorHeight) * 0.4 + floorHeight / 2;
+      const rear = centerY - floorHeight * scale / 2;
+      const zoom = Math.min(1.9, floorWidth / 400, Math.max(0.84, Math.sqrt(w * playHeight / 190000))) * scale;
       this.camera = { room, zoom, halfW, halfH, rear, centerY };
     }
 
@@ -218,31 +273,27 @@
       };
     }
 
-    // Map the room's walkable cells into the visible floor below the two walls.
-    // The same anchors drive the sprites, hit boxes, drops and their effects.
     actorPosition(x, y) {
-      const { room, zoom, rear, halfH, halfW } = this.camera;
-      const pad = 24 * zoom;
-      const px = pad + (this.width - 2 * pad) * x / room.cols;
-      const floorY = rear + Math.abs(px - this.width / 2) * halfH / halfW;
-      const bottom = this.height - this.bottomInset - 4;
-      const start = Math.min(floorY + 18 * zoom, bottom - 1);
-      const py = start + (bottom - start) * y / room.rows;
-      return { x: px, y: py };
+      return this.gridToScreen(x / CELLS_PER_TILE, y / CELLS_PER_TILE);
+    }
+
+    screenToFloor(px, py) {
+      const { rear, halfW, halfH } = this.camera;
+      const across = (px - this.width / 2) * CELLS_PER_TILE / halfW;
+      const depth = (py - rear) * CELLS_PER_TILE / halfH;
+      return { x: (depth + across) / 2, y: (depth - across) / 2 };
     }
 
     ratAnchor(x, y, visit) {
       const pt = this.actorPosition(x, y);
       const { zoom, room } = this.camera;
-      // Compress the outer cells gradually so paws keep moving at the edge.
       const margin = Math.min(this.width * 0.32, 66 * zoom);
-      const inset = Math.max(0, margin - 24 * zoom);
-      const falloff = Math.max(2, room.cols * inset / (this.width - 48 * zoom) * 1.3);
-      pt.x += inset * (Math.max(0, 1 - x / falloff) - Math.max(0, 1 - (room.cols - x) / falloff));
+      pt.x = Math.max(margin, Math.min(this.width - margin, pt.x));
       if (!visit || visit.itemId === 'cozy_nest') return pt;
       const item = this.engine.state.furniture.find(f => f.instanceId === visit.id && f.roomId === room.id);
       if (!item) return pt;
-      const anchor = this.actorPosition(item.gridX + 0.5, item.gridY + 0.5);
+      const center = this.engine.furnitureCenter(item);
+      const anchor = this.actorPosition(center.x, center.y);
       const gap = visit.itemId === 'water_bottle' ? SPOUT_X * FURNITURE_SCALE + 73 * RAT_SCALE : 53;
       return { x: anchor.x + visit.side * gap * zoom, y: anchor.y + 2 * zoom };
     }
@@ -259,8 +310,6 @@
       const end = this.ratAnchor(rat.targetX, rat.targetY, rat.visit);
       const dx = end.x - start.x;
       const dy = end.y - start.y;
-      // Project both endpoints once per draw. This keeps a straight path across
-      // the floor seam and accounts for the final offset to a bowl or spout.
       const depth = Math.abs(dy) > Math.abs(dx) * 0.55;
       const gait = depth ? (dy > 0 ? TOWARD : AWAY) : SIDE;
       const distance = (depth ? Math.hypot(dx, dy) : Math.abs(dx)) * progress;
@@ -276,6 +325,7 @@
       if (this.slide || this.offset) return null;
       for (let i = this.hitTargets.length - 1; i >= 0; i -= 1) {
         const t = this.hitTargets[i];
+        if (this.arranging && t.type !== 'furniture') continue;
         if (sx >= t.x && sx <= t.x + t.w && sy >= t.y && sy <= t.y + t.h) return t;
       }
       return null;
@@ -323,6 +373,7 @@
       ctx.clip();
       this.drawRoomFloorAndBackWalls(ctx, room);
       if (room.unlocked) {
+        if (this.placement) this.drawPlacementGrid(ctx, room);
         this.drawActors(ctx, room);
         this.drawParticles(ctx, room);
         this.drawFloatingTexts(ctx, room);
@@ -333,6 +384,67 @@
       ctx.restore();
     }
 
+    floorLine(ctx, x1, y1, x2, y2) {
+      const start = this.actorPosition(x1, y1);
+      const end = this.actorPosition(x2, y2);
+      ctx.moveTo(start.x, start.y);
+      ctx.lineTo(end.x, end.y);
+    }
+
+    drawPlacementGrid(ctx, room) {
+      ctx.save();
+      ctx.beginPath();
+      for (let col = 0; col <= room.cols; col++) this.floorLine(ctx, col, 0, col, room.rows);
+      for (let row = 0; row <= room.rows; row++) this.floorLine(ctx, 0, row, room.cols, row);
+      ctx.strokeStyle = 'rgba(255, 255, 240, 0.75)';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(64, 106, 96, 0.58)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      for (const f of this.engine.state.furniture) {
+        if (f.roomId === room.id && f.instanceId !== this.placement.instanceId) {
+          this.drawFootprint(ctx, f, 'occupied');
+        }
+      }
+      ctx.restore();
+    }
+
+    drawFootprint(ctx, item, state) {
+      const { gridX, gridY } = item;
+      const { width, height } = this.engine.getCatalogItem(item.itemId).footprint;
+      const occupied = state === 'occupied';
+      const blocked = state === 'blocked';
+      ctx.fillStyle = occupied ? 'rgba(100, 79, 56, 0.16)' : blocked ? '#FF9B84' : '#FFE181';
+      ctx.strokeStyle = occupied ? 'rgba(104, 77, 52, 0.42)' : blocked ? '#AE3932' : '#AA671D';
+      ctx.lineWidth = 1;
+      for (let col = gridX; col < gridX + width; col++) {
+        for (let row = gridY; row < gridY + height; row++) {
+          const topLeft = this.actorPosition(col, row);
+          const topRight = this.actorPosition(col + 1, row);
+          const bottomRight = this.actorPosition(col + 1, row + 1);
+          const bottomLeft = this.actorPosition(col, row + 1);
+          ctx.beginPath();
+          ctx.moveTo(topLeft.x, topLeft.y);
+          ctx.lineTo(topRight.x, topRight.y);
+          ctx.lineTo(bottomRight.x, bottomRight.y);
+          ctx.lineTo(bottomLeft.x, bottomLeft.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      if (occupied) return;
+      ctx.beginPath();
+      this.floorLine(ctx, gridX, gridY, gridX + width, gridY);
+      this.floorLine(ctx, gridX, gridY + height, gridX + width, gridY + height);
+      this.floorLine(ctx, gridX, gridY, gridX, gridY + height);
+      this.floorLine(ctx, gridX + width, gridY, gridX + width, gridY + height);
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+
     drawActors(ctx, room) {
       const actors = [];
       const add = (kind, data, x, y) => {
@@ -340,7 +452,12 @@
         const pt = this.actorPosition(x, y);
         actors.push({ kind, data, x: pt.x, y: pt.y });
       };
-      for (const f of this.engine.state.furniture) add('furniture', f, f.gridX + 0.5, f.gridY + 0.5);
+      const draft = this.placement;
+      for (const f of this.engine.state.furniture) {
+        if (f.instanceId === draft?.instanceId) continue;
+        const center = this.engine.furnitureCenter(f);
+        add('furniture', f, center.x, center.y);
+      }
       for (const drop of this.engine.state.poopDrops) add('poop', drop, drop.x, drop.y);
       for (const rat of this.engine.state.rats) {
         if (rat.roomId === room.id) actors.push({ kind: 'rat', data: rat, ...this.ratPosition(rat) });
@@ -348,9 +465,22 @@
       actors.sort((a, b) => a.y - b.y);
       for (const actor of actors) {
         const { x, y, data, kind } = actor;
+        ctx.save();
+        if (draft) ctx.globalAlpha = kind === 'furniture' ? 0.8 : 0.42;
         if (kind === 'furniture') this.drawFurniture(ctx, x, y, data);
         else if (kind === 'poop') this.drawPoopDrop(ctx, x, y, data);
         else this.drawRat(ctx, x, y, data, actor.walk);
+        ctx.restore();
+      }
+      if (draft) {
+        const center = this.engine.furnitureCenter(draft);
+        const anchor = this.actorPosition(center.x, center.y);
+        const valid = this.engine.validateFurniturePlacement(room.id, draft).ok;
+        ctx.save();
+        this.drawFootprint(ctx, draft, valid ? 'selected' : 'blocked');
+        ctx.globalAlpha = valid ? 0.92 : 0.65;
+        this.drawFurniture(ctx, anchor.x, anchor.y, draft);
+        ctx.restore();
       }
     }
 
@@ -589,7 +719,7 @@
           ctx.fill();
         }
       } else if (id === 'water_bottle') {
-        const side = inst.gridX + 0.5 < this.camera.room.cols / 2 ? 1 : -1;
+        const side = this.engine.furnitureApproachSide(inst);
         const tip = x + side * SPOUT_X * z;
         // Leave the spout clear on the side the rat approaches from.
         const stand = x - side * 7 * z;
@@ -719,14 +849,15 @@
       }
 
       ctx.restore();
+      const hitHeight = { water_bottle: 62, wheel_basic: 47 }[id] || 34;
       this.hitTargets.push({
         type: 'furniture',
         instanceId: inst.instanceId,
         itemId: inst.itemId,
         x: x - 24 * z,
-        y: y - (id === 'water_bottle' ? 62 : 34) * z,
+        y: y - hitHeight * z,
         w: 48 * z,
-        h: (id === 'water_bottle' ? 70 : 42) * z
+        h: (hitHeight + 8) * z
       });
     }
 

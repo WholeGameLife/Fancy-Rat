@@ -1,9 +1,32 @@
 'use strict';
 
-const engine = new FancyRatEngine.FancyRatGameEngine();
+const saveKey = FancyRatEngine.STORAGE_KEY + '_preview';
+
+function loadPreview() {
+  try {
+    const data = JSON.parse(localStorage.getItem(saveKey));
+    if (data?.rooms?.length && Array.isArray(data.furniture)) {
+      return { ...data, particles: [], floatingTexts: [], liveFeed: [] };
+    }
+  } catch (error) {
+    console.warn('读取预览存档失败', error);
+  }
+  return null;
+}
+
+function savePreview() {
+  try {
+    const { particles, floatingTexts, liveFeed, ...progress } = engine.state;
+    localStorage.setItem(saveKey, JSON.stringify(progress));
+  } catch (error) {
+    console.warn('保存预览进度失败', error);
+  }
+}
+
+const engine = new FancyRatEngine.FancyRatGameEngine(loadPreview());
 const texture = FancyRatRenderer.createTextureLoader(() => new Image(), '../assets/ui/');
 const renderer = new FancyRatRenderer.FancyRatSceneRenderer(engine, texture);
-const hud = new GameHud(engine, renderer);
+const hud = new GameHud(engine, renderer, savePreview);
 const phone = document.getElementById('phone');
 const canvas = document.getElementById('sceneCanvas');
 const ctx = canvas.getContext('2d');
@@ -79,10 +102,10 @@ controls.addEventListener('click', event => {
   syncHud();
 });
 window.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !tools.open && hud.panel) {
-    hud.close();
-    syncHud();
-  }
+  if (event.key !== 'Escape' || tools.open) return;
+  if (hud.panel) hud.close();
+  else if (renderer.placement || renderer.arranging) hud.cancelLayout();
+  syncHud();
 });
 
 function resizeCanvas() {

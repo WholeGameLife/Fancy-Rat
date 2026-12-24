@@ -12,9 +12,9 @@
   const MAX_OFFLINE_SECONDS = 8 * 3600;
 
   const ROOM_LAYOUT_BLUEPRINTS = {
-    living: { originX: 0, originY: 0, cols: 12, rows: 12 },
-    wheel_room: { originX: 0, originY: -10, cols: 10, rows: 10 },
-    storage: { originX: -10, originY: 0, cols: 10, rows: 10 }
+    living: { originX: 0, originY: 0, cols: 16, rows: 16 },
+    wheel_room: { originX: 0, originY: -16, cols: 16, rows: 16 },
+    storage: { originX: -16, originY: 0, cols: 16, rows: 16 }
   };
 
   const RAT_ACTIVITY = {
@@ -105,21 +105,21 @@
         }
       ],
       furniture: [
-        { instanceId: 'f_1', itemId: 'food_bowl', roomId: 'living', gridX: 1, gridY: 7 },
-        { instanceId: 'f_2', itemId: 'water_bottle', roomId: 'living', gridX: 1, gridY: 4 },
-        { instanceId: 'f_3', itemId: 'cozy_nest', roomId: 'living', gridX: 8, gridY: 1 },
-        { instanceId: 'f_4', itemId: 'paper_tube', roomId: 'living', gridX: 4, gridY: 10 },
-        { instanceId: 'f_5', itemId: 'chew_wood', roomId: 'living', gridX: 10, gridY: 5 }
+        { instanceId: 'f_1', itemId: 'food_bowl', roomId: 'living', gridX: 1, gridY: 9 },
+        { instanceId: 'f_2', itemId: 'water_bottle', roomId: 'living', gridX: 1, gridY: 5 },
+        { instanceId: 'f_3', itemId: 'cozy_nest', roomId: 'living', gridX: 10, gridY: 1 },
+        { instanceId: 'f_4', itemId: 'paper_tube', roomId: 'living', gridX: 5, gridY: 14 },
+        { instanceId: 'f_5', itemId: 'chew_wood', roomId: 'living', gridX: 13, gridY: 7 }
       ],
       rats: [
         {
           ratId: 'rat_naitang',
           templateId: 'naitang',
           roomId: 'living',
-          x: 5.8,
-          y: 5.9,
-          targetX: 5.8,
-          targetY: 5.9,
+          x: 7.8,
+          y: 7.9,
+          targetX: 7.8,
+          targetY: 7.9,
           facing: 1,
           satiety: 62,
           water: 58,
@@ -132,7 +132,7 @@
         }
       ],
       poopDrops: [
-        { id: 'poop_init_1', roomId: 'living', x: 7.6, y: 6.6, value: 24, bornAt: ts }
+        { id: 'poop_init_1', roomId: 'living', x: 10.1, y: 8.8, value: 24, bornAt: ts }
       ],
       questIndex: 0,
       questProgress: 0,
@@ -177,45 +177,33 @@
         if (oldCols === bp.cols && oldRows === bp.rows && room.originX === bp.originX && room.originY === bp.originY) {
           continue;
         }
-        const shiftX = Math.floor((bp.cols - oldCols) / 2);
-        const shiftY = Math.floor((bp.rows - oldRows) / 2);
-        room.originX = bp.originX;
-        room.originY = bp.originY;
-        room.cols = bp.cols;
-        room.rows = bp.rows;
-
-        if (Array.isArray(this.state.furniture)) {
-          for (const f of this.state.furniture) {
-            if (f.roomId === room.id) {
-              f.gridX = clamp((f.gridX || 0) + shiftX, 0, bp.cols - 1);
-              f.gridY = clamp((f.gridY || 0) + shiftY, 0, bp.rows - 1);
-            }
-          }
+        const scaleX = bp.cols / oldCols;
+        const scaleY = bp.rows / oldRows;
+        Object.assign(room, bp);
+        // Old saves used one cell's center. Grid coordinates now store the
+        // top-left cell of the whole footprint, including at the far edges.
+        const placed = [];
+        for (const f of this.state.furniture) {
+          if (f.roomId !== room.id) continue;
+          const { width, height } = this.getCatalogItem(f.itemId).footprint;
+          const gridX = Math.round((f.gridX + 0.5) * scaleX - width / 2);
+          const gridY = Math.round((f.gridY + 0.5) * scaleY - height / 2);
+          const spot = this.nearestSpace(room, f.itemId, gridX, gridY, placed);
+          if (spot) Object.assign(f, spot);
+          placed.push(f);
         }
-        if (Array.isArray(this.state.rats)) {
-          for (const rat of this.state.rats) {
-            if (rat.roomId === room.id) {
-              const x = rat.x ?? 2.5;
-              const y = rat.y ?? 2.5;
-              rat.x = clamp(x + shiftX, 0.8, bp.cols - 0.8);
-              rat.y = clamp(y + shiftY, 0.8, bp.rows - 0.8);
-              rat.targetX = clamp((rat.targetX ?? x) + shiftX, 0.8, bp.cols - 0.8);
-              rat.targetY = clamp((rat.targetY ?? y) + shiftY, 0.8, bp.rows - 0.8);
-            }
-          }
+        for (const rat of this.state.rats) {
+          if (rat.roomId !== room.id) continue;
+          rat.x = clamp(rat.x * scaleX, 0.8, bp.cols - 0.8);
+          rat.y = clamp(rat.y * scaleY, 0.8, bp.rows - 0.8);
+          rat.targetX = rat.x;
+          rat.targetY = rat.y;
+          if (rat.visit || rat.action === 'walk') startAction(rat, 'idle', ACTION_SECONDS.idle);
         }
-        if (Array.isArray(this.state.poopDrops)) {
-          for (const drop of this.state.poopDrops) {
-            if (drop.roomId === room.id) {
-              drop.x = clamp((drop.x || 2.5) + shiftX, 0.8, bp.cols - 0.8);
-              drop.y = clamp((drop.y || 2.5) + shiftY, 0.8, bp.rows - 0.8);
-            }
-          }
-        }
-        for (const effect of [...(this.state.floatingTexts || []), ...(this.state.particles || [])]) {
+        for (const effect of [...this.state.poopDrops, ...this.state.floatingTexts, ...this.state.particles]) {
           if (effect.roomId === room.id) {
-            effect.x += shiftX;
-            effect.y += shiftY;
+            effect.x *= scaleX;
+            effect.y *= scaleY;
           }
         }
       }
@@ -473,73 +461,95 @@
       return { ok: true, value: drop.value };
     }
 
-    buyAndPlaceFurniture(itemId, preferredRoomId) {
-      const meta = this.getCatalogItem(itemId);
+    furnitureCenter({ itemId, gridX, gridY }) {
+      const { width, height } = this.getCatalogItem(itemId).footprint;
+      return { x: gridX + width / 2, y: gridY + height / 2 };
+    }
+
+    furnitureApproachSide(item) {
+      const { x, y } = this.furnitureCenter(item);
+      return x < y ? 1 : -1;
+    }
+
+    intersectsFurniture(roomId, candidate, furniture) {
+      const { gridX, gridY, itemId, instanceId } = candidate;
+      const { width, height } = this.getCatalogItem(itemId).footprint;
+      return furniture.some(f => {
+        if (f.roomId !== roomId || f.instanceId === instanceId) return false;
+        const other = this.getCatalogItem(f.itemId).footprint;
+        return gridX < f.gridX + other.width && gridX + width > f.gridX &&
+          gridY < f.gridY + other.height && gridY + height > f.gridY;
+      });
+    }
+
+    nearestSpace(room, itemId, x, y, furniture = this.state.furniture) {
+      const { width, height } = this.getCatalogItem(itemId).footprint;
+      let best = null;
+      let distance = Infinity;
+      for (let gridY = 0; gridY <= room.rows - height; gridY++) {
+        for (let gridX = 0; gridX <= room.cols - width; gridX++) {
+          const d = (gridX - x) ** 2 + (gridY - y) ** 2;
+          if (d >= distance || this.intersectsFurniture(room.id, { itemId, gridX, gridY }, furniture)) continue;
+          best = { gridX, gridY };
+          distance = d;
+          if (d === 0) return best;
+        }
+      }
+      return best;
+    }
+
+    validateFurniturePlacement(roomId, candidate) {
+      const room = this.state.rooms.find(r => r.id === roomId);
+      if (!room?.unlocked) return { ok: false, reason: '请选择已解锁的房间' };
+      const { gridX, gridY, itemId } = candidate;
+      const { width, height } = this.getCatalogItem(itemId).footprint;
+      if (!Number.isInteger(gridX) || !Number.isInteger(gridY) || gridX < 0 || gridY < 0 ||
+          gridX + width > room.cols || gridY + height > room.rows) {
+        return { ok: false, reason: '请把整件家具放在网格内' };
+      }
+      if (this.intersectsFurniture(roomId, candidate, this.state.furniture)) {
+        return { ok: false, reason: '格子已被占用，请移到空格' };
+      }
+      return { ok: true };
+    }
+
+    moveFurniture(instanceId, roomId, gridX, gridY) {
+      const inst = this.state.furniture.find(f => f.instanceId === instanceId && f.roomId === roomId);
+      if (!inst) return { ok: false, reason: '找不到这件家具' };
+      const check = this.validateFurniturePlacement(roomId, { ...inst, gridX, gridY });
+      if (!check.ok) return check;
+      if (inst.gridX === gridX && inst.gridY === gridY) return { ok: true, instance: inst };
+      inst.gridX = gridX;
+      inst.gridY = gridY;
+      for (const rat of this.state.rats) {
+        if (rat.visit?.id === instanceId) startAction(rat, 'idle', ACTION_SECONDS.idle);
+        if (rat.departure?.id === instanceId) rat.departure = null;
+      }
+      const { x, y } = this.furnitureCenter(inst);
+      this.spawnBurst(roomId, x, y, 'star', 8);
+      this.state.revision += 1;
+      return { ok: true, instance: inst };
+    }
+
+    buyAndPlaceFurniture(itemId, roomId, gridX, gridY) {
+      const meta = Theme.FURNITURE_CATALOG.find(item => item.id === itemId);
       if (!meta) return { ok: false, reason: '家具不存在' };
       if (this.state.happyPoop < meta.price) {
         return { ok: false, reason: '开心便便不足（需要 ' + meta.price + '）' };
       }
-      const unlockedRooms = this.state.rooms.filter((r) => r.unlocked);
-      const preferredIndex = unlockedRooms.findIndex((room) => room.id === preferredRoomId);
-      if (preferredIndex > 0) {
-        const [preferred] = unlockedRooms.splice(preferredIndex, 1);
-        unlockedRooms.unshift(preferred);
-      }
-      let spot = null;
-      for (const room of unlockedRooms) {
-        const roomFurniture = this.state.furniture.filter((f) => f.roomId === room.id);
-        const occupied = new Set(roomFurniture.map((f) => f.gridX + ',' + f.gridY));
-        const cx = (room.cols - 1) * 0.5;
-        const cy = (room.rows - 1) * 0.5;
-        let best = null;
-        let bestScore = -Infinity;
-        for (let gy = 1; gy < room.rows - 1; gy += 1) {
-          for (let gx = 1; gx < room.cols - 1; gx += 1) {
-            if (occupied.has(gx + ',' + gy)) continue;
-            let minDist = 6;
-            for (const f of roomFurniture) {
-              const d = Math.hypot(gx - f.gridX, gy - f.gridY);
-              if (d < minDist) minDist = d;
-            }
-            const distToCenter = Math.hypot(gx - cx, gy - cy);
-            const score = Math.min(minDist, 3.2) * 2.2 - distToCenter * 0.45;
-            if (score > bestScore) {
-              bestScore = score;
-              best = { roomId: room.id, gridX: gx, gridY: gy };
-            }
-          }
-        }
-        if (!best) {
-          for (let gy = 0; gy < room.rows && !best; gy += 1) {
-            for (let gx = 0; gx < room.cols && !best; gx += 1) {
-              if (!occupied.has(gx + ',' + gy)) best = { roomId: room.id, gridX: gx, gridY: gy };
-            }
-          }
-        }
-        spot = best;
-        if (spot) break;
-      }
-      if (!spot) {
-        return { ok: false, reason: '已解锁房间已摆满，请先扩建新房间！' };
-      }
-
+      const check = this.validateFurniturePlacement(roomId, { itemId, gridX, gridY });
+      if (!check.ok) return check;
       this.state.happyPoop -= meta.price;
-      const inst = {
-        instanceId: this.nextId('f'),
-        itemId: meta.id,
-        roomId: spot.roomId,
-        gridX: spot.gridX,
-        gridY: spot.gridY
-      };
+      const inst = { instanceId: this.nextId('f'), itemId, roomId, gridX, gridY };
       this.state.furniture.push(inst);
       this.addHouseExp(28);
       this.advanceQuest('buy_furniture', 1);
       if (meta.id === 'wheel_basic') this.unlockBehavior('bh_wheel');
       if (meta.id === 'wood_bridge') this.unlockBehavior('bh_bridge');
-      this.spawnBurst(spot.roomId, spot.gridX + 0.5, spot.gridY + 0.5, 'star', 12);
-      this.spawnFloatingText(spot.roomId, spot.gridX + 0.5, spot.gridY + 0.5, '摆放「' + meta.name + '」', '#4B8E66');
+      const { x, y } = this.furnitureCenter(inst);
+      this.spawnBurst(roomId, x, y, 'star', 12);
+      this.spawnFloatingText(roomId, x, y, '摆放「' + meta.name + '」', '#4B8E66');
       this.pushFeed(meta.name + '已摆好，产出 +' + meta.rateBonus + '/时', this.state.rats[0]?.ratId);
-      this.pendingFocus = { roomId: spot.roomId };
       this.state.revision += 1;
       return { ok: true, instance: inst };
     }
@@ -749,18 +759,20 @@
       for (const item of this.state.furniture) {
         if (item.roomId !== room.id || item.itemId !== itemId) continue;
         if (this.state.rats.some(other => other !== rat && other.visit?.id === item.instanceId)) continue;
-        const d = Math.hypot(item.gridX + 0.5 - rat.x, item.gridY + 0.5 - rat.y);
+        const center = this.furnitureCenter(item);
+        const d = Math.hypot(center.x - rat.x, center.y - rat.y);
         if (d < distance) {
           distance = d;
           closest = item;
         }
       }
       if (!closest) return false;
-      const x = closest.gridX + 0.5;
-      const side = x < room.cols / 2 ? 1 : -1;
+      const { x, y } = this.furnitureCenter(closest);
+      const side = this.furnitureApproachSide(closest);
       const offset = itemId === 'cozy_nest' ? 0 : 1.8 * side;
       const visit = {
-        id: closest.instanceId, itemId, side, assisted, x: x + offset, y: closest.gridY + 0.5
+        id: closest.instanceId, itemId, side, assisted,
+        x: clamp(x + offset, 0, room.cols), y: clamp(y - offset, 0, room.rows)
       };
       walkTo(rat, visit.x, visit.y, visit);
       return true;
@@ -803,7 +815,7 @@
         }
         rat.x += dx * step / distance;
         rat.y += dy * step / distance;
-        if (Math.abs(dx) > 0.01) rat.facing = dx >= 0 ? 1 : -1;
+        if (Math.abs(dx - dy) > 0.01) rat.facing = dx > dy ? 1 : -1;
         return;
       }
       if (rat.actionTimer > 0) return;

@@ -138,7 +138,7 @@
         this.message = null;
         this.changed = true;
       }
-      if (this.roomId !== this.scene.activeRoomId) this.changed = true;
+      if (this.roomId !== this.scene.activeRoomId || this.draft !== this.scene.placement) this.changed = true;
       if (!this.changed && now < this.nextUpdate) return false;
       this.nextUpdate = now + 180;
       const state = this.engine.state;
@@ -148,12 +148,17 @@
       if (!this.changed && signature === this.signature) return false;
       this.signature = signature;
       this.roomId = this.scene.activeRoomId;
+      this.draft = this.scene.placement;
       this.changed = false;
       this.controls = [];
       this.actions.clear();
-      this.status(h);
-      this.shortcuts(h);
-      this.dock(h);
+      if (this.scene.arranging || this.draft) {
+        this.layoutControls();
+      } else {
+        this.status(h);
+        this.shortcuts(h);
+        this.dock(h);
+      }
       if (this.panel) {
         this.actions.clear();
         for (const c of this.controls) c.interactive = false;
@@ -171,6 +176,7 @@
     // Moving callouts follow the renderer's live targets and disappear in transit.
     markers() {
       const result = [];
+      if (this.scene.placement || this.scene.arranging) return result;
       for (const hit of this.scene.hitTargets) {
         const { type, x, y, w, h } = hit;
         if (type === 'rat_bubble') {
@@ -313,6 +319,62 @@
       this.changed = true;
     }
 
+    cancelLayout() {
+      this.scene.cancelGesture();
+      if (this.scene.placement) this.scene.placement = null;
+      else this.scene.arranging = false;
+      this.message = null;
+      this.changed = true;
+    }
+
+    confirmLayout() {
+      if (!this.scene.placement) return;
+      const { instanceId, itemId, gridX, gridY } = this.scene.placement;
+      const roomId = this.scene.activeRoomId;
+      const result = instanceId
+        ? this.engine.moveFurniture(instanceId, roomId, gridX, gridY)
+        : this.engine.buyAndPlaceFurniture(itemId, roomId, gridX, gridY);
+      if (this.finish(result)) this.cancelLayout();
+    }
+
+    layoutControls() {
+      const s = this.scale;
+      const center = this.width / 2;
+      const room = this.engine.getRoomById(this.roomId);
+      const draft = this.draft;
+      const item = draft && this.engine.getCatalogItem(draft.itemId);
+      const moving = draft?.instanceId;
+      const title = item ? item.name + '  ' + item.footprint.width + '×' + item.footprint.height : room.name;
+      this.control('layout-title', title, center - 135 * s, this.top, 270 * s, 50 * s)
+        .base('pill').image(item ? item.id : 'roller', 33 * s, 25 * s, 32 * s)
+        .text(title, 105 * s, 25 * s, 112 * s, 15 * s)
+        .text('地板 ' + room.cols + '×' + room.rows, 209 * s, 25 * s, 84 * s, 13 * s, MUTED);
+
+      const base = this.height - this.bottom;
+      const check = draft && this.engine.validateFurniturePlacement(room.id, draft);
+      let hint = '点选或拖动家具，调整位置';
+      if (draft) {
+        if (draft.full) hint = '空间不足，请先调整家具位置';
+        else hint = check.ok ? '拖动家具，或点地板上的空格' : check.reason;
+      }
+      this.control('layout-hint', hint, center - 121 * s, base - 101 * s, 242 * s, 34 * s)
+        .base('notice', 0.96).text(hint, 121 * s, 17 * s, 216 * s, 14 * s, C.uiCream);
+      const y = base - 56 * s;
+      const label = draft ? '取消' : '完成';
+      this.control('cancel-layout', label, center - 148 * s, y, 108 * s, 50 * s, () => this.cancelLayout())
+        .base('pill').text(label, 54 * s, 25 * s, 88 * s, 16 * s);
+      if (!draft) {
+        this.control('furniture', '添置家具', center - 30 * s, y, 178 * s, 50 * s, () => this.open('furniture'))
+          .base('honey').image('chair', 42 * s, 24 * s, 25 * s).text('添置家具', 105 * s, 24 * s, 88 * s, 16 * s);
+        return;
+      }
+      const confirm = moving ? '确认移动' : '确认购买';
+      const button = this.control('confirm-layout', confirm, center - 30 * s, y, 178 * s, 50 * s,
+        check.ok ? () => this.confirmLayout() : null).base(check.ok ? 'honey' : 'sage', check.ok ? 1 : 0.65);
+      button.text(confirm, (moving ? 89 : 57) * s, 24 * s, 86 * s, 16 * s);
+      if (!moving) button.image('poop', 111 * s, 24 * s, 20 * s).text(item.price, 138 * s, 24 * s, 39 * s, 15 * s);
+    }
+
     close() {
       this.panel = null;
       this.changed = true;
@@ -337,12 +399,12 @@
     }
 
     handleSceneHit(hit) {
-      if (!hit || this.panel) return;
+      if (!hit || this.panel || this.scene.placement || this.scene.arranging) return;
       if (hit.type === 'room_unlock') {
         this.open('unlock', hit.roomId);
       } else if (hit.type === 'furniture') {
-        const item = this.engine.getCatalogItem(hit.itemId);
-        this.notify(item.name + '  +' + item.rateBonus + '/时');
+        this.message = null;
+        this.scene.startPlacement(hit.itemId, hit.instanceId);
       } else if (hit.type === 'poop') {
         this.finish(this.engine.collectPoop(hit.poopId));
       } else if (hit.type === 'rat' || hit.type === 'rat_bubble') {
@@ -478,10 +540,13 @@
       paper.image(item.id, 174, 108, 86).image('rate', 127, 171, 18)
         .text('产出 +' + item.rateBonus + '/时', 190, 171, 103, 14);
       this.describe(paper, item.desc, 211);
-      paper.text('放入' + target.name, 174, 250, 280, 13, MUTED, 500);
-      this.action('摆放', 266, () => {
-        const result = this.engine.buyAndPlaceFurniture(item.id, target.id);
-        if (this.finish(result)) this.close();
+      const size = item.footprint.width + '×' + item.footprint.height;
+      paper.text(target.name + ' · 占 ' + size + ' 格 · 确认后扣款', 174, 250, 280, 13, MUTED, 500);
+      this.action('放置', 266, () => {
+        if (this.engine.state.happyPoop < item.price) return this.notify('开心便便不足（需要 ' + item.price + '）');
+        if (target.id !== this.scene.activeRoomId || this.scene.slide) this.scene.focusOnRoom(target.id, true);
+        this.scene.startPlacement(item.id);
+        this.close();
       }, item.price);
     }
 
@@ -548,9 +613,10 @@
       this.engine.state.rooms.forEach((room, i) => {
         const icon = { living: 'house', wheel_room: 'wheel_basic', storage: 'storage_box' }[room.id];
         const row = this.control('room-' + room.id, room.name, 20, 61 + i * 82, 308, 73, () => {
-          this.scene.focusOnRoom(room.id);
-          if (room.unlocked) this.open('furniture');
-          else this.open('unlock', room.id);
+          this.scene.focusOnRoom(room.id, true);
+          if (!room.unlocked) return this.open('unlock', room.id);
+          this.scene.arranging = true;
+          this.close();
         });
         row.base('row').image(icon, 41, 36, 47).text(room.name, 128, 37, 118, 15);
         if (room.unlocked) {

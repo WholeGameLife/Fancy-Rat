@@ -157,6 +157,7 @@
   const FURNITURE_CATALOG = [
     {
       id: 'food_bowl',
+      footprint: { width: 2, height: 2 },
       name: '奶油食盆',
       category: '照料',
       price: 40,
@@ -166,6 +167,7 @@
     },
     {
       id: 'water_bottle',
+      footprint: { width: 2, height: 2 },
       name: '滚珠水壶',
       category: '照料',
       price: 45,
@@ -175,6 +177,7 @@
     },
     {
       id: 'cozy_nest',
+      footprint: { width: 2, height: 2 },
       name: '抹茶小被窝',
       category: '生活',
       price: 60,
@@ -184,6 +187,7 @@
     },
     {
       id: 'paper_tube',
+      footprint: { width: 2, height: 1 },
       name: '牛皮纸筒',
       category: '玩乐',
       price: 55,
@@ -193,6 +197,7 @@
     },
     {
       id: 'wheel_basic',
+      footprint: { width: 2, height: 2 },
       name: '静音大跑轮',
       category: '玩乐',
       price: 90,
@@ -202,6 +207,7 @@
     },
     {
       id: 'wood_bridge',
+      footprint: { width: 2, height: 2 },
       name: '拱形原木桥',
       category: '玩乐',
       price: 85,
@@ -211,6 +217,7 @@
     },
     {
       id: 'sand_bath',
+      footprint: { width: 2, height: 2 },
       name: '云朵浴沙盆',
       category: '生活',
       price: 95,
@@ -220,6 +227,7 @@
     },
     {
       id: 'chew_wood',
+      footprint: { width: 2, height: 1 },
       name: '苹果磨牙木',
       category: '安全',
       price: 70,
@@ -229,6 +237,7 @@
     },
     {
       id: 'storage_box',
+      footprint: { width: 2, height: 2 },
       name: '坚果储藏箱',
       category: '装饰',
       price: 110,

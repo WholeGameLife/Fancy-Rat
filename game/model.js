@@ -2,9 +2,9 @@
 
 function createModel() {
   const rooms = [
-    { name: '客厅', image: 'living', price: 0, decor: ['tree', 'stool'], furniture: ['sofa', 'plant', 'tea'] },
-    { name: '厨房', image: 'kitchen', price: 40, decor: ['sink', 'basket'], furniture: ['stove', 'apple', 'flowers'] },
-    { name: '卧室', image: 'bedroom', price: 75, decor: ['nightstand', 'bookcase'], furniture: ['bed', 'lamp', 'pillow'] }
+    { name: '客厅', image: 'living', price: 0, decor: ['tree', 'stool'], furniture: ['sofa', 'plant', 'tea', 'foodBowl', 'waterBowl'] },
+    { name: '厨房', image: 'kitchen', price: 40, decor: ['sink', 'basket'], furniture: ['stove', 'apple', 'flowers', 'foodBowl', 'waterBowl'] },
+    { name: '卧室', image: 'bedroom', price: 75, decor: ['nightstand', 'bookcase'], furniture: ['bed', 'lamp', 'pillow', 'foodBowl', 'waterBowl'] }
   ]
   const items = {
     sofa:    { name: '青叶沙发', icon: 4, attraction: 4, durability: 12 },
@@ -16,6 +16,8 @@ function createModel() {
     bed:     { name: '拼布小床', icon: 4, attraction: 5, durability: 12 },
     lamp:    { name: '小花夜灯', icon: 13, price: 22, attraction: 2, durability: 10 },
     pillow:  { name: '星星软垫', icon: 14, price: 18, attraction: 7, durability: 8 },
+    foodBowl:  { name: '食盆', bowl: 'food', icon: 0, price: 8, attraction: 0, durability: 20 },
+    waterBowl: { name: '水盆', bowl: 'water', icon: 1, price: 8, attraction: 0, durability: 20 },
     ball:    { name: '彩虹球', icon: 9, price: 16, durability: 1 }
   }
   // x 使用 390 宽的游戏坐标，depth 表示从墙脚到地板前缘的相对距离。
@@ -34,7 +36,9 @@ function createModel() {
     apple:      { width: 64, x: 47, depth: 0.24 },
     flowers:    { width: 61, x: 338, depth: 0.35 },
     lamp:       { width: 82, x: 331, depth: 0.11 },
-    pillow:     { width: 78, x: 65, depth: 0.45 }
+    pillow:     { width: 78, x: 65, depth: 0.45 },
+    foodBowl:   { width: 56, x: 55, depth: 0.94 },
+    waterBowl:  { width: 56, x: 335, depth: 0.94 }
   }
   const decorNames = {
     tree: '落地绿植', stool: '阅读边几', sink: '薄荷水槽', basket: '蔬菜筐',
@@ -64,6 +68,7 @@ function createModel() {
   function pieceView(id, turn) {
     const piece = pieces[id]
     const view = views[id]
+    if (!view) return { width: piece.width, turn }
     if (turn === 1 || turn === 3) {
       return { sheet: 'side', crop: view.side, width: view.sideWidth, flip: turn === 3 }
     }
@@ -71,9 +76,16 @@ function createModel() {
     return { sheet: 'pieces', crop: piece.crop, width: piece.width }
   }
 
+  // 每种盆全家共用一个，位置随购买时确认的房间布局保存。
+  function bowlRoom(state, id) {
+    if (!(id in state.owned)) return -1
+    return state.floors.findIndex(floor => floor.layout && floor.layout[id])
+  }
+
   function roomPieces(state, index = state.room) {
     const room = rooms[index]
-    return room.decor.concat(room.furniture.filter(id => id in state.owned))
+    return room.decor.concat(room.furniture.filter(id =>
+      items[id].bowl ? bowlRoom(state, id) === index : id in state.owned))
   }
 
   function boundPosition(id, x, depth, turn = 0) {
@@ -120,7 +132,7 @@ function createModel() {
     return layout
   }
 
-  function commitLayout(state, layout, purchase) {
+  function commitLayout(state, layout, purchase, time = state.time) {
     const ids = roomPieces(state)
     if (purchase) {
       if (purchase in state.owned || !rooms[state.room].furniture.includes(purchase)) return false
@@ -134,8 +146,15 @@ function createModel() {
       if (!fits(checked, id, point)) return false
       checked[id] = point
     }
-    if (purchase && !buy(state, purchase)) return false
+    if (purchase && !payForItem(state, purchase)) return false
     state.floors[state.room].layout = checked
+    state.rats.forEach((pet, index) => {
+      const route = journeys.get(pet)
+      if (!route || !route.kind) return
+      const pos = checked[route.kind + 'Bowl']
+      if (pos.x === route.bowlX && pos.depth === route.to.depth) return
+      walk(state, index, time, route.used ? null : route.kind, pos)
+    })
     return true
   }
 
@@ -269,19 +288,98 @@ function createModel() {
     }
   }
 
+  // 路线只在运行时使用。用地板深度而非屏幕像素，切换屏幕尺寸时仍对准盆。
+  const journeys = new WeakMap()
+  const supplies = ['food', 'water']
+
+  function home(s, index, time) {
+    const count = s.rats.length
+    const center = 195 + (index - (count - 1) / 2) * (count === 2 ? 164 : count === 3 ? 113 : 95)
+    const phase = (time / 1000 + index * 4.7) % 16
+    const progress = Math.min(1, (phase % 8) / 4)
+    const offset = (count === 1 ? 76 : 18) * Math.sin(Math.PI * progress)
+    return {
+      x: center + (phase < 8 ? offset : -offset), depth: 0.59,
+      walking: progress < 1, right: (phase < 8) === (progress < 0.5),
+      resting: phase >= 4 && phase < 7
+    }
+  }
+
+  function ratMotion(s, index, time) {
+    const route = journeys.get(s.rats[index])
+    if (!route || route.room !== s.room) return home(s, index, time)
+    const { from, start, arrival, kind } = route
+    const to = kind ? route.to : home(s, index, arrival)
+    const t = Math.max(0, Math.min(1, (time - start) / (arrival - start)))
+    return {
+      x: from.x + (to.x - from.x) * t,
+      depth: from.depth + (to.depth - from.depth) * t,
+      walking: t < 1, right: t < 1 ? to.x > from.x : to.right,
+      serving: t === 1 ? kind : null
+    }
+  }
+
+  function walk(s, index, time, kind, pos) {
+    const from = ratMotion(s, index, time)
+    // 从靠房间中央的一侧接近，给身体和尾巴留出位置。
+    const right = pos.x > 195
+    const offset = kind === 'food' ? 32 : 55
+    const to = kind ? { x: pos.x + (right ? -offset : offset), depth: pos.depth, right } : home(s, index, time)
+    const distance = Math.hypot(to.x - from.x, (to.depth - from.depth) * 250)
+    const arrival = time + Math.max(1, Math.ceil(distance / 115)) * 1000
+    journeys.set(s.rats[index], { room: s.room, kind, from, to, bowlX: pos.x, start: time, arrival })
+  }
+
+  function advanceMeals(s, time, layout) {
+    const busy = new Set()
+    s.rats.forEach((pet, index) => {
+      const route = journeys.get(pet)
+      if (!route) return
+      const { kind, arrival, to } = route
+      if (!kind) {
+        if (time >= arrival) journeys.delete(pet)
+        return
+      }
+      const pos = layout[kind + 'Bowl']
+      if (!pos || (!route.used && !s.bowls[kind].amount) || (route.used && time >= arrival + 2000)) {
+        walk(s, index, time, null, to)
+        return
+      }
+      busy.add(kind)
+      if (pos.x !== route.bowlX || pos.depth !== to.depth) {
+        walk(s, index, time, kind, pos)
+        return
+      }
+      if (!route.used && time >= arrival + 1000) {
+        s.bowls[kind].amount--
+        pet[kind] = clamp(pet[kind] + (kind === 'food' ? 7 : 8))
+        route.used = true
+      }
+    })
+
+    // 每个盆只接待一只，优先满足数值最低的需求。
+    const requests = []
+    for (const kind of supplies) {
+      if (busy.has(kind) || !layout[kind + 'Bowl'] || !s.bowls[kind].amount) continue
+      s.rats.forEach((pet, index) => {
+        if (!journeys.has(pet) && pet[kind] <= 92) requests.push({ index, kind, value: pet[kind] })
+      })
+    }
+    requests.sort((a, b) => a.value - b.value)
+    for (const { index, kind } of requests) {
+      if (busy.has(kind) || journeys.has(s.rats[index])) continue
+      walk(s, index, time, kind, layout[kind + 'Bowl'])
+      busy.add(kind)
+    }
+  }
+
   function advanceRat(s, pet) {
     pet.age++
     pet.petTimer = Math.max(0, pet.petTimer - 1)
     pet.giftTimer = Math.max(0, pet.giftTimer - 1)
     if (pet.age % 5 === 0) {
-      if (s.bowls.food.amount > 0) {
-        s.bowls.food.amount--
-        pet.food = clamp(pet.food + 7)
-      } else pet.food = clamp(pet.food - 1)
-      if (s.bowls.water.amount > 0) {
-        s.bowls.water.amount--
-        pet.water = clamp(pet.water + 8)
-      } else pet.water = clamp(pet.water - 1.2)
+      pet.food = clamp(pet.food - 1)
+      pet.water = clamp(pet.water - 1.2)
       if (pet.food < 20 || pet.water < 20 || s.floors[s.room].dirt >= 3) {
         pet.health = Math.max(1, pet.health - 1)
         pet.love = clamp(pet.love - 0.4)
@@ -294,14 +392,20 @@ function createModel() {
   // 每只鼠鼠独立成长，房间按有鼠鼠放风的总时长结算脏污和啃咬。
   function advance(s, now, random = Math.random) {
     const elapsed = Math.floor((now - s.time) / 1000)
-    if (elapsed < 0) s.time = now
+    if (elapsed < 0) {
+      s.time = now
+      s.rats.forEach(pet => journeys.delete(pet))
+    }
     if (elapsed <= 0) return
     const seconds = Math.min(elapsed, 600)
+    const start = s.time
     s.time += elapsed * 1000
     const floor = s.floors[s.room]
+    const layout = layoutFor(s)
     const roaming = true
     let event
     for (let i = 0; i < seconds; i++) {
+      advanceMeals(s, start + (i + 1) * 1000, layout)
       for (const pet of s.rats) advanceRat(s, pet)
       if (roaming) {
         s.outside++
@@ -318,6 +422,7 @@ function createModel() {
         if (pet.age % 25 === 0 && gift(s, pet)) event = { kind: 'gift' }
       }
     }
+    if (elapsed > seconds) s.rats.forEach(pet => journeys.delete(pet))
     return seconds > 30 ? { kind: 'return', seconds } : event
   }
 
@@ -331,19 +436,19 @@ function createModel() {
       return { text: '开心便便 +5', icon: 6 }
     }
     let effect
-    if (action === 'addFood') {
-      const capacity = bowlCaps[s.bowls.food.level]
-      const amount = Math.min(capacity - s.bowls.food.amount, s.foodStock)
-      if (!amount) return { text: s.foodStock ? '食盆已经满啦' : '先去购买食物吧' }
-      s.foodStock -= amount
-      s.bowls.food.amount += amount
-      effect = { text: '食盆加满了，鼠鼠会自己吃饭', icon: 0 }
-    } else if (action === 'addWater') {
-      const capacity = bowlCaps[s.bowls.water.level]
-      const amount = capacity - s.bowls.water.amount
-      if (!amount) return { text: '水壶已经满啦' }
-      s.bowls.water.amount = capacity
-      effect = { text: '水壶加满了，鼠鼠会自己喝水', icon: 1 }
+    if (action === 'addFood' || action === 'addWater') {
+      const food = action === 'addFood'
+      const id = food ? 'foodBowl' : 'waterBowl'
+      const item = items[id]
+      if (bowlRoom(s, id) !== s.room) return { text: '请先在房间里摆放' + item.name }
+      const bowl = s.bowls[item.bowl]
+      const space = bowlCaps[bowl.level] - bowl.amount
+      if (!space) return { text: item.name + '已经满啦' }
+      const amount = food ? Math.min(space, s.foodStock) : space
+      if (!amount) return { text: '先购买食物吧' }
+      if (food) s.foodStock -= amount
+      bowl.amount += amount
+      effect = { text: food ? '添加了 ' + amount + ' 份食物' : '水盆已加满清水', icon: item.icon }
     } else if (action === 'pet') {
       if (pet.petTimer) return { text: '吱吱，再摸一下～', pose: 1, icon: 7 }
       pet.petTimer = 4
@@ -371,6 +476,7 @@ function createModel() {
       const base = room.furniture[0]
       s.owned[base] = items[base].durability
     }
+    if (s.room !== index) s.rats.forEach(pet => journeys.delete(pet))
     s.room = index
     return true
   }
@@ -384,6 +490,11 @@ function createModel() {
 
   function buy(s, id) {
     if (id !== 'ball' && !rooms[s.room].furniture.includes(id)) return false
+    if (items[id].bowl && !(id in s.owned)) return false
+    return payForItem(s, id)
+  }
+
+  function payForItem(s, id) {
     const cost = price(s, id)
     if (!cost || cost > s.coins) return false
     s.coins -= cost
@@ -400,6 +511,7 @@ function createModel() {
   }
 
   function upgradeBowl(s, kind) {
+    if (bowlRoom(s, kind + 'Bowl') !== s.room) return false
     const bowl = s.bowls[kind]
     if (!bowl || bowl.level >= bowlCaps.length - 1) return false
     const cost = bowlCosts[bowl.level]
@@ -417,8 +529,8 @@ function createModel() {
 
   return {
     rooms, items, stats, profiles, adoptionCost, adopt, needsCare, bowlCaps, bowlCosts, buyFood, upgradeBowl,
-    restore, happy, advance, care, enter, price, buy, stage,
-    pieces, pieceView, decorNames, boundPosition, fits, suggest, layoutFor, commitLayout
+    restore, happy, advance, ratMotion, care, enter, price, buy, stage,
+    pieces, pieceView, decorNames, boundPosition, fits, suggest, layoutFor, commitLayout, bowlRoom
   }
 }
 

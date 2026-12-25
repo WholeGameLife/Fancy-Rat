@@ -144,7 +144,10 @@
     })
   }
 
-  const assets = ['living.jpg', 'kitchen.jpg', 'bedroom.jpg', 'rat.png', 'items.png', 'pieces.png']
+  const assets = [
+    'living.jpg', 'kitchen.jpg', 'bedroom.jpg', 'rat.png', 'items.png', 'pieces.png',
+    'side.png', 'back.png'
+  ]
   Promise.all(assets.map(image)).then(bitmaps => {
     const images = {}
     assets.forEach((path, i) => { images[path.split('.')[0]] = bitmaps[i] })

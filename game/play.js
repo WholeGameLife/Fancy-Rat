@@ -281,7 +281,14 @@ function createGame(ctx, images, model, raw, save) {
   function place(x, y) {
     const id = edit.selected
     const depth = (y - floorLine) / (dock - 19 - floorLine)
-    edit.layout[id] = model.boundPosition(id, x, depth)
+    edit.layout[id] = model.boundPosition(id, x, depth, edit.layout[id].turn)
+    messageEnd = 0
+  }
+
+  function rotateSelected() {
+    const { layout, selected } = edit
+    const { x, depth, turn } = layout[selected]
+    layout[selected] = model.boundPosition(selected, x, depth, (turn + 1) % 4)
     messageEnd = 0
   }
 
@@ -301,14 +308,18 @@ function createGame(ctx, images, model, raw, save) {
     drag = null
   }
 
-  function sprite(id, x, y, width) {
-    const crop = model.pieces[id].crop
+  function sprite(id, x, y, width, view = model.pieceView(id, 0)) {
+    const { sheet, crop, flip } = view
     if (!crop) {
       icon(items[id].icon, x, y - width * 0.39, width)
       return
     }
     const h = width * crop[3] / crop[2]
-    ctx.drawImage(images.pieces, ...crop, x - width / 2, y - h, width, h)
+    ctx.save()
+    ctx.translate(x, y)
+    if (flip) ctx.scale(-1, 1)
+    ctx.drawImage(images[sheet], ...crop, -width / 2, -h, width, h)
+    ctx.restore()
   }
 
   function drawFurniture() {
@@ -322,7 +333,8 @@ function createGame(ctx, images, model, raw, save) {
     }
     for (const id of ids) {
       const pos = layout[id]
-      const { width, crop } = model.pieces[id]
+      const view = model.pieceView(id, pos.turn)
+      const { width, crop } = view
       const h = crop ? width * crop[3] / crop[2] : width * 0.8
       const x = pos.x
       const y = groundY(pos)
@@ -333,7 +345,7 @@ function createGame(ctx, images, model, raw, save) {
           ok ? '#ffffff50' : '#fa9b8950', ok ? '#678965' : '#cd5038', 2)
       }
       oval(x, y - 1, width * 0.43, 5, '#7a566229')
-      sprite(id, x, y, width)
+      sprite(id, x, y, width, view)
       const item = items[id]
       if (!edit && item && state.owned[id] < item.durability) {
         const remaining = state.owned[id] / item.durability
@@ -353,19 +365,30 @@ function createGame(ctx, images, model, raw, save) {
     const valid = ids.every(id => model.fits(layout, id, layout[id]))
     const name = items[selected] ? items[selected].name : model.decorNames[selected]
     raised(57, top + 6, 276, 72, 18)
-    label(rooms[state.room].name + '布置 · ' + name, 195, top + 29, 18)
+    const direction = ['正面', '朝左', '背面', '朝右'][layout[selected].turn]
+    label(rooms[state.room].name + '布置 · ' + name + ' · ' + direction, 195, top + 29, 17)
     label(valid ? '拖动家具，或选中后点地板摆放' : '家具挤在一起了，请挪开一点',
       195, top + 56, 14, valid ? ink : '#b53c29')
     raised(8, dock, 374, 85, 15)
     const gap = 270 / ids.length
     ids.forEach((id, i) => {
-      const x = 195 + gap * (i - (ids.length - 1) / 2)
+      const x = 150 + gap * (i - (ids.length - 1) / 2)
       if (selected === id) rect(x - 25, dock + 3, 50, 35, 9, '#dce9d5', '#849c80')
-      const { crop } = model.pieces[id]
+      const view = model.pieceView(id, layout[id].turn)
+      const { crop } = view
       const scale = crop ? Math.min(42 / crop[2], 30 / crop[3]) : 1
-      sprite(id, x, dock + (crop ? 20 + crop[3] * scale / 2 : 34), crop ? crop[2] * scale : 38)
+      sprite(id, x, dock + (crop ? 20 + crop[3] * scale / 2 : 34), crop ? crop[2] * scale : 38, view)
       zone(x - 26, dock, 52, 40, () => { edit.selected = id })
     })
+    raised(291, dock + 4, 79, 32, 15, '#f3d4c5')
+    ctx.beginPath()
+    ctx.arc(310, dock + 20, 7, 0.15, Math.PI * 1.8)
+    ctx.strokeStyle = ink
+    ctx.lineWidth = 1.8
+    ctx.stroke()
+    line([[316, dock + 11], [316, dock + 16], [311, dock + 16]], ink, 1.8)
+    label('旋转', 341, dock + 21, 14)
+    zone(287, dock - 2, 87, 41, rotateSelected)
     button(20, dock + 43, 91, '取消', () => {
       if (purchase) modal = 'shop'
       edit = null

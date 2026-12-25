@@ -41,23 +41,55 @@ function createModel() {
     nightstand: '床头柜', bookcase: '木书架'
   }
 
+  // 侧面和背面图集的裁切框。宽度按各视图的实际轮廓与正面素材对齐。
+  const views = {
+    sofa:       { side: [136, 43, 240, 209],   sideWidth: 86,  back: [78, 52, 338, 212] },
+    tree:       { side: [515, 10, 203, 240],   sideWidth: 84,  back: [497, 10, 254, 263] },
+    stool:      { side: [914, 25, 178, 225],   sideWidth: 39,  back: [903, 30, 209, 242] },
+    stove:      { side: [152, 259, 192, 256],  sideWidth: 65,  back: [137, 277, 213, 292] },
+    sink:       { side: [506, 261, 220, 253],  sideWidth: 101, back: [467, 288, 316, 274] },
+    basket:     { side: [906, 260, 168, 250],  sideWidth: 43,  back: [901, 284, 209, 280] },
+    bed:        { side: [81, 532, 317, 232],   sideWidth: 152, back: [89, 600, 312, 225] },
+    nightstand: { side: [533, 525, 180, 238],  sideWidth: 56,  back: [526, 579, 202, 251] },
+    bookcase:   { side: [910, 518, 183, 245],  sideWidth: 70,  back: [875, 574, 248, 258] },
+    plant:      { side: [155, 776, 171, 199],  sideWidth: 61,  back: [142, 834, 190, 183], backWidth: 70 },
+    tea:        { side: [499, 813, 230, 141],  sideWidth: 74,  back: [503, 861, 245, 146], backWidth: 74 },
+    apple:      { side: [904, 788, 172, 180],  sideWidth: 41,  back: [914, 841, 182, 174], backWidth: 44 },
+    lamp:       { side: [164, 985, 138, 248],  sideWidth: 39,  back: [183, 1028, 117, 208], backWidth: 39 },
+    pillow:     { side: [511, 1016, 185, 197], sideWidth: 45,  back: [536, 1066, 178, 153], backWidth: 55 },
+    flowers:    { side: [889, 984, 180, 245],  sideWidth: 36,  back: [920, 1030, 162, 205], backWidth: 38 }
+  }
+
+  // 0 正面、1 朝左、2 背面、3 朝右。两侧共用一张图，朝右时水平翻转。
+  function pieceView(id, turn) {
+    const piece = pieces[id]
+    const view = views[id]
+    if (turn === 1 || turn === 3) {
+      return { sheet: 'side', crop: view.side, width: view.sideWidth, flip: turn === 3 }
+    }
+    if (turn === 2) return { sheet: 'back', crop: view.back, width: view.backWidth || piece.width }
+    return { sheet: 'pieces', crop: piece.crop, width: piece.width }
+  }
+
   function roomPieces(state, index = state.room) {
     const room = rooms[index]
     return room.decor.concat(room.furniture.filter(id => id in state.owned))
   }
 
-  function boundPosition(id, x, depth) {
-    const margin = pieces[id].width / 2 + 5
-    return { x: Math.max(margin, Math.min(390 - margin, x)), depth: Math.max(0, Math.min(depth, 1)) }
+  function boundPosition(id, x, depth, turn = 0) {
+    if (!Number.isInteger(turn) || turn < 0 || turn > 3) turn = 0
+    const margin = pieceView(id, turn).width / 2 + 5
+    return { x: Math.max(margin, Math.min(390 - margin, x)), depth: Math.max(0, Math.min(depth, 1)), turn }
   }
 
   // 比较家具落地的占地范围。允许前排挡住后排的一部分。
   function fits(layout, id, pos) {
+    const width = pieceView(id, pos.turn).width
     return Object.keys(layout).every(other => {
       if (other === id) return true
       const point = layout[other]
       return Math.abs(point.depth - pos.depth) >= 0.18 ||
-        Math.abs(point.x - pos.x) >= (pieces[id].width + pieces[other].width) * 0.66 / 2
+        Math.abs(point.x - pos.x) >= (width + pieceView(other, point.turn).width) * 0.66 / 2
     })
   }
 
@@ -80,7 +112,7 @@ function createModel() {
     for (const id of roomPieces(state)) {
       const pos = stored[id]
       if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.depth)) {
-        layout[id] = boundPosition(id, pos.x, pos.depth)
+        layout[id] = boundPosition(id, pos.x, pos.depth, pos.turn)
       } else {
         layout[id] = suggest(layout, id)
       }
@@ -98,7 +130,7 @@ function createModel() {
     for (const id of ids) {
       const pos = layout[id]
       if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.depth)) return false
-      const point = boundPosition(id, pos.x, pos.depth)
+      const point = boundPosition(id, pos.x, pos.depth, pos.turn)
       if (!fits(checked, id, point)) return false
       checked[id] = point
     }
@@ -284,7 +316,7 @@ function createModel() {
 
   return {
     rooms, items, stats, restore, happy, advance, care, enter, price, buy, stage,
-    pieces, decorNames, boundPosition, fits, suggest, layoutFor, commitLayout
+    pieces, pieceView, decorNames, boundPosition, fits, suggest, layoutFor, commitLayout
   }
 }
 

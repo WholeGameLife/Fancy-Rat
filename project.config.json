@@ -1,35 +1,35 @@
 {
+  "projectname": "养鼠鼠",
+  "compileType": "game",
+  "miniprogramRoot": "game/",
+  "appid": "wx839669f4badb1c6e",
   "setting": {
     "es6": true,
-    "postcss": true,
     "minified": true,
+    "postcss": false,
+    "compileWorklet": false,
     "uglifyFileName": false,
-    "enhance": true,
+    "uploadWithSourceMap": true,
+    "enhance": false,
+    "packNpmManually": false,
     "packNpmRelationList": [],
+    "minifyWXSS": true,
+    "minifyWXML": true,
+    "localPlugins": false,
+    "disableUseStrict": false,
+    "useCompilerPlugins": false,
+    "condition": false,
     "babelSetting": {
       "ignore": [],
       "disablePlugins": [],
       "outputPath": ""
-    },
-    "useCompilerPlugins": false
+    }
   },
-  "compileType": "game",
-  "miniprogramRoot": "miniprogram/",
   "simulatorPluginLibVersion": {},
   "packOptions": {
-    "ignore": [
-      { "type": "folder", "value": "assets/ui/rats" },
-      { "type": "folder", "value": "preview" },
-      { "type": "folder", "value": "pages" },
-      { "type": "file", "value": "app.js" },
-      { "type": "file", "value": "app.json" },
-      { "type": "file", "value": "app.wxss" },
-      { "type": "file", "value": "sitemap.json" },
-      { "type": "file", "value": "project.config.json" }
-    ],
+    "ignore": [],
     "include": []
   },
   "isGameTourist": false,
-  "appid": "wx812247c4b23a4859",
   "editorSetting": {}
 }

@@ -1,15 +1,45 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
-  <meta http-equiv="refresh" content="0; url=./miniprogram/preview/index.html" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>《养鼠鼠》场景预览</title>
-  <script>
-    window.location.replace('./miniprogram/preview/index.html');
-  </script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <title>养鼠鼠 · 奶糖的小家</title>
+  <style>
+    * { box-sizing: border-box }
+    body {
+      margin: 0;
+      display: grid;
+      place-items: center;
+      height: 100vh;
+      height: 100dvh;
+      background: #e5e9dd;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: min(100vw, 56vh);
+      height: 100%;
+      touch-action: none;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    @media (min-aspect-ratio: 2/3) {
+      canvas {
+        width: min(52vh, 495px);
+        height: min(95vh, 910px);
+        border-radius: 16px;
+        box-shadow: 0 0 0 1px #aa9082, 0 14px 46px #715b4f22;
+      }
+    }
+    @media (max-aspect-ratio: 2/3) {
+      canvas { width: 100vw }
+    }
+  </style>
 </head>
 <body>
-  <p>正在打开预览，如未自动跳转请 <a href="./miniprogram/preview/index.html">点击这里进入《养鼠鼠》预览</a>。</p>
+  <canvas aria-label="养鼠鼠，点击奶糖摸摸它，点头像查看照顾指南"></canvas>
+  <script src="game/model.js"></script>
+  <script src="game/play.js"></script>
+  <script src="game/game.js"></script>
 </body>
 </html>

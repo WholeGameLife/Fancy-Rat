@@ -146,26 +146,68 @@ function createModel() {
   ]
   const clamp = value => Math.max(0, Math.min(100, value))
 
+  const profiles = [
+    { name: '奶糖', coat: '奶白', trait: '胆小', tint: '#f7decb' },
+    { name: '金豆', coat: '金黄', trait: '勇敢', tint: '#ffe5a8' },
+    { name: '墨墨', coat: '黑白', trait: '聪明', tint: '#dbe5f1' },
+    { name: '可可', coat: '暹罗', trait: '亲人', tint: '#f5d4d3' }
+  ]
+  const adoptionCost = 20
+
+  function newRat(kind) {
+    return {
+      kind, age: 0, food: 72, water: 82, love: 55, play: 48, health: 95,
+      caged: false, giftTimer: 0, petTimer: 0
+    }
+  }
+
   function fresh(now) {
     return {
-      version: 1, time: now, age: 0, room: 0, unlocked: 1, coins: 30,
-      food: 72, water: 82, love: 55, play: 48, health: 95,
-      caged: false, floors: rooms.map(() => ({ dirt: 0, rewards: 0 })), owned: { sofa: 12 },
-      giftTimer: 0, petTimer: 0, outside: 0
+      version: 2, time: now, room: 0, unlocked: 1, coins: 30, outside: 0,
+      rats: [newRat(0)], active: 0,
+      floors: rooms.map(() => ({ dirt: 0, rewards: 0 })), owned: { sofa: 12 }
     }
+  }
+
+  function adopt(state, kind) {
+    if (!Number.isInteger(kind) || !profiles[kind] || state.coins < adoptionCost ||
+        state.rats.some(pet => pet.kind === kind)) return false
+    state.coins -= adoptionCost
+    state.rats.push(newRat(kind))
+    state.active = state.rats.length - 1
+    return true
+  }
+
+  function validRat(pet) {
+    return pet && Number.isInteger(pet.kind) && profiles[pet.kind] &&
+      ['age', 'petTimer', 'giftTimer'].every(key => Number.isSafeInteger(pet[key]) && pet[key] >= 0) &&
+      stats.every(([key]) => Number.isFinite(pet[key]) && clamp(pet[key]) === pet[key]) &&
+      typeof pet.caged === 'boolean'
   }
 
   function restore(raw, now) {
     if (!raw) return fresh(now)
     try {
       const saved = JSON.parse(raw)
-      const valid = saved.version === 1 && Number.isFinite(saved.time) &&
-        ['age', 'coins', 'room', 'unlocked', 'outside', 'petTimer', 'giftTimer'].every(
+      // 沿用原存储键，把旧版单鼠属性移入奶糖的档案，房间与家具留在家庭存档中。
+      if (saved.version === 1) {
+        const first = newRat(0)
+        for (const key of Object.keys(first)) {
+          if (key === 'kind') continue
+          first[key] = saved[key]
+          delete saved[key]
+        }
+        saved.rats = [first]
+        saved.active = 0
+        saved.version = 2
+      }
+      const valid = saved.version === 2 && Number.isFinite(saved.time) &&
+        ['coins', 'room', 'unlocked', 'outside', 'active'].every(
           key => Number.isSafeInteger(saved[key]) && saved[key] >= 0) &&
-        stats.every(([key]) => Number.isFinite(saved[key]) && clamp(saved[key]) === saved[key]) &&
+        Array.isArray(saved.rats) && saved.active < saved.rats.length && saved.rats.every(validRat) &&
+        new Set(saved.rats.map(pet => pet.kind)).size === saved.rats.length &&
         saved.room < saved.unlocked && saved.unlocked <= rooms.length &&
-        typeof saved.caged === 'boolean' && Array.isArray(saved.floors) &&
-        saved.floors.length === rooms.length && saved.floors.every(f =>
+        Array.isArray(saved.floors) && saved.floors.length === rooms.length && saved.floors.every(f =>
           Number.isInteger(f.dirt) && f.dirt >= 0 && f.dirt <= 3 &&
           Number.isInteger(f.rewards) && f.rewards >= 0 && f.rewards <= 3) &&
         Object.keys(saved.owned).every(id => items[id] && Number.isInteger(saved.owned[id]) &&
@@ -178,18 +220,23 @@ function createModel() {
     return fresh(now)
   }
 
-  function happy(s) {
-    return s.food >= 40 && s.water >= 40 && s.love >= 40 && s.health >= 30 &&
-      s.play < 80 && s.floors[s.room].dirt < 3
+  function needsCare(pet, key) {
+    if (key === 'play') return pet.play >= 80
+    return pet[key] < (key === 'health' ? 30 : 40)
   }
 
-  function gift(s) {
+  function happy(s, pet = s.rats[s.active]) {
+    return s.floors[s.room].dirt < 3 && !stats.some(([key]) => needsCare(pet, key))
+  }
+
+  function gift(s, pet) {
     const floor = s.floors[s.room]
-    if (!happy(s) || s.giftTimer || floor.rewards >= 3) return false
+    if (!happy(s, pet) || pet.giftTimer || floor.rewards >= 3) return false
     floor.rewards++
-    s.giftTimer = 15
+    pet.giftTimer = 15
     return true
   }
+
 
   function nibble(s, random) {
     const candidates = rooms[s.room].furniture.filter(id => s.owned[id] > 0)
@@ -203,32 +250,36 @@ function createModel() {
     }
   }
 
-  // 前台与离线共享整秒结算，超过 10 分钟的时间直接跳过。
+  function advanceRat(s, pet) {
+    pet.age++
+    pet.petTimer = Math.max(0, pet.petTimer - 1)
+    pet.giftTimer = Math.max(0, pet.giftTimer - 1)
+    if (pet.age % 5 === 0) {
+      pet.food = clamp(pet.food - 1)
+      pet.water = clamp(pet.water - 1.2)
+      pet.play = clamp(pet.play + (pet.caged ? (s.owned.ball ? 1 : 2) : -3))
+      if (pet.food < 20 || pet.water < 20 || pet.play >= 90 || s.floors[s.room].dirt >= 3) {
+        pet.health = Math.max(1, pet.health - 1)
+        pet.love = clamp(pet.love - 0.4)
+      } else if (pet.food >= 40 && pet.water >= 40) {
+        pet.health = clamp(pet.health + 1)
+      }
+    }
+  }
+
+  // 每只鼠鼠独立成长，房间按有鼠鼠放风的总时长结算脏污和啃咬。
   function advance(s, now, random = Math.random) {
     const elapsed = Math.floor((now - s.time) / 1000)
     if (elapsed < 0) s.time = now
     if (elapsed <= 0) return
     const seconds = Math.min(elapsed, 600)
     s.time += elapsed * 1000
+    const floor = s.floors[s.room]
+    const roaming = s.rats.some(pet => !pet.caged)
     let event
     for (let i = 0; i < seconds; i++) {
-      const floor = s.floors[s.room]
-      s.age++
-      s.petTimer = Math.max(0, s.petTimer - 1)
-      s.giftTimer = Math.max(0, s.giftTimer - 1)
-      if (s.age % 5 === 0) {
-        s.food = clamp(s.food - 1)
-        s.water = clamp(s.water - 1.2)
-        s.play = clamp(s.play + (s.caged ? (s.owned.ball ? 1 : 2) : -3))
-        const neglected = s.food < 20 || s.water < 20 || s.play >= 90 || floor.dirt >= 3
-        if (neglected) {
-          s.health = Math.max(1, s.health - 1)
-          s.love = clamp(s.love - 0.4)
-        } else if (s.food >= 40 && s.water >= 40) {
-          s.health = clamp(s.health + 1)
-        }
-      }
-      if (!s.caged) {
+      for (const pet of s.rats) advanceRat(s, pet)
+      if (roaming) {
         s.outside++
         if (s.outside % 35 === 0 && floor.dirt < 3) {
           floor.dirt++
@@ -239,16 +290,19 @@ function createModel() {
           if (id) event = { kind: 'bite', id }
         }
       }
-      if (s.age % 25 === 0 && gift(s)) event = { kind: 'gift' }
+      for (const pet of s.rats) {
+        if (pet.age % 25 === 0 && gift(s, pet)) event = { kind: 'gift' }
+      }
     }
     return seconds > 30 ? { kind: 'return', seconds } : event
   }
 
   function care(s, action) {
     const floor = s.floors[s.room]
+    const pet = s.rats[s.active]
     if (action === 'cage') {
-      s.caged = !s.caged
-      return { text: s.caged ? '回窝啦，记得带我放风哦' : '放风咯！', pose: 1 }
+      pet.caged = !pet.caged
+      return { text: pet.caged ? '回窝啦，记得带我放风哦' : '放风咯！', pose: 1 }
     }
     if (action === 'collect') {
       if (!floor.rewards) return
@@ -259,24 +313,25 @@ function createModel() {
     let effect
     if (action === 'food' || action === 'water') {
       const feed = action === 'food'
-      if (s[action] >= 99) return { text: feed ? '小肚子饱饱的' : '已经喝饱啦' }
-      s[action] = clamp(s[action] + 32)
+      if (pet[action] >= 99) return { text: feed ? '小肚子饱饱的' : '已经喝饱啦' }
+      pet[action] = clamp(pet[action] + 32)
       effect = { text: feed ? '嚼嚼，真香呀！' : '咕嘟咕嘟～', pose: feed ? 3 : 1, icon: feed ? 0 : 1 }
     } else if (action === 'pet') {
-      if (s.petTimer) return { text: '吱吱，再摸一下～', pose: 1, icon: 7 }
-      s.petTimer = 4
-      s.love = clamp(s.love + 8)
+      if (pet.petTimer) return { text: '吱吱，再摸一下～', pose: 1, icon: 7 }
+      pet.petTimer = 4
+      pet.love = clamp(pet.love + 8)
       effect = { text: '吱吱～ 好舒服', pose: 1, icon: 7 }
     } else if (action === 'clean') {
       if (!floor.dirt) return { text: '地板亮晶晶！' }
       floor.dirt = 0
-      s.health = clamp(s.health + 5)
+      for (const rat of s.rats) rat.health = clamp(rat.health + 5)
       effect = { text: '打扫干净啦！', icon: 3 }
     } else return
-    if (s.food >= 40 && s.water >= 40) s.health = clamp(s.health + 2)
-    effect.gift = gift(s)
+    if (pet.food >= 40 && pet.water >= 40) pet.health = clamp(pet.health + 2)
+    effect.gift = gift(s, pet)
     return effect
   }
+
 
   function enter(s, index) {
     const room = rooms[index]
@@ -315,7 +370,8 @@ function createModel() {
   }
 
   return {
-    rooms, items, stats, restore, happy, advance, care, enter, price, buy, stage,
+    rooms, items, stats, profiles, adoptionCost, adopt, needsCare,
+    restore, happy, advance, care, enter, price, buy, stage,
     pieces, pieceView, decorNames, boundPosition, fits, suggest, layoutFor, commitLayout
   }
 }

@@ -21,7 +21,7 @@
     const ratio = Math.min(3, wechat ? info.pixelRatio : Math.max(2, window.devicePixelRatio))
     unit = width / 390
     const capsule = wechat && wx.getMenuButtonBoundingClientRect && wx.getMenuButtonBoundingClientRect()
-    const top = capsule ? capsule.bottom + 4 : 0
+    const top = capsule ? capsule.bottom + 4 : (info && info.statusBarHeight) || 0
     const bottom = info && info.safeArea ? Math.max(0, height - info.safeArea.bottom) : 0
     canvas.width = Math.round(width * ratio)
     canvas.height = Math.round(height * ratio)
@@ -146,7 +146,7 @@
 
   const assets = [
     'living.jpg', 'kitchen.jpg', 'bedroom.jpg', 'rat.png', 'items.png', 'pieces.png',
-    'side.png', 'back.png'
+    'side.png', 'back.png', 'friends.png'
   ]
   Promise.all(assets.map(image)).then(bitmaps => {
     const images = {}

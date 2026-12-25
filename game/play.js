@@ -37,15 +37,19 @@ function createGame(ctx, images, model, raw, save) {
     saved = save(state)
   }
 
-  function zone(x, y, w, h, fn) {
-    zones.push({ x, y, w, h, fn })
+  function zone(x, y, w, h, fn, faded = false) {
+    zones.push({ x, y, w, h, fn, faded })
   }
 
   function hit(x, y) {
+    let fallback
     for (let i = zones.length - 1; i >= 0; i--) {
       const z = zones[i]
-      if (x >= z.x && y >= z.y && x <= z.x + z.w && y <= z.y + z.h) return z.fn
+      if (x < z.x || y < z.y || x > z.x + z.w || y > z.y + z.h) continue
+      if (!z.faded) return z.fn
+      if (!fallback) fallback = z.fn
     }
+    return fallback
   }
 
   function tap(x, y) {
@@ -385,43 +389,80 @@ function createGame(ctx, images, model, raw, save) {
 
   function drawScene() {
     const layout = edit ? edit.layout : model.layoutFor(state)
-    const ids = Object.keys(layout).sort((a, b) => layout[a].depth - layout[b].depth)
+    const scene = Object.keys(layout).map(id => {
+      const pos = layout[id]
+      const view = model.pieceView(id, pos.turn)
+      const { width, crop } = view
+      const bowl = items[id] && items[id].bowl
+      const h = crop ? width * crop[3] / crop[2] : width * (bowl ? 0.67 : 0.8)
+      return { id, view, x: pos.x, y: groundY(pos), width, h, bowl, order: bowl ? 3 : 0 }
+    })
     if (edit) {
       rect(5, floorLine, 380, dock - 15 - floorLine, 12, '#cce1bf24', '#899c7c', 1)
       zone(0, floorLine - 8, 390, dock - floorLine, place)
-      ids.splice(ids.indexOf(edit.selected), 1)
-      ids.push(edit.selected)
+      scene.sort((a, b) => Number(a.id === edit.selected) - Number(b.id === edit.selected) || a.y - b.y)
+      for (const piece of scene) drawPiece(piece, false)
+      return
     }
-    const bowls = []
-    for (const id of ids) {
-      if (!edit && items[id] && items[id].bowl) bowls.push(id)
-      else drawPiece(id, layout)
-    }
-    if (edit) return
     drawFloor()
-    drawRat()
-    // 让盆和它的点击区域一起显示在鼠鼠前面。
-    for (const id of bowls) drawPiece(id, layout)
-    drawRewards(bowls.map(id => layout[id]))
+    state.rats.forEach((pet, index) => scene.push(petFrame(pet, index)))
+    // 落脚点决定前后，弹跳只改变绘制位置。并排时盆沿盖住爪子。
+    scene.sort((a, b) => a.y - b.y || a.order - b.order)
+    const overlays = []
+    const targets = []
+    for (const obj of scene) {
+      if (!obj.id) {
+        drawPet(obj, overlays)
+        targets.push(obj)
+      } else {
+        const faded = !obj.bowl && targets.some(back =>
+          Math.abs(obj.x - back.x) < (obj.width + back.width) * 0.4 &&
+          obj.y - obj.h < back.y - back.h * 0.18)
+        drawPiece(obj, faded)
+        if (obj.bowl) targets.push(obj)
+      }
+    }
+    const bowls = targets.filter(obj => obj.bowl)
+    for (const bowl of bowls) {
+      // 鼠鼠经过盆前时，只在盆的范围内补画半透明轮廓，保留身体其余部分的点击区域。
+      const covered = targets.some(pet => !pet.id && pet.y > bowl.y &&
+        Math.abs(pet.x - bowl.x) < pet.width / 2 && pet.y - pet.h < bowl.y - bowl.h / 2)
+      if (covered) {
+        ctx.save()
+        ctx.globalAlpha = 0.65
+        sprite(bowl.id, bowl.x, bowl.y, bowl.width, bowl.view)
+        ctx.restore()
+        bowlZone(bowl)
+      }
+    }
+    drawRewards(bowls)
+    for (const drawOverlay of overlays) drawOverlay()
   }
 
-  function drawPiece(id, layout) {
-    const pos = layout[id]
-    const view = model.pieceView(id, pos.turn)
-    const { width, crop } = view
-    const h = crop ? width * crop[3] / crop[2] : width * 0.8
-    const x = pos.x
-    const y = groundY(pos)
+  function bowlZone({ id, x, y, width, h }) {
+    zone(x - width / 2, y - h - 2, width, h + 6, () => {
+      modal = id
+      messageEnd = 0
+    })
+  }
+
+  function drawPiece(piece, faded) {
+    const { id, x, y, width, h, view } = piece
     const selected = edit && id === edit.selected
     if (selected) {
-      const ok = model.fits(layout, id, pos)
+      const ok = model.fits(edit.layout, id, edit.layout[id])
       rect(x - width / 2 - 3, y - h - 5, width + 6, h + 11, 9,
         ok ? '#ffffff50' : '#fa9b8950', ok ? '#678965' : '#cd5038', 2)
+    }
+    if (faded) {
+      ctx.save()
+      ctx.globalAlpha = 0.35
     }
     oval(x, y - 1, width * 0.43, 5, '#7a566229')
     sprite(id, x, y, width, view)
     const item = items[id]
-    if (!edit && item && state.owned[id] < item.durability) {
+    if (faded) ctx.restore()
+    if (!edit && !faded && item && state.owned[id] < item.durability) {
       const remaining = state.owned[id] / item.durability
       meter(x - 23, y, 46, remaining, remaining < 0.3 ? '#dd6241' : '#eaa73e')
       if (!remaining) {
@@ -429,14 +470,8 @@ function createGame(ctx, images, model, raw, save) {
         label('待修理', x, y - 12, 12, paper)
       }
     }
-    zone(x - width / 2 - 2, y - h - 3, width + 4, h + 10, (px, py) => {
-      if (!edit && item && item.bowl) {
-        modal = id
-        messageEnd = 0
-        return
-      }
-      startDrag(id, px, py)
-    })
+    if (!edit && piece.bowl) return bowlZone(piece)
+    zone(x - width / 2 - 2, y - h - 3, width + 4, h + 10, (px, py) => startDrag(id, px, py), faded)
   }
 
   function editorControls() {
@@ -500,7 +535,7 @@ function createGame(ctx, images, model, raw, save) {
       [275, feet - 45], [95, feet + 15], [215, feet - 45], [35, feet - 48], [155, feet + 15]]
     let i = 0
     for (const [x, y] of spots) {
-      if (bowls.some(pos => Math.abs(pos.x - x) < 59 && Math.abs(groundY(pos) - 20 - y) < 63)) continue
+      if (bowls.some(pos => Math.abs(pos.x - x) < 59 && Math.abs(pos.y - 20 - y) < 63)) continue
       oval(x, y + 11, 17, 5, '#76471750')
       icon(6, x, y - 9 + Math.sin(now / 240 + i) * 3, 46)
       zone(x - 28, y - 35, 56, 58, () => care('collect'))
@@ -539,8 +574,8 @@ function createGame(ctx, images, model, raw, save) {
     toast('正在照顾 · ' + profiles[state.rats[index].kind].name)
   }
 
-  function drawPet(index, motion) {
-    const pet = state.rats[index]
+  function petFrame(pet, index) {
+    const motion = model.ratMotion(state, index, now)
     const reacting = index === state.active && reaction && now < reactionEnd
     const { x, walking, resting, right, serving } = motion
     const drinking = serving === 'water'
@@ -550,11 +585,10 @@ function createGame(ctx, images, model, raw, save) {
     let h = size
     let pose = resting ? 1 : 0
     let bounce = 1 + Math.sin(now / 420 + index) * 0.018
-    let y = groundY(motion)
+    const y = groundY(motion)
     if (walking) {
       pose = 2
       h *= 0.55
-      y -= Math.abs(Math.sin(now / 90 + index)) * 3
     } else if (drinking) {
       // 侧身图的鼻尖位于身体中心前方约一个身高，水面在盆底上方 23 像素。
       pose = 2
@@ -566,24 +600,28 @@ function createGame(ctx, images, model, raw, save) {
     } else if (reacting && reaction.pose) {
       pose = reaction.pose
     }
-    oval(x, y - 4, h * (pose === 2 ? 0.76 : 0.38), 7, '#6e4c622c')
-    rat(pose, x, y, h, right, bounce, pet.kind)
-    zone(x - 62, y - h, 124, h + 14, () => selectPet(index))
-    if (reacting && reaction.icon !== undefined) {
-      const rise = (now + 1800 - reactionEnd) / 30
-      icon(reaction.icon, x + 50, y - h * 0.72 - rise, 30)
-    }
-    if (walking || modal) return
-    let hint = index === state.active ? thought(pet) : null
-    if (serving) hint = drinking ? '咕嘟咕嘟～' : '嚼嚼～'
-    if (reacting) hint = reaction.text
-    if (hint) bubble(hint, x, y - h - 32)
+    const width = h * (pose === 2 ? 1.8 : 0.82)
+    const order = index === state.active ? 2 : 1
+    return { index, x, y, width, h, pose, right, bounce, walking, serving, reacting, order }
   }
 
-  function drawRat() {
-    const rats = state.rats.map((pet, index) => ({ index, motion: model.ratMotion(state, index, now) }))
-    rats.sort((a, b) => a.motion.depth - b.motion.depth || Number(a.index === state.active) - Number(b.index === state.active))
-    for (const { index, motion } of rats) drawPet(index, motion)
+  function drawPet(frame, overlays) {
+    const { index, x, y, width, h, pose, right, bounce, walking, serving, reacting } = frame
+    const pet = state.rats[index]
+    const lift = walking ? Math.abs(Math.sin(now / 90 + index)) * 3 : 0
+    oval(x, y - 4, h * (pose === 2 ? 0.76 : 0.38), 7, '#6e4c622c')
+    rat(pose, x, y - lift, h, right, bounce, pet.kind)
+    zone(x - width / 2, y - h - lift, width, h + 6, () => selectPet(index))
+    if (modal) return
+    if (reacting && reaction.icon !== undefined) {
+      const rise = (now + 1800 - reactionEnd) / 30
+      overlays.push(() => icon(reaction.icon, x + 50, y - h * 0.72 - rise, 30))
+    }
+    if (walking) return
+    let hint = index === state.active ? thought(pet) : null
+    if (serving) hint = serving === 'water' ? '咕嘟咕嘟～' : '嚼嚼～'
+    if (reacting) hint = reaction.text
+    if (hint) overlays.push(() => bubble(hint, x, y - h - 32))
   }
 
   function button(x, y, w, text, action, active = true) {

@@ -291,6 +291,8 @@ function createModel() {
   // 路线只在运行时使用。用地板深度而非屏幕像素，切换屏幕尺寸时仍对准盆。
   const journeys = new WeakMap()
   const supplies = ['food', 'water']
+  const needDecaySeconds = 30
+  const mealThreshold = 82
 
   function home(s, index, time) {
     const count = s.rats.length
@@ -362,7 +364,7 @@ function createModel() {
     for (const kind of supplies) {
       if (busy.has(kind) || !layout[kind + 'Bowl'] || !s.bowls[kind].amount) continue
       s.rats.forEach((pet, index) => {
-        if (!journeys.has(pet) && pet[kind] <= 92) requests.push({ index, kind, value: pet[kind] })
+        if (!journeys.has(pet) && pet[kind] <= mealThreshold) requests.push({ index, kind, value: pet[kind] })
       })
     }
     requests.sort((a, b) => a.value - b.value)
@@ -377,9 +379,11 @@ function createModel() {
     pet.age++
     pet.petTimer = Math.max(0, pet.petTimer - 1)
     pet.giftTimer = Math.max(0, pet.giftTimer - 1)
-    if (pet.age % 5 === 0) {
+    if (pet.age % needDecaySeconds === 0) {
       pet.food = clamp(pet.food - 1)
       pet.water = clamp(pet.water - 1.2)
+    }
+    if (pet.age % 5 === 0) {
       if (pet.food < 20 || pet.water < 20 || s.floors[s.room].dirt >= 3) {
         pet.health = Math.max(1, pet.health - 1)
         pet.love = clamp(pet.love - 0.4)

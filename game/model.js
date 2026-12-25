@@ -141,9 +141,10 @@ function createModel() {
 
   const stats = [
     ['food', '饱食', 0, '#edc68b'], ['water', '饮水', 1, '#9fc6d5'],
-    ['love', '好感', 7, '#e7a9a6'], ['play', '贪玩', 9, '#bfaecb'],
-    ['health', '健康', -1, '#a3c3a0']
+    ['love', '好感', 7, '#e7a9a6'], ['health', '健康', -1, '#a3c3a0']
   ]
+  const bowlCaps = [0, 12, 24, 40]
+  const bowlCosts = [0, 30, 60, 100]
   const clamp = value => Math.max(0, Math.min(100, value))
 
   const profiles = [
@@ -156,16 +157,17 @@ function createModel() {
 
   function newRat(kind) {
     return {
-      kind, age: 0, food: 72, water: 82, love: 55, play: 48, health: 95,
-      caged: false, giftTimer: 0, petTimer: 0
+      kind, age: 0, food: 72, water: 82, love: 55, health: 95,
+      giftTimer: 0, petTimer: 0
     }
   }
 
   function fresh(now) {
     return {
-      version: 2, time: now, room: 0, unlocked: 1, coins: 30, outside: 0,
+      version: 3, time: now, room: 0, unlocked: 1, coins: 30, outside: 0,
       rats: [newRat(0)], active: 0,
-      floors: rooms.map(() => ({ dirt: 0, rewards: 0 })), owned: { sofa: 12 }
+      floors: rooms.map(() => ({ dirt: 0, rewards: 0 })), owned: { sofa: 12 },
+      foodStock: 0, bowls: { food: { level: 1, amount: 0 }, water: { level: 1, amount: 0 } }
     }
   }
 
@@ -182,7 +184,7 @@ function createModel() {
     return pet && Number.isInteger(pet.kind) && profiles[pet.kind] &&
       ['age', 'petTimer', 'giftTimer'].every(key => Number.isSafeInteger(pet[key]) && pet[key] >= 0) &&
       stats.every(([key]) => Number.isFinite(pet[key]) && clamp(pet[key]) === pet[key]) &&
-      typeof pet.caged === 'boolean'
+      !('caged' in pet) && !('play' in pet)
   }
 
   function restore(raw, now) {
@@ -201,19 +203,37 @@ function createModel() {
         saved.active = 0
         saved.version = 2
       }
-      const valid = saved.version === 2 && Number.isFinite(saved.time) &&
-        ['coins', 'room', 'unlocked', 'outside', 'active'].every(
+      if (saved.version === 2) {
+        if (!Array.isArray(saved.rats)) {
+          const first = newRat(0)
+          for (const key of Object.keys(first)) {
+            if (key === 'kind') continue
+            if (key in saved) first[key] = saved[key]
+            delete saved[key]
+          }
+          saved.rats = [first]
+          saved.active = 0
+        }
+        saved.rats.forEach(pet => { delete pet.caged; delete pet.play })
+        saved.version = 3
+        saved.foodStock = 0
+        saved.bowls = { food: { level: 1, amount: 0 }, water: { level: 1, amount: 0 } }
+      }
+      const current = saved.version === 3 && Number.isFinite(saved.time) &&
+        ['coins', 'room', 'unlocked', 'outside', 'active', 'foodStock'].every(
           key => Number.isSafeInteger(saved[key]) && saved[key] >= 0) &&
         Array.isArray(saved.rats) && saved.active < saved.rats.length && saved.rats.every(validRat) &&
+        saved.rats.every(pet => !('caged' in pet) && !('play' in pet)) &&
+        saved.bowls && ['food', 'water'].every(key => saved.bowls[key] &&
+          Number.isInteger(saved.bowls[key].level) && saved.bowls[key].level >= 1 && saved.bowls[key].level < bowlCaps.length &&
+          Number.isInteger(saved.bowls[key].amount) && saved.bowls[key].amount >= 0 && saved.bowls[key].amount <= bowlCaps[saved.bowls[key].level]) &&
         new Set(saved.rats.map(pet => pet.kind)).size === saved.rats.length &&
         saved.room < saved.unlocked && saved.unlocked <= rooms.length &&
         Array.isArray(saved.floors) && saved.floors.length === rooms.length && saved.floors.every(f =>
-          Number.isInteger(f.dirt) && f.dirt >= 0 && f.dirt <= 3 &&
-          Number.isInteger(f.rewards) && f.rewards >= 0 && f.rewards <= 3) &&
-        Object.keys(saved.owned).every(id => items[id] && Number.isInteger(saved.owned[id]) &&
-          saved.owned[id] >= 0 && saved.owned[id] <= items[id].durability) &&
+          Number.isInteger(f.dirt) && f.dirt >= 0 && f.dirt <= 3 && Number.isInteger(f.rewards) && f.rewards >= 0 && f.rewards <= 3) &&
+        Object.keys(saved.owned).every(id => items[id] && Number.isInteger(saved.owned[id]) && saved.owned[id] >= 0 && saved.owned[id] <= items[id].durability) &&
         rooms.slice(0, saved.unlocked).every(room => room.furniture[0] in saved.owned)
-      if (valid) return saved
+      if (current) return saved
     } catch (e) {
       console.warn('无法读取旧存档', e)
     }
@@ -221,7 +241,6 @@ function createModel() {
   }
 
   function needsCare(pet, key) {
-    if (key === 'play') return pet.play >= 80
     return pet[key] < (key === 'health' ? 30 : 40)
   }
 
@@ -255,10 +274,15 @@ function createModel() {
     pet.petTimer = Math.max(0, pet.petTimer - 1)
     pet.giftTimer = Math.max(0, pet.giftTimer - 1)
     if (pet.age % 5 === 0) {
-      pet.food = clamp(pet.food - 1)
-      pet.water = clamp(pet.water - 1.2)
-      pet.play = clamp(pet.play + (pet.caged ? (s.owned.ball ? 1 : 2) : -3))
-      if (pet.food < 20 || pet.water < 20 || pet.play >= 90 || s.floors[s.room].dirt >= 3) {
+      if (s.bowls.food.amount > 0) {
+        s.bowls.food.amount--
+        pet.food = clamp(pet.food + 7)
+      } else pet.food = clamp(pet.food - 1)
+      if (s.bowls.water.amount > 0) {
+        s.bowls.water.amount--
+        pet.water = clamp(pet.water + 8)
+      } else pet.water = clamp(pet.water - 1.2)
+      if (pet.food < 20 || pet.water < 20 || s.floors[s.room].dirt >= 3) {
         pet.health = Math.max(1, pet.health - 1)
         pet.love = clamp(pet.love - 0.4)
       } else if (pet.food >= 40 && pet.water >= 40) {
@@ -275,7 +299,7 @@ function createModel() {
     const seconds = Math.min(elapsed, 600)
     s.time += elapsed * 1000
     const floor = s.floors[s.room]
-    const roaming = s.rats.some(pet => !pet.caged)
+    const roaming = true
     let event
     for (let i = 0; i < seconds; i++) {
       for (const pet of s.rats) advanceRat(s, pet)
@@ -300,10 +324,6 @@ function createModel() {
   function care(s, action) {
     const floor = s.floors[s.room]
     const pet = s.rats[s.active]
-    if (action === 'cage') {
-      pet.caged = !pet.caged
-      return { text: pet.caged ? '回窝啦，记得带我放风哦' : '放风咯！', pose: 1 }
-    }
     if (action === 'collect') {
       if (!floor.rewards) return
       floor.rewards--
@@ -311,11 +331,19 @@ function createModel() {
       return { text: '开心便便 +5', icon: 6 }
     }
     let effect
-    if (action === 'food' || action === 'water') {
-      const feed = action === 'food'
-      if (pet[action] >= 99) return { text: feed ? '小肚子饱饱的' : '已经喝饱啦' }
-      pet[action] = clamp(pet[action] + 32)
-      effect = { text: feed ? '嚼嚼，真香呀！' : '咕嘟咕嘟～', pose: feed ? 3 : 1, icon: feed ? 0 : 1 }
+    if (action === 'addFood') {
+      const capacity = bowlCaps[s.bowls.food.level]
+      const amount = Math.min(capacity - s.bowls.food.amount, s.foodStock)
+      if (!amount) return { text: s.foodStock ? '食盆已经满啦' : '先去购买食物吧' }
+      s.foodStock -= amount
+      s.bowls.food.amount += amount
+      effect = { text: '食盆加满了，鼠鼠会自己吃饭', icon: 0 }
+    } else if (action === 'addWater') {
+      const capacity = bowlCaps[s.bowls.water.level]
+      const amount = capacity - s.bowls.water.amount
+      if (!amount) return { text: '水壶已经满啦' }
+      s.bowls.water.amount = capacity
+      effect = { text: '水壶加满了，鼠鼠会自己喝水', icon: 1 }
     } else if (action === 'pet') {
       if (pet.petTimer) return { text: '吱吱，再摸一下～', pose: 1, icon: 7 }
       pet.petTimer = 4
@@ -363,6 +391,24 @@ function createModel() {
     return true
   }
 
+  function buyFood(s, amount = 12) {
+    const cost = Math.ceil(amount / 4)
+    if (s.coins < cost) return false
+    s.coins -= cost
+    s.foodStock += amount
+    return true
+  }
+
+  function upgradeBowl(s, kind) {
+    const bowl = s.bowls[kind]
+    if (!bowl || bowl.level >= bowlCaps.length - 1) return false
+    const cost = bowlCosts[bowl.level]
+    if (s.coins < cost) return false
+    s.coins -= cost
+    bowl.level++
+    return true
+  }
+
   function stage(s) {
     if (s.age >= 1800) return '成年'
     if (s.age >= 300) return '少年'
@@ -370,7 +416,7 @@ function createModel() {
   }
 
   return {
-    rooms, items, stats, profiles, adoptionCost, adopt, needsCare,
+    rooms, items, stats, profiles, adoptionCost, adopt, needsCare, bowlCaps, bowlCosts, buyFood, upgradeBowl,
     restore, happy, advance, care, enter, price, buy, stage,
     pieces, pieceView, decorNames, boundPosition, fits, suggest, layoutFor, commitLayout
   }

@@ -473,39 +473,78 @@ function createGame(ctx, images, model, raw, save) {
     if (pet.age % 24 < 5) return pet.caged ? '窝里暖呼呼的～' : '吱吱～'
   }
 
-  function drawRat() {
-    const pet = current()
+  function selectPet(index) {
+    if (state.active === index) {
+      care('pet')
+      return
+    }
+    state.active = index
+    reaction = null
+    motionStart = now
+    toast('正在照顾 · ' + profiles[state.rats[index].kind].name)
+  }
+
+  function petSlot(index, count) {
+    if (count === 1) return { x: 195, y: feet }
+    const slots = count === 2
+      ? [[112, feet], [278, feet]]
+      : count === 3
+        ? [[82, feet], [195, feet - 5], [308, feet]]
+        : [[82, feet], [195, feet - 7], [308, feet], [195, feet - 78]]
+    const [x, y] = slots[index]
+    return { x, y }
+  }
+
+  function drawPet(pet, index, count) {
     const elapsed = Math.max(0, now - motionStart)
-    const reacting = reaction && now < reactionEnd
-    const phase = (elapsed % 20000) / 1000
+    const reacting = index === state.active && reaction && now < reactionEnd
+    const slot = petSlot(index, count)
+    const phase = (elapsed / 1000 + index * 2.7) % 20
     const walking = !pet.caged && phase > 7 && phase < 13
-    const offset = walking ? Math.sin((phase - 7) * Math.PI / 3) * 84 : 0
-    ratX = 195 + offset
+    const offset = walking ? Math.sin((phase - 7) * Math.PI / 3) * (count > 1 ? 34 : 84) : 0
+    const x = slot.x + offset
     const flip = walking && Math.cos((phase - 7) * Math.PI / 3) > 0
     let pose = walking ? 2 : 0
     if (reacting && reaction.pose) pose = reaction.pose
     const growth = pet.age < 300 ? 1 : pet.age < 1800 ? 1.08 : 1.15
-    let h = Math.min(108, height * 0.139) * growth
-    let y = feet
+    let h = Math.min(count > 1 ? 86 : 108, height * 0.139) * growth
+    let y = slot.y
     if (pet.caged) {
-      const size = Math.min(231, height * 0.28)
-      oval(195, y, 103, 17, '#82627928')
-      icon(8, 195, y - size * 0.45, size)
+      const size = Math.min(count > 1 ? 175 : 231, height * 0.28)
+      oval(x, y, size * 0.45, 13, '#82627928')
+      icon(8, x, y - size * 0.45, size)
       h = size * 0.48
       y -= size * 0.15
-      if (state.owned.ball) icon(9, 143, y - 10, 44)
+      if (state.owned.ball) icon(9, x - 52, y - 10, 35)
     }
     if (walking) h *= 0.55
-    oval(ratX, y - 4, h * (walking ? 0.76 : 0.38), 7, '#6e4c622c')
-    const bounce = walking ? Math.abs(Math.sin(now / 90)) * 3 : 0
-    rat(pose, ratX, y - bounce, h, flip, 1 + Math.sin(now / 420) * 0.018)
-    zone(ratX - 65, y - h, 130, h + 8, () => care('pet'))
+    oval(x, y - 4, h * (walking ? 0.76 : 0.38), 7, '#6e4c622c')
+    const bounce = walking ? Math.abs(Math.sin(now / 90 + index)) * 3 : 0
+    rat(pose, x, y - bounce, h, flip, 1 + Math.sin(now / 420 + index) * 0.018, pet.kind)
+    if (index === state.active) {
+      ctx.save()
+      ctx.setLineDash([3, 3])
+      ctx.strokeStyle = '#698667'
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.arc(x, y - h * 0.45, h * 0.53, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.restore()
+    }
+    zone(x - 62, y - h, 124, h + 14, () => selectPet(index))
     if (reacting && reaction.icon !== undefined) {
       const rise = (now + 1800 - reactionEnd) / 30
-      icon(reaction.icon, ratX + 60, y - h * 0.72 - rise, 33)
+      icon(reaction.icon, x + 50, y - h * 0.72 - rise, 30)
     }
-    const hint = reacting ? reaction.text : thought(pet)
-    if (hint && !walking && !modal) bubble(hint, ratX, y - h - (pet.caged ? 90 : 39))
+    const hint = reacting ? reaction.text : index === state.active ? thought(pet) : null
+    if (hint && !walking && !modal) bubble(hint, x, y - h - (pet.caged ? 82 : 32))
+  }
+
+  function drawRat() {
+    const rats = state.rats.slice()
+    const active = rats.splice(state.active, 1)[0]
+    rats.push(active)
+    rats.forEach((pet, order) => drawPet(pet, state.rats.indexOf(pet), rats.length))
   }
 
 

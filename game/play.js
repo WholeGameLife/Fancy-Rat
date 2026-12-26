@@ -8,12 +8,13 @@ function createGame(ctx, images, model, raw, save) {
   const paper = '#fff9ee'
   const honey = '#b9d4bd'
   const shadow = '#84625325'
-  let height, top, bottom, now, dock, floorLine
+  let height, top, bottom, now, dock, floorLine, floorSpan
   let saved = true
   let lastSave = 0
   let modal = null
   let targetRoom = 0
   let selectedKind = 0
+  let shopCategory = 'furniture'
 
   let message = ''
   let messageEnd = 0
@@ -24,6 +25,7 @@ function createGame(ctx, images, model, raw, save) {
   let zones = []
   let edit = null
   let drag = null
+  let pendingPress = null
 
   function resize(screenHeight, topInset, bottomInset) {
     release(true)
@@ -31,7 +33,8 @@ function createGame(ctx, images, model, raw, save) {
     top = topInset + 12
     bottom = bottomInset + 10
     dock = height - bottom - 86
-    floorLine = Math.round(Math.max(242, height * 0.39, top + 198))
+    floorLine = Math.round(Math.max(242, height * 0.43, top + 198))
+    floorSpan = Math.max(1, dock - 19 - floorLine)
   }
 
   function persist() {
@@ -236,7 +239,6 @@ function createGame(ctx, images, model, raw, save) {
       oval(55, mid - 15, 9, 9, '#c65e4e')
       label(count, 55, mid - 14, 12, 'white')
     }
-    zone(12, top, 119, 52, openRoster)
 
     rect(135, mid - 18, 116, 36, 18, '#f7dfcd')
     label(rooms[state.room].name, 193, mid, 16)
@@ -250,10 +252,6 @@ function createGame(ctx, images, model, raw, save) {
     icon(6, 273, mid - 2, 37)
     label(state.coins, 309, mid, String(state.coins).length > 4 ? 12 : 15)
     zone(255, top, 79, 52, () => { modal = 'shop' })
-    line([[335, mid - 12], [335, mid + 12]], '#e6cfb9', 1)
-    oval(355, mid, 14, 14, '#e1ebdb')
-    label('?', 355, mid + 1, 17, '#52694f')
-    zone(335, top, 43, 52, () => { modal = 'info' })
   }
 
   function needsAttention(pet) {
@@ -268,9 +266,9 @@ function createGame(ctx, images, model, raw, save) {
     icon(5, 119, mid - 1, 43)
     label('商店', 161, mid + 1, 15)
     zone(85, mid - 25, 110, 50, () => { modal = 'shop' })
-    icon(4, 227, mid - 1, 43)
-    label('布置', 269, mid + 1, 15)
-    zone(195, mid - 25, 110, 50, () => arrange())
+    icon(2, 227, mid - 1, 43)
+    label('鼠鼠信息', 269, mid + 1, 15)
+    zone(195, mid - 25, 110, 50, () => { modal = 'roster' })
   }
 
   // 草稿独立于存档，退出或取消购买时直接丢弃。
@@ -289,17 +287,31 @@ function createGame(ctx, images, model, raw, save) {
     }
     const item = items[edit.purchase]
     edit = null
-    toast(item && item.bowl ? '点' + item.name + (item.bowl === 'food' ? '购买或添加食物' : '添加清水') : '已摆好家具')
+    toast(item && item.bowl ? '点' + item.name + (item.bowl === 'food' ? '添加食物' : '添加清水') : '已摆好家具')
   }
 
-  function groundY(pos) {
-    return floorLine + (dock - 19 - floorLine) * pos.depth
+  // 存档和行走路线用地面坐标。投影后，靠墙的一排比前沿窄，排距也更小。
+  const farScale = 0.72
+
+  function project({ x, depth }) {
+    const scale = farScale / (1 - (1 - farScale) * depth)
+    return { x: 195 + (x - 195) * scale, y: floorLine + floorSpan * depth * scale, scale }
   }
 
   function place(x, y) {
     const id = edit.selected
-    const depth = (y - floorLine) / (dock - 19 - floorLine)
-    edit.layout[id] = model.boundPosition(id, x, depth, edit.layout[id].turn)
+    // 抓取点随家具一起缩放，解出脚底的屏幕纵坐标后再反投影。
+    const dx = drag ? drag.dx : 0
+    const dy = drag ? drag.dy : 0
+    const t = (y - floorLine - dy * farScale) / Math.max(1, floorSpan + dy * (1 - farScale))
+    const fraction = Math.max(0, Math.min(1, t))
+    const scale = farScale + (1 - farScale) * fraction
+    const worldX = 195 + (x - 195) / scale - dx
+    const depth = fraction / scale
+    const original = drag && drag.original
+    // 点击而没有实际移动时保留原值，避免浮点误差打断家具上的小睡。
+    edit.layout[id] = original && Math.abs(original.x - worldX) < 0.001 && Math.abs(original.depth - depth) < 0.00001
+      ? original : model.boundPosition(id, worldX, depth, edit.layout[id].turn)
     messageEnd = 0
   }
 
@@ -311,17 +323,27 @@ function createGame(ctx, images, model, raw, save) {
   }
 
   function startDrag(id, x, y) {
-    if (!edit) arrange(id)
+    if (!edit) {
+      pendingPress = { id, x, y, due: now + 520 }
+      return
+    }
+    pendingPress = null
     edit.selected = id
     const original = edit.layout[id]
-    drag = { dx: x - original.x, dy: y - groundY(original), original }
+    const foot = project(original)
+    drag = { dx: (x - foot.x) / foot.scale, dy: (y - foot.y) / foot.scale, original }
   }
 
   function move(x, y) {
+    if (pendingPress && Math.hypot(x - pendingPress.x, y - pendingPress.y) > 8) {
+      pendingPress = null
+      return
+    }
     if (drag) place(x - drag.dx, y - drag.dy)
   }
 
   function release(cancelled = false) {
+    pendingPress = null
     if (cancelled && drag) edit.layout[edit.selected] = drag.original
     drag = null
   }
@@ -375,13 +397,14 @@ function createGame(ctx, images, model, raw, save) {
     const scene = Object.keys(layout).map(id => {
       const pos = layout[id]
       const view = model.pieceView(id, pos.turn)
-      const { width, crop } = view
+      const foot = project(pos)
+      const width = view.width * foot.scale
+      const crop = view.crop
       const bowl = items[id] && items[id].bowl
       const h = crop ? width * crop[3] / crop[2] : width * (bowl ? 0.67 : 0.8)
-      return { id, view, x: pos.x, y: groundY(pos), width, h, bowl, order: bowl ? 3 : 0 }
+      return { id, view, ...foot, width, h, bowl, order: bowl ? 3 : 0 }
     })
     if (edit) {
-      rect(5, floorLine, 380, dock - 15 - floorLine, 12, '#cce1bf24', '#899c7c', 1)
       zone(0, floorLine - 8, 390, dock - floorLine, place)
       scene.sort((a, b) => Number(a.id === edit.selected) - Number(b.id === edit.selected) || a.y - b.y)
       for (const piece of scene) drawPiece(piece, false)
@@ -451,19 +474,60 @@ function createGame(ctx, images, model, raw, save) {
     })
   }
 
+  function polygon(points, color, stroke, weight = 1) {
+    ctx.beginPath()
+    ctx.moveTo(...points[0])
+    for (let i = 1; i < points.length; i++) ctx.lineTo(...points[i])
+    ctx.closePath()
+    ctx.fillStyle = color
+    ctx.fill()
+    if (stroke) {
+      ctx.strokeStyle = stroke
+      ctx.lineWidth = weight
+      ctx.stroke()
+    }
+  }
+
+  function groundPoint(x, depth) {
+    const p = project({ x, depth })
+    return [p.x, p.y]
+  }
+
+  function groundRect(left, right, back, front) {
+    return [groundPoint(left, back), groundPoint(right, back),
+      groundPoint(right, front), groundPoint(left, front)]
+  }
+
+  function placementMarker(piece) {
+    const pos = edit.layout[piece.id]
+    const ok = model.fits(edit.layout, piece.id, pos)
+    const color = ok ? '#49795c' : '#c04b37'
+    const half = piece.view.width / 2
+    const { x, depth, turn } = pos
+    const back = Math.max(0, depth - 0.09)
+    const front = Math.min(1, depth + 0.05)
+    polygon(groundRect(x - half, x + half, back, front), ok ? '#c5edcabb' : '#ffaf98bb', color, 1.8)
+    // 朝向标贴在落脚点前方，背面也不会被家具挡住。
+    ctx.save()
+    ctx.translate(piece.x, Math.min(dock - 15, project({ x, depth: front }).y + 6))
+    ctx.rotate(turn * Math.PI / 2)
+    oval(0, 0, 11, 11, color)
+    line([[-5, -2], [0, 3], [5, -2]], paper, 2.5)
+    ctx.restore()
+  }
+
   function drawPiece(piece, faded) {
     const { id, x, y, width, h, view } = piece
     const selected = edit && id === edit.selected
-    if (selected) {
-      const ok = model.fits(edit.layout, id, edit.layout[id])
-      rect(x - width / 2 - 3, y - h - 5, width + 6, h + 11, 9,
-        ok ? '#ffffff50' : '#fa9b8950', ok ? '#678965' : '#cd5038', 2)
-    }
+    if (selected) placementMarker(piece)
     if (faded) {
       ctx.save()
       ctx.globalAlpha = 0.35
     }
-    oval(x, y - 1, width * 0.43, 5, '#7a566229')
+    const base = id === 'tree' ? width * 0.48 : width
+    const radius = Math.min(14, base * 0.12)
+    oval(x - base * 0.04, y - radius * 0.45, base * 0.49, radius, '#80523e1c')
+    oval(x, y - 2, base * 0.42, radius * 0.54, '#633f3726')
     sprite(id, x, y, width, view)
     const item = items[id]
     if (faded) ctx.restore()
@@ -608,17 +672,17 @@ function createGame(ctx, images, model, raw, save) {
   function petFrame(pet, index) {
     const motion = model.ratMotion(state, index, now)
     const reacting = index === state.active && reaction && now < reactionEnd
-    const { x, walking, right, serving, idle, idleMs } = motion
+    const { walking, right, serving, idle, idleMs } = motion
+    const { x, y: floorY, scale } = project(motion)
     const drinking = serving === 'water'
     const eating = serving === 'food'
     const growth = pet.age < 300 ? 1 : pet.age < 1800 ? 1.08 : 1.15
-    let h = 48 * growth
+    let h = 48 * growth * scale
     let pose = 0
     let tilt = 0
     let bounce = 1 + Math.sin(now / 420 + index) * 0.018
-    const floorY = groundY(motion)
     const arc = motion.arc || 0
-    const y = floorY - (motion.elevation || 0) - arc * 42
+    const y = floorY - ((motion.elevation || 0) + arc * 42) * scale
     if (motion.jumping) {
       pose = 2
       h *= 0.55
@@ -662,7 +726,7 @@ function createGame(ctx, images, model, raw, save) {
     const crop = idlePoses[pose] && idlePoses[pose][pet.kind]
     const width = crop ? h * crop[2] / crop[3] : h * (pose === 2 ? 1.8 : 0.82)
     const order = index === state.active ? 2 : 1
-    return { index, x, y, floorY, arc, width, h, pose, tilt, right, bounce, walking, serving, reacting, order,
+    return { index, x, y, floorY, scale, arc, width, h, pose, tilt, right, bounce, walking, serving, reacting, order,
       onFurniture: !!motion.furniture }
   }
 
@@ -670,7 +734,8 @@ function createGame(ctx, images, model, raw, save) {
     const { index, x, y, width, h, pose, right, bounce, walking, serving, reacting } = frame
     const pet = state.rats[index]
     const lift = walking ? Math.abs(Math.sin(now / 90 + index)) * 3 : 0
-    oval(x, y + frame.arc * 42 - 3, width * (0.43 - frame.arc * 0.18), frame.onFurniture ? 4 : 7, '#6e4c622c')
+    oval(x, y + (frame.arc * 42 - 3) * frame.scale, width * (0.43 - frame.arc * 0.18),
+      (frame.onFurniture ? 4 : 7) * frame.scale, '#6e4c622c')
     rat(pose, x, y - lift, h, right, bounce, pet.kind, frame.tilt)
     if (serving === 'water') {
       const mouth = x + (right ? 1 : -1) * h * 0.86
@@ -700,12 +765,22 @@ function createGame(ctx, images, model, raw, save) {
 
   function shop(y) {
     const room = rooms[state.room]
-    icon(6, 66, y + 72, 29)
-    label(state.coins, 85, y + 74, 16, ink, 'left')
-    label('买好摆放后，点盆添加食物或水', 331, y + 74, 13, ink, 'right', false)
+    const tabs = [['furniture', '家具'], ['food', '食物'], ['rats', '花枝鼠']]
+    tabs.forEach(([key, text], index) => {
+      const x = 43 + index * 90
+      rect(x, y + 52, 84, 32, 16, shopCategory === key ? '#dce9d5' : '#f5ede4',
+        shopCategory === key ? '#78966f' : '#d6bdb0', 1.1)
+      label(text, x + 42, y + 69, 14)
+      zone(x, y + 48, 84, 40, () => { shopCategory = key })
+    })
+    icon(6, 322, y + 68, 25)
+    label(state.coins, 344, y + 70, 15, ink, 'left')
+    if (shopCategory === 'food') return foodShop(y)
+    if (shopCategory === 'rats') return ratShop(y)
+    label('当前房间家具 · 买好后摆放', 331, y + 74, 13, ink, 'right', false)
     room.furniture.forEach((id, i) => {
       const item = items[id]
-      const row = y + 90 + i * 64
+      const row = y + 98 + i * 64
       const owned = id in state.owned
       const cost = model.price(state, id)
       rect(43, row, 304, 58, 14, '#f5ede4', '#d6bdb0', 1.3)
@@ -740,7 +815,42 @@ function createGame(ctx, images, model, raw, save) {
         }
       }, cost <= state.coins)
     })
-    button(117, y + 418, 156, '去其他房间', () => { modal = 'rooms' })
+    button(117, y + 430, 156, '去其他房间', () => { modal = 'rooms' })
+  }
+
+  function foodShop(y) {
+    label('食物库存 ' + state.foodStock + ' 份 · 买好后去食盆添加', 331, y + 74, 13, ink, 'right', false)
+    const packs = [[12, 3, '小袋粮'], [40, 10, '家庭装']]
+    packs.forEach(([amount, price, name], index) => {
+      const row = y + 106 + index * 86
+      rect(43, row, 304, 76, 14, '#f5ede4', '#d6bdb0', 1.3)
+      icon(0, 80, row + 38, 42)
+      label(name, 112, row + 24, 16, ink, 'left')
+      label(amount + ' 份食物 · ' + price + ' 枚', 112, row + 51, 13, '#77615b', 'left', false)
+      button(249, row + 20, 87, '购买', () => {
+        if (model.buyFood(state, amount)) toast('买到 ' + amount + ' 份食物')
+        else toast('开心便便还不够')
+      }, state.coins >= price)
+    })
+    rect(43, y + 300, 304, 62, 14, '#e9f2e1', '#b8ceb1', 1.1)
+    label('食盆里的余粮会自动消耗', 195, y + 323, 14, '#547258')
+    label('打开食盆可以把库存装进去', 195, y + 345, 13, '#547258', 'center', false)
+  }
+
+  function ratShop(y) {
+    label('领养新的花枝鼠 · 每只 ' + model.adoptionCost + ' 枚', 331, y + 74, 13, ink, 'right', false)
+    profiles.forEach((profile, kind) => {
+      const row = y + 98 + kind * 64
+      const pet = state.rats.find(rat => rat.kind === kind)
+      rect(43, row, 304, 58, 14, pet ? '#e9f2e1' : '#f5ede4', '#d6bdb0', 1.3)
+      portrait(kind, 78, row + 29, 22)
+      label(profile.name, 110, row + 19, 16, ink, 'left')
+      label(profile.coat + ' · ' + profile.trait, 110, row + 41, 12, '#77615b', 'left', false)
+      button(245, row + 11, 91, pet ? '照顾中' : '领养', pet ? () => showPet(kind) : () => {
+        if (state.coins < model.adoptionCost) return toast('开心便便还差 ' + (model.adoptionCost - state.coins) + ' 枚')
+        showPet(kind)
+      }, pet || state.coins >= model.adoptionCost)
+    })
   }
 
   function bowlPanel(y, id) {
@@ -756,7 +866,7 @@ function createGame(ctx, images, model, raw, save) {
     label('Lv.' + bowl.level + '   剩余 ' + bowl.amount + ' / ' + capacity, 136, y + 83, 16, ink, 'left')
     meter(136, y + 100, 186, bowl.amount / capacity, food ? '#edb37a' : '#83bdd6')
     label('可同时' + (food ? '进食 ' : '饮水 ') + seats + ' 只' + next, 136, y + 127, 13, '#547258', 'left')
-    label(food ? '食物库存 ' + state.foodStock + ' 份' : '清水免费', 51, y + 169, 14, ink, 'left')
+    label(food ? '食物库存 ' + state.foodStock + ' 份 · 商店购买' : '清水免费', 51, y + 169, 14, ink, 'left')
     label('拥有 ' + state.coins + ' 枚', 338, y + 169, 14, ink, 'right')
     const full = bowl.amount === capacity
     const refill = full ? '已加满' : food ? '添加食物' : '加满清水'
@@ -770,15 +880,6 @@ function createGame(ctx, images, model, raw, save) {
       if (model.upgradeBowl(state, kind)) toast(name + '升级到 Lv.' + bowl.level)
       else toast('开心便便还不够')
     }, !max && state.coins >= cost)
-    if (food) {
-      for (const [x, amount] of [[49, 12], [201, 40]]) {
-        const price = amount / 4
-        button(x, y + 243, 140, '买 ' + amount + ' 份粮 · ' + price + ' 枚', () => {
-          if (model.buyFood(state, amount)) toast('买到 ' + amount + ' 份食物')
-          else toast('开心便便还不够')
-        }, state.coins >= price)
-      }
-    }
   }
 
   function roomList(y) {
@@ -824,7 +925,7 @@ function createGame(ctx, images, model, raw, save) {
     const hints = [
       [2, '点鼠鼠摸摸它，点左上头像查看全家。', '头像上的红色数字表示待照顾数量。'],
       [6, '点棕色便便，打扫整个房间。', '点金色便便收集奖励，每个值 5 枚。'],
-      [0, '在商店购买食盆和水盆，摆到地板上。', '点食盆买粮、加食，点水盆加清水。'],
+      [0, '在商店购买食盆、水盆和食物。', '点食盆添加库存，点水盆加清水。'],
       [5, '拖动家具布置房间，在商店修理家具。', '点房间名选房间，鼠鼠会跟着你。']
     ]
     hints.forEach(([pic, a, b], i) => {
@@ -905,9 +1006,12 @@ function createGame(ctx, images, model, raw, save) {
   function roster() {
     const h = Math.min(574, height - top - bottom - 25)
     const y = top + 22 + (height - top - bottom - 22 - h) / 2
-    const cardHeight = Math.min(76, Math.max(50, (h - 344) / 3))
-    const detailTop = y + 96 + cardHeight * 2
     const count = state.rats.filter(needsAttention).length
+    const kinds = state.rats.map(pet => pet.kind)
+    if (!kinds.includes(selectedKind)) selectedKind = state.active >= 0 ? state.rats[state.active].kind : kinds[0]
+    const rows = Math.max(1, Math.ceil(kinds.length / 2))
+    const cardHeight = Math.min(76, Math.max(50, (h - 344) / Math.max(3, rows + 1)))
+    const detailTop = y + 96 + rows * (cardHeight + 8)
     zone(18, y - 22, 354, h + 22, () => {})
     raised(18, y, 354, h, 25)
     for (const x of [127, 263]) {
@@ -919,10 +1023,6 @@ function createGame(ctx, images, model, raw, save) {
     closeButton(343, y + 23)
     label('在养 ' + state.rats.length + ' / ' + profiles.length, 44, y + 57, 14, ink, 'left')
     label(count ? count + ' 只待照顾' : '大家都很好', 344, y + 57, 13, count ? '#ae4136' : '#527051', 'right')
-    const kinds = state.rats.map(pet => pet.kind)
-    profiles.forEach((profile, kind) => {
-      if (!kinds.includes(kind)) kinds.push(kind)
-    })
     kinds.forEach((kind, i) => {
       rosterCard(kind, 36 + (i % 2) * 163, y + 76 + Math.floor(i / 2) * (cardHeight + 8), cardHeight)
     })
@@ -943,7 +1043,7 @@ function createGame(ctx, images, model, raw, save) {
     if (modal === 'roster') return roster()
 
     const titles = { shop: rooms[state.room].name + '小铺', info: '照顾指南', rooms: '我的小家', unlock: '解锁' + rooms[targetRoom].name }
-    const h = { shop: 476, foodBowl: 306, waterBowl: 254, info: 463, rooms: 356, unlock: 370 }[modal]
+    const h = { shop: 476, foodBowl: 254, waterBowl: 254, info: 463, rooms: 356, unlock: 370 }[modal]
     const y = Math.max(top, (height + top - bottom - h) / 2)
 
     zone(26, y, 338, h, () => {})
@@ -958,26 +1058,97 @@ function createGame(ctx, images, model, raw, save) {
     if (modal === 'unlock') unlock(y)
   }
 
-  // 保持家具的原始宽高比，只让留白墙面和地板适应竖屏。
+  // 木板沿房间纵深铺开，接缝错行。两侧和底部多画一些，覆盖操作栏下方。
+  function drawBoards() {
+    const tones = ['#f5d8ba', '#f9dfc4', '#f8dabc', '#fce2c9', '#f6d7b7']
+    const end = 1.55
+    for (let i = 0; i < 12; i++) {
+      const x = (i - 2) * 48.75
+      const right = x + 48.75
+      const plank = groundRect(x, right, 0, end)
+      polygon(plank, tones[i % tones.length], '#bb896682', 0.9)
+      line([groundPoint(x + 1.6, 0), groundPoint(x + 1.6, end)], '#fff7df9c', 1.4)
+      for (let d = 0.08 + (i * 3 % 7) * 0.07; d < end; d += 0.55) {
+        line([groundPoint(x, d), groundPoint(right, d)], '#b77b525c', 0.9)
+      }
+      for (let j = 0; j < 6; j++) {
+        const grain = x + 6 + (i * 17 + j * 13) % 37
+        const d = j * 0.22 + (i % 3) * 0.04
+        line([groundPoint(grain, d), groundPoint(grain + 1, d + 0.08), groundPoint(grain, d + 0.15)],
+          j % 2 ? '#b8784726' : '#fff9dc85', 1)
+      }
+    }
+    const shade = ctx.createLinearGradient(0, floorLine, 0, floorLine + floorSpan * 0.4)
+    shade.addColorStop(0, '#95572f50')
+    shade.addColorStop(0.22, '#a6694026')
+    shade.addColorStop(1, '#bb744000')
+    ctx.fillStyle = shade
+    ctx.fillRect(0, floorLine, 390, floorSpan * 0.4)
+  }
+
+  function drawRug() {
+    const [base, rim, thread] = [
+      ['#e1e7c4', '#a5ad81', '#919d72'], ['#f9d6bd', '#d5997b', '#bb8068'],
+      ['#d8e6de', '#89aaa3', '#71958e']
+    ][state.room]
+    const corners = groundRect(31, 359, 0.29, 0.82)
+    function edge(inset, dy) {
+      const points = corners.map(([x, y], i) => [x + (x < 195 ? inset : -inset), y + dy + (i < 2 ? inset : -inset)])
+      ctx.beginPath()
+      ctx.moveTo(195, points[0][1])
+      const radius = Math.max(0, Math.min(50, floorSpan * 0.17) - inset)
+      for (let i = 1; i <= 4; i++) ctx.arcTo(...points[i % 4], ...points[(i + 1) % 4], radius)
+      ctx.closePath()
+    }
+    ctx.save()
+    for (const [dy, color] of [[7, '#985a3a22'], [4, rim], [0, base]]) {
+      edge(0, dy)
+      ctx.fillStyle = color
+      ctx.fill()
+      if (dy !== 7) {
+        ctx.strokeStyle = '#84624d99'
+        ctx.lineWidth = 1
+        ctx.stroke()
+      }
+    }
+    edge(6, 0)
+    ctx.strokeStyle = '#fffbea'
+    ctx.lineWidth = 3
+    ctx.stroke()
+    edge(12, 0)
+    ctx.strokeStyle = thread
+    ctx.lineWidth = 1.1
+    if (ctx.setLineDash) ctx.setLineDash([5, 5])
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  // 按三个房间的踢脚线裁切墙面，家具、地毯和木地板使用同一透视。
   function drawRoom() {
     const room = images[rooms[state.room].image]
-    const seam = state.room === 2 ? 900 : 850
+    const seam = [799, 806, 832][state.room]
     const wall = 245
     const objects = (seam - wall) * 390 / room.width
     const start = floorLine - objects
     ctx.drawImage(room, 0, 0, room.width, wall, 0, 0, 390, start + 0.6)
     ctx.drawImage(room, 0, wall, room.width, seam - wall, 0, start, 390, objects + 0.6)
-    // 地毯留在操作栏上方，前沿木地板延伸到屏幕底部。
-    const edge = 1180
-    const floorHeight = dock - floorLine - 34
-    ctx.drawImage(room, 0, seam, room.width, edge - seam,
-      0, floorLine, 390, floorHeight + 0.6)
-    ctx.drawImage(room, 0, edge, room.width, room.height - edge,
-      0, floorLine + floorHeight, 390, height - dock + 34)
+    drawBoards()
+    drawRug()
+    // 窗外斜照进来的两束光。
+    for (const x of [285, 363]) {
+      polygon([groundPoint(x, 0.07), groundPoint(x + 72, 0.07),
+        groundPoint(x - 76, 0.68), groundPoint(x - 157, 0.68)], '#fffae42e')
+    }
   }
 
   function draw(time) {
     now = time
+    if (pendingPress && now >= pendingPress.due) {
+      const press = pendingPress
+      pendingPress = null
+      arrange(press.id)
+      startDrag(press.id, press.x, press.y)
+    }
     tick()
     if (now - lastSave > 5000) persist()
     zones = []

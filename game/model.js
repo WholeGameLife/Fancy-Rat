@@ -22,14 +22,14 @@ function createModel() {
   }
   // x 使用 390 宽的游戏坐标，depth 表示从墙脚到地板前缘的相对距离。
   const pieces = {
-    sofa:       { crop: [10, 116, 425, 235], width: 184, x: 159, depth: 0.14 },
-    tree:       { crop: [475, 10, 308, 400], width: 102, x: 56, depth: 0.06 },
-    stool:      { crop: [916, 65, 255, 326], width: 51, x: 282, depth: 0.15 },
-    stove:      { crop: [78, 419, 268, 395], width: 90, x: 78, depth: 0.1 },
-    sink:       { crop: [418, 445, 411, 360], width: 184, x: 221, depth: 0.1 },
-    basket:     { crop: [903, 430, 263, 376], width: 57, x: 352, depth: 0.18 },
-    bed:        { crop: [12, 906, 400, 317], width: 190, x: 105, depth: 0.16 },
-    nightstand: { crop: [500, 862, 248, 361], width: 66, x: 234, depth: 0.1 },
+    sofa:       { crop: [10, 116, 425, 235], width: 184, x: 177, depth: 0.22 },
+    tree:       { crop: [475, 10, 308, 400], width: 102, x: 56, depth: 0.09 },
+    stool:      { crop: [916, 65, 255, 326], width: 51, x: 309, depth: 0.28 },
+    stove:      { crop: [78, 419, 268, 395], width: 90, x: 78, depth: 0.17 },
+    sink:       { crop: [418, 445, 411, 360], width: 184, x: 221, depth: 0.17 },
+    basket:     { crop: [903, 430, 263, 376], width: 57, x: 352, depth: 0.31 },
+    bed:        { crop: [12, 906, 400, 317], width: 190, x: 105, depth: 0.24 },
+    nightstand: { crop: [500, 862, 248, 361], width: 66, x: 234, depth: 0.17 },
     bookcase:   { crop: [899, 837, 275, 387], width: 97, x: 333, depth: 0.08 },
     plant:      { width: 102, x: 334, depth: 0.32 },
     tea:        { width: 116, x: 84, depth: 0.4 },

@@ -29,7 +29,8 @@ function createGame(ctx, images, model, raw, save) {
     top = topInset + 12
     bottom = bottomInset + 10
     dock = height - bottom - 86
-    feet = Math.min(height * 0.743, dock - 25)
+    floorLine = Math.round(Math.max(242, height * 0.39, top + 198))
+    feet = groundY({ depth: 0.68 })
   }
 
   function persist() {
@@ -245,6 +246,16 @@ function createGame(ctx, images, model, raw, save) {
     // 侧边入口显示全家的提醒数，头像对应当前照顾的鼠鼠。
     const y = top + 59
     const count = state.rats.filter(needsAttention).length
+    if (floorLine - top < 300) {
+      button(132, y, 46, '?', () => { modal = 'info' })
+      button(188, y, 72, '布置', () => arrange())
+      button(270, y, 108, '鼠鼠信息 · ' + state.rats.length, openRoster)
+      if (count) {
+        rect(363, y - 6, 20, 20, 10, '#dc6659', 'white', 1.6)
+        label(count, 373, y + 5, 13, 'white')
+      }
+      return
+    }
     raised(302, y, 76, 76, 19, '#fff6da')
     portrait(pet.kind, 330, y + 21, 17)
     rect(343, y + 11, 25, 21, 10, '#fffdf6', '#cdad81')
@@ -447,7 +458,7 @@ function createGame(ctx, images, model, raw, save) {
   }
 
   function bowlZone({ id, x, y, width, h }) {
-    zone(x - width / 2, y - h - 2, width, h + 6, () => {
+    zone(x - width / 2 - 4, y - h - 7, width + 8, h + 14, () => {
       modal = id
       messageEnd = 0
     })
@@ -544,7 +555,7 @@ function createGame(ctx, images, model, raw, save) {
     for (const [x, y] of spots) {
       if (bowls.some(pos => Math.abs(pos.x - x) < 59 && Math.abs(pos.y - 20 - y) < 63)) continue
       oval(x, y + 11, 17, 5, '#76471750')
-      icon(6, x, y - 9 + Math.sin(now / 240 + i) * 3, 46)
+      icon(6, x, y - 9 + Math.sin(now / 240 + i) * 3, 34)
       zone(x - 28, y - 35, 56, 58, () => care('collect'))
       i++
       if (i === count) break
@@ -588,8 +599,7 @@ function createGame(ctx, images, model, raw, save) {
     const drinking = serving === 'water'
     const eating = serving === 'food'
     const growth = pet.age < 300 ? 1 : pet.age < 1800 ? 1.08 : 1.15
-    const size = Math.min(state.rats.length > 1 ? 86 : 108, height * 0.139) * growth
-    let h = size
+    let h = 48 * growth
     let pose = resting ? 1 : 0
     let bounce = 1 + Math.sin(now / 420 + index) * 0.018
     const y = groundY(motion)
@@ -599,7 +609,7 @@ function createGame(ctx, images, model, raw, save) {
     } else if (drinking) {
       // 侧身图的鼻尖位于身体中心前方约一个身高。
       pose = 2
-      h = 46
+      h *= 0.58
       bounce = 0.89 + 0.08 * Math.sin(now / 115)
     } else if (eating) {
       pose = 3
@@ -624,11 +634,13 @@ function createGame(ctx, images, model, raw, save) {
       oval(mouth, dropY, 3.5, 3, '#82cce8')
       oval(mouth - 1, dropY - 1, 1.3, 1, '#e9fdff')
     }
-    zone(x - width / 2, y - h - lift, width, h + 6, () => selectPet(index))
+    const hitWidth = Math.max(width, 48)
+    const hitHeight = Math.max(h, 44)
+    zone(x - hitWidth / 2, y - (hitHeight + h) / 2 - lift, hitWidth, hitHeight + 6, () => selectPet(index))
     if (modal) return
     if (reacting && reaction.icon !== undefined) {
       const rise = (now + 1800 - reactionEnd) / 30
-      overlays.push(() => icon(reaction.icon, x + 50, y - h * 0.72 - rise, 30))
+      overlays.push(() => icon(reaction.icon, x + (x > 330 ? -32 : 32), y - h * 0.72 - rise, 26))
     }
     if (walking) return
     let hint = !serving && index === state.active ? thought(pet) : null
@@ -909,12 +921,16 @@ function createGame(ctx, images, model, raw, save) {
     const seam = state.room === 2 ? 900 : 850
     const wall = 245
     const objects = (seam - wall) * 390 / room.width
-    floorLine = Math.round(height * 0.54)
     const start = floorLine - objects
     ctx.drawImage(room, 0, 0, room.width, wall, 0, 0, 390, start + 0.6)
     ctx.drawImage(room, 0, wall, room.width, seam - wall, 0, start, 390, objects + 0.6)
-    ctx.drawImage(room, 0, seam, room.width, room.height - seam,
-      0, floorLine, 390, height - floorLine)
+    // 地毯留在操作栏上方，前沿木地板延伸到屏幕底部。
+    const edge = 1180
+    const floorHeight = dock - floorLine - 34
+    ctx.drawImage(room, 0, seam, room.width, edge - seam,
+      0, floorLine, 390, floorHeight + 0.6)
+    ctx.drawImage(room, 0, edge, room.width, room.height - edge,
+      0, floorLine + floorHeight, 390, height - dock + 34)
   }
 
   function draw(time) {

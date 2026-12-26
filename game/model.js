@@ -22,23 +22,23 @@ function createModel() {
   }
   // x 使用 390 宽的游戏坐标，depth 表示从墙脚到地板前缘的相对距离。
   const pieces = {
-    sofa:       { crop: [10, 116, 425, 235], width: 126, x: 119, depth: 0.02 },
-    tree:       { crop: [475, 10, 308, 400], width: 81, x: 47, depth: 0 },
-    stool:      { crop: [916, 65, 255, 326], width: 39, x: 210, depth: 0.02 },
-    stove:      { crop: [78, 419, 268, 395], width: 60, x: 111, depth: 0 },
-    sink:       { crop: [418, 445, 411, 360], width: 132, x: 272, depth: 0 },
-    basket:     { crop: [903, 430, 263, 376], width: 44, x: 360, depth: 0.05 },
-    bed:        { crop: [12, 906, 400, 317], width: 139, x: 77, depth: 0.03 },
-    nightstand: { crop: [500, 862, 248, 361], width: 52, x: 172, depth: 0 },
-    bookcase:   { crop: [899, 837, 275, 387], width: 74, x: 236, depth: 0 },
-    plant:      { width: 84, x: 330, depth: 0.14 },
-    tea:        { width: 93, x: 85, depth: 0.45 },
-    apple:      { width: 64, x: 47, depth: 0.24 },
-    flowers:    { width: 61, x: 338, depth: 0.35 },
-    lamp:       { width: 82, x: 331, depth: 0.11 },
-    pillow:     { width: 78, x: 65, depth: 0.45 },
-    foodBowl:   { width: 56, x: 55, depth: 0.94 },
-    waterBowl:  { width: 56, x: 335, depth: 0.94 }
+    sofa:       { crop: [10, 116, 425, 235], width: 184, x: 159, depth: 0.14 },
+    tree:       { crop: [475, 10, 308, 400], width: 102, x: 56, depth: 0.06 },
+    stool:      { crop: [916, 65, 255, 326], width: 51, x: 282, depth: 0.15 },
+    stove:      { crop: [78, 419, 268, 395], width: 90, x: 78, depth: 0.1 },
+    sink:       { crop: [418, 445, 411, 360], width: 184, x: 221, depth: 0.1 },
+    basket:     { crop: [903, 430, 263, 376], width: 57, x: 352, depth: 0.18 },
+    bed:        { crop: [12, 906, 400, 317], width: 190, x: 105, depth: 0.16 },
+    nightstand: { crop: [500, 862, 248, 361], width: 66, x: 234, depth: 0.1 },
+    bookcase:   { crop: [899, 837, 275, 387], width: 97, x: 333, depth: 0.08 },
+    plant:      { width: 102, x: 334, depth: 0.32 },
+    tea:        { width: 116, x: 84, depth: 0.4 },
+    apple:      { width: 76, x: 51, depth: 0.34 },
+    flowers:    { width: 74, x: 330, depth: 0.36 },
+    lamp:       { width: 100, x: 325, depth: 0.37 },
+    pillow:     { width: 90, x: 65, depth: 0.41 },
+    foodBowl:   { width: 44, x: 65, depth: 0.91 },
+    waterBowl:  { width: 44, x: 310, depth: 0.91 }
   }
   const decorNames = {
     tree: '落地绿植', stool: '阅读边几', sink: '薄荷水槽', basket: '蔬菜筐',
@@ -47,21 +47,21 @@ function createModel() {
 
   // 侧面和背面图集的裁切框。宽度按各视图的实际轮廓与正面素材对齐。
   const views = {
-    sofa:       { side: [136, 43, 240, 209],   sideWidth: 86,  back: [78, 52, 338, 212] },
-    tree:       { side: [515, 10, 203, 240],   sideWidth: 84,  back: [497, 10, 254, 263] },
-    stool:      { side: [914, 25, 178, 225],   sideWidth: 39,  back: [903, 30, 209, 242] },
-    stove:      { side: [152, 259, 192, 256],  sideWidth: 65,  back: [137, 277, 213, 292] },
-    sink:       { side: [506, 261, 220, 253],  sideWidth: 101, back: [467, 288, 316, 274] },
-    basket:     { side: [906, 260, 168, 250],  sideWidth: 43,  back: [901, 284, 209, 280] },
-    bed:        { side: [81, 532, 317, 232],   sideWidth: 152, back: [89, 600, 312, 225] },
-    nightstand: { side: [533, 525, 180, 238],  sideWidth: 56,  back: [526, 579, 202, 251] },
-    bookcase:   { side: [910, 518, 183, 245],  sideWidth: 70,  back: [875, 574, 248, 258] },
-    plant:      { side: [155, 776, 171, 199],  sideWidth: 61,  back: [142, 834, 190, 183], backWidth: 70 },
-    tea:        { side: [499, 813, 230, 141],  sideWidth: 74,  back: [503, 861, 245, 146], backWidth: 74 },
-    apple:      { side: [904, 788, 172, 180],  sideWidth: 41,  back: [914, 841, 182, 174], backWidth: 44 },
-    lamp:       { side: [164, 985, 138, 248],  sideWidth: 39,  back: [183, 1028, 117, 208], backWidth: 39 },
-    pillow:     { side: [511, 1016, 185, 197], sideWidth: 45,  back: [536, 1066, 178, 153], backWidth: 55 },
-    flowers:    { side: [889, 984, 180, 245],  sideWidth: 36,  back: [920, 1030, 162, 205], backWidth: 38 }
+    sofa:       { side: [136, 43, 240, 209],   sideWidth: 126, back: [78, 52, 338, 212] },
+    tree:       { side: [515, 10, 203, 240],   sideWidth: 106, back: [497, 10, 254, 263] },
+    stool:      { side: [914, 25, 178, 225],   sideWidth: 51,  back: [903, 30, 209, 242] },
+    stove:      { side: [152, 259, 192, 256],  sideWidth: 98,  back: [137, 277, 213, 292] },
+    sink:       { side: [506, 261, 220, 253],  sideWidth: 141, back: [467, 288, 316, 274] },
+    basket:     { side: [906, 260, 168, 250],  sideWidth: 56,  back: [901, 284, 209, 280] },
+    bed:        { side: [81, 532, 317, 232],   sideWidth: 208, back: [89, 600, 312, 225] },
+    nightstand: { side: [533, 525, 180, 238],  sideWidth: 71,  back: [526, 579, 202, 251] },
+    bookcase:   { side: [910, 518, 183, 245],  sideWidth: 92,  back: [875, 574, 248, 258] },
+    plant:      { side: [155, 776, 171, 199],  sideWidth: 74,  back: [142, 834, 190, 183], backWidth: 85 },
+    tea:        { side: [499, 813, 230, 141],  sideWidth: 92,  back: [503, 861, 245, 146], backWidth: 92 },
+    apple:      { side: [904, 788, 172, 180],  sideWidth: 49,  back: [914, 841, 182, 174], backWidth: 52 },
+    lamp:       { side: [164, 985, 138, 248],  sideWidth: 48,  back: [183, 1028, 117, 208], backWidth: 48 },
+    pillow:     { side: [511, 1016, 185, 197], sideWidth: 52,  back: [536, 1066, 178, 153], backWidth: 63 },
+    flowers:    { side: [889, 984, 180, 245],  sideWidth: 44,  back: [920, 1030, 162, 205], backWidth: 46 }
   }
 
   // 0 正面、1 朝左、2 背面、3 朝右。两侧共用一张图，朝右时水平翻转。
@@ -100,22 +100,28 @@ function createModel() {
     return Object.keys(layout).every(other => {
       if (other === id) return true
       const point = layout[other]
-      return Math.abs(point.depth - pos.depth) >= 0.18 ||
+      return Math.abs(point.depth - pos.depth) >= 0.14 ||
         Math.abs(point.x - pos.x) >= (width + pieceView(other, point.turn).width) * 0.66 / 2
     })
   }
 
-  function suggest(layout, id) {
+  function suggest(layout, id, preferred) {
     const piece = pieces[id]
-    const initial = boundPosition(id, piece.x, piece.depth)
+    const initial = preferred || boundPosition(id, piece.x, piece.depth)
     if (fits(layout, id, initial)) return initial
-    for (let row = 0; row <= 5; row++) {
-      for (let x = 25; x < 390; x += 15) {
-        const point = boundPosition(id, x, row / 5)
-        if (fits(layout, id, point)) return point
+    let nearest = initial
+    let distance = Infinity
+    for (let row = 0; row <= 10; row++) {
+      for (let x = 5; x < 390; x += 10) {
+        const point = boundPosition(id, x, row / 10, initial.turn)
+        const gap = Math.hypot(point.x - initial.x, (point.depth - initial.depth) * 390)
+        if (gap < distance && fits(layout, id, point)) {
+          nearest = point
+          distance = gap
+        }
       }
     }
-    return initial
+    return nearest
   }
 
   function layoutFor(state) {
@@ -130,6 +136,33 @@ function createModel() {
       }
     }
     return layout
+  }
+
+  // 整套沿用旧默认摆法的房间可切换到新布局。玩家挪过的家具和盆优先保留原位。
+  const oldPositions = {
+    tree: [47, 0], stool: [210, 0.02], sofa: [119, 0.02], plant: [330, 0.14], tea: [85, 0.45],
+    sink: [272, 0], basket: [360, 0.05], stove: [111, 0], apple: [47, 0.24], flowers: [338, 0.35],
+    nightstand: [172, 0], bookcase: [236, 0], bed: [77, 0.03], lamp: [331, 0.11], pillow: [65, 0.45]
+  }
+
+  function restoreLayout(state, index) {
+    const floor = state.floors[index]
+    if (!floor.layout) return
+    const ids = roomPieces(state, index)
+    const useDefaults = ids.every(id => {
+      const pos = floor.layout[id]
+      const old = oldPositions[id]
+      return !old || !pos || (!pos.turn && pos.x === old[0] && pos.depth === old[1])
+    })
+    const layout = {}
+    const priority = id => !oldPositions[id] ? 0 : items[id] ? 1 : 2
+    ids.sort((a, b) => priority(a) - priority(b))
+    for (const id of ids) {
+      const pos = useDefaults && oldPositions[id] ? pieces[id] : floor.layout[id]
+      if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.depth)) continue
+      layout[id] = suggest(layout, id, boundPosition(id, pos.x, pos.depth, pos.turn))
+    }
+    floor.layout = layout
   }
 
   function commitLayout(state, layout, purchase, time = state.time) {
@@ -259,7 +292,10 @@ function createModel() {
           Number.isInteger(f.dirt) && f.dirt >= 0 && f.dirt <= 3 && Number.isInteger(f.rewards) && f.rewards >= 0 && f.rewards <= 3) &&
         Object.keys(saved.owned).every(id => items[id] && Number.isInteger(saved.owned[id]) && saved.owned[id] >= 0 && saved.owned[id] <= items[id].durability) &&
         rooms.slice(0, saved.unlocked).every(room => room.furniture[0] in saved.owned)
-      if (current) return saved
+      if (current) {
+        for (let index = 0; index < saved.unlocked; index++) restoreLayout(saved, index)
+        return saved
+      }
     } catch (e) {
       console.warn('无法读取旧存档', e)
     }
@@ -305,12 +341,14 @@ function createModel() {
 
   function home(s, index, time) {
     const count = s.rats.length
-    const center = 195 + (index - (count - 1) / 2) * (count === 2 ? 164 : count === 3 ? 113 : 95)
+    const center = 195 + (index - (count - 1) / 2) * (count === 2 ? 148 : count === 3 ? 106 : 80)
     const phase = (time / 1000 + index * 4.7) % 16
     const progress = Math.min(1, (phase % 8) / 4)
-    const offset = (count === 1 ? 76 : 18) * Math.sin(Math.PI * progress)
+    const stride = Math.sin(Math.PI * progress) * (phase < 8 ? 1 : -1)
+    const offset = (count === 1 ? 110 : 32) * stride
+    const depth = count === 1 ? 0.58 : [0.69, 0.49, 0.75, 0.55][index]
     return {
-      x: center + (phase < 8 ? offset : -offset), depth: 0.59,
+      x: center + offset, depth: depth + stride * (count === 1 ? 0.18 : 0.09),
       walking: progress < 1, right: (phase < 8) === (progress < 0.5),
       resting: phase >= 4 && phase < 7
     }
@@ -332,19 +370,19 @@ function createModel() {
 
   // 贴墙时各座位的横向偏移和所在排，横向正值指向房间中央。
   const wallSeats = {
-    food: [[38, 0], [0, 1], [110, 0], [72, 1]],
-    water: [[64, 0], [-12, 1], [44, 2], [96, 1]]
+    food: [[29, 0], [-10, 1], [79, 0], [43, 1]],
+    water: [[46, 0], [-10, 1], [28, 2], [67, 1]]
   }
 
   function seatPosition(pos, kind, seat) {
     // 优先分坐两侧，靠墙时沿盆边错开。喝水用侧身姿势，身体更长、所需行距更小。
     const dir = pos.x > 195 ? -1 : 1
     const water = kind === 'water'
-    const offset = water ? 64 : 38
-    const margin = water ? 44 : 40
+    const offset = water ? 46 : 29
+    const margin = water ? 33 : 28
     const nearWall = Math.min(pos.x, 390 - pos.x) < offset + margin
     const [dx, row] = nearWall ? wallSeats[kind][seat] : [seat % 2 ? -offset : offset, Math.floor(seat / 2)]
-    const spacing = water ? 0.15 : 0.21
+    const spacing = water ? 0.085 : 0.125
     const depth = pos.depth + row * (pos.depth > 0.5 ? -spacing : spacing)
     const x = Math.max(margin, Math.min(390 - margin, pos.x + dir * dx))
     return { x, depth, right: dx <= 0 ? dir > 0 : dir < 0 }
@@ -353,7 +391,7 @@ function createModel() {
   function walk(s, index, time, kind, bowl, seat) {
     const from = ratMotion(s, index, time)
     const to = kind ? seatPosition(bowl, kind, seat) : home(s, index, time)
-    const distance = Math.hypot(to.x - from.x, (to.depth - from.depth) * 250)
+    const distance = Math.hypot(to.x - from.x, (to.depth - from.depth) * 390)
     const arrival = time + Math.max(1, Math.ceil(distance / 115)) * 1000
     const route = { room: s.room, kind, from, to, bowl, seat, start: time, arrival }
     journeys.set(s.rats[index], route)

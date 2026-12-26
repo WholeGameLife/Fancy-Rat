@@ -146,7 +146,7 @@
 
   const assets = [
     'living.jpg', 'kitchen.jpg', 'bedroom.jpg', 'rat.png', 'items.png', 'pieces.png',
-    'side.png', 'back.png', 'friends.png'
+    'side.png', 'back.png', 'friends.png', 'idle.png'
   ]
   Promise.all(assets.map(image)).then(bitmaps => {
     const images = {}

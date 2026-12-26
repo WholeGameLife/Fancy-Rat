@@ -339,10 +339,13 @@ function createModel() {
   const mealCooldown = 60
   const portionRestore = 20
 
+  const idleActions = ['groom', 'nap', 'sniff', 'groom', 'stand', 'nap', 'sniff']
+
   function home(s, index, time) {
     const count = s.rats.length
     const center = 195 + (index - (count - 1) / 2) * (count === 2 ? 148 : count === 3 ? 106 : 80)
-    const phase = (time / 1000 + index * 4.7) % 16
+    const localTime = time + index * 4700
+    const phase = localTime % 16000 / 1000
     const progress = Math.min(1, (phase % 8) / 4)
     const stride = Math.sin(Math.PI * progress) * (phase < 8 ? 1 : -1)
     const offset = (count === 1 ? 110 : 32) * stride
@@ -350,7 +353,8 @@ function createModel() {
     return {
       x: center + offset, depth: depth + stride * (count === 1 ? 0.18 : 0.09),
       walking: progress < 1, right: (phase < 8) === (progress < 0.5),
-      resting: phase >= 4 && phase < 7
+      idle: progress === 1 ? idleActions[(Math.floor(localTime / 8000) + index * 2) % idleActions.length] : null,
+      idleMs: localTime % 8000 - 4000
     }
   }
 

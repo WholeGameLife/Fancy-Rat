@@ -180,14 +180,24 @@ function createGame(ctx, images, model, raw, save) {
   ]
   const current = () => state.rats[state.active]
 
-  function rat(pose, x, y, h, flip, bounce = 1, kind = current().kind) {
-    const sheet = kind === 0 ? images.rat : images.friends
-    const [sx, sy, sw, sh] = kind === 0 ? poses[pose] : friendPoses[pose][kind - 1]
-    const scale = sheet.width / 1248
+  // idle 图集按毛色分列。趴卧的两帧使用等宽裁切，换帧时前爪和尾巴对齐。
+  const idlePoses = {
+    lick:  [[21, 41, 125, 117], [175, 41, 125, 117], [328, 41, 125, 117], [483, 41, 125, 117]],
+    wash:  [[21, 196, 125, 117], [175, 196, 125, 117], [328, 196, 125, 117], [483, 196, 125, 117]],
+    lie:   [[8, 369, 146, 70], [162, 369, 146, 70], [316, 369, 146, 70], [471, 369, 146, 70]],
+    sleep: [[8, 526, 146, 60], [162, 526, 146, 60], [316, 526, 146, 60], [471, 526, 146, 60]]
+  }
+
+  function rat(pose, x, y, h, flip, bounce = 1, kind = current().kind, tilt = 0) {
+    const idle = idlePoses[pose]
+    const sheet = idle ? images.idle : kind === 0 ? images.rat : images.friends
+    const [sx, sy, sw, sh] = idle ? idle[kind] : kind === 0 ? poses[pose] : friendPoses[pose][kind - 1]
+    const scale = sheet.width / (idle ? 624 : 1248)
     const w = sw * h / sh
     ctx.save()
     ctx.translate(x, y)
     ctx.scale(flip ? -1 : 1, bounce)
+    if (tilt) ctx.rotate(tilt)
     ctx.drawImage(sheet, sx * scale, sy * scale, sw * scale, sh * scale, -w / 2, -h, w, h)
     ctx.restore()
   }
@@ -595,12 +605,13 @@ function createGame(ctx, images, model, raw, save) {
   function petFrame(pet, index) {
     const motion = model.ratMotion(state, index, now)
     const reacting = index === state.active && reaction && now < reactionEnd
-    const { x, walking, resting, right, serving } = motion
+    const { x, walking, right, serving, idle, idleMs } = motion
     const drinking = serving === 'water'
     const eating = serving === 'food'
     const growth = pet.age < 300 ? 1 : pet.age < 1800 ? 1.08 : 1.15
     let h = 48 * growth
-    let pose = resting ? 1 : 0
+    let pose = 0
+    let tilt = 0
     let bounce = 1 + Math.sin(now / 420 + index) * 0.018
     const y = groundY(motion)
     if (walking) {
@@ -616,18 +627,40 @@ function createGame(ctx, images, model, raw, save) {
       bounce = 1 + 0.035 * Math.sin(now / 85)
     } else if (reacting && reaction.pose) {
       pose = reaction.pose
+    } else if (idle === 'groom' && idleMs >= 240 && idleMs < 3640) {
+      // 舔爪、抹脸、放下，三轮之间留出短暂停顿。
+      const stroke = (idleMs - 240) % 1120
+      const washing = stroke >= 440 && stroke < 910
+      const nod = washing ? Math.sin((stroke - 440) / 38) : Math.sin(stroke / 54)
+      pose = washing ? 'wash' : 'lick'
+      h *= 0.9
+      bounce = 0.98 + 0.035 * nod
+      tilt = (washing ? -0.08 : -0.035) + nod * 0.045
+    } else if (idle === 'nap') {
+      const sleeping = idleMs >= 650 && idleMs < 3340
+      pose = sleeping ? 'sleep' : 'lie'
+      h *= idlePoses[pose][pet.kind][3] / 127
+      bounce = 1 + 0.045 * Math.sin(idleMs / 225)
+    } else if (idle === 'sniff' && idleMs > 400 && idleMs < 3350) {
+      const sniff = (idleMs - 400) % 1450
+      if (sniff < 980) {
+        pose = 1
+        bounce = 1 + 0.04 * Math.sin(Math.PI * sniff / 980)
+        tilt = 0.035 * Math.sin(sniff / 52)
+      }
     }
-    const width = h * (pose === 2 ? 1.8 : 0.82)
+    const crop = idlePoses[pose] && idlePoses[pose][pet.kind]
+    const width = crop ? h * crop[2] / crop[3] : h * (pose === 2 ? 1.8 : 0.82)
     const order = index === state.active ? 2 : 1
-    return { index, x, y, width, h, pose, right, bounce, walking, serving, reacting, order }
+    return { index, x, y, width, h, pose, tilt, right, bounce, walking, serving, reacting, order }
   }
 
   function drawPet(frame, overlays) {
     const { index, x, y, width, h, pose, right, bounce, walking, serving, reacting } = frame
     const pet = state.rats[index]
     const lift = walking ? Math.abs(Math.sin(now / 90 + index)) * 3 : 0
-    oval(x, y - 4, h * (pose === 2 ? 0.76 : 0.38), 7, '#6e4c622c')
-    rat(pose, x, y - lift, h, right, bounce, pet.kind)
+    oval(x, y - 4, width * 0.43, 7, '#6e4c622c')
+    rat(pose, x, y - lift, h, right, bounce, pet.kind, frame.tilt)
     if (serving === 'water') {
       const mouth = x + (right ? 1 : -1) * h * 0.86
       const dropY = y - h * bounce * 0.38
@@ -643,7 +676,7 @@ function createGame(ctx, images, model, raw, save) {
       overlays.push(() => icon(reaction.icon, x + (x > 330 ? -32 : 32), y - h * 0.72 - rise, 26))
     }
     if (walking) return
-    let hint = !serving && index === state.active ? thought(pet) : null
+    let hint = !serving && pose !== 'sleep' && index === state.active ? thought(pet) : null
     if (reacting) hint = reaction.text
     if (hint) overlays.push(() => bubble(hint, x, y - h - 32))
   }

@@ -68,12 +68,13 @@ function createModel() {
   function pieceView(id, turn) {
     const piece = pieces[id]
     const view = views[id]
-    if (!view) return { width: piece.width, turn }
+    turn = Number.isInteger(turn) ? ((turn % 4) + 4) % 4 : 0
+    if (!view) return { width: piece.width, turn, angle: turn * Math.PI / 2 }
     if (turn === 1 || turn === 3) {
-      return { sheet: 'side', crop: view.side, width: view.sideWidth, flip: turn === 3 }
+      return { sheet: 'side', crop: view.side, width: view.sideWidth, flip: turn === 3, turn, angle: turn === 1 ? -Math.PI / 2 : Math.PI / 2 }
     }
-    if (turn === 2) return { sheet: 'back', crop: view.back, width: view.backWidth || piece.width }
-    return { sheet: 'pieces', crop: piece.crop, width: piece.width }
+    if (turn === 2) return { sheet: 'back', crop: view.back, width: view.backWidth || piece.width, turn, angle: Math.PI }
+    return { sheet: 'pieces', crop: piece.crop, width: piece.width, turn, angle: 0 }
   }
 
   // 每种盆全家共用一个，位置随购买时确认的房间布局保存。

@@ -318,7 +318,8 @@ function createGame(ctx, images, model, raw, save) {
   function rotateSelected() {
     const { layout, selected } = edit
     const { x, depth, turn } = layout[selected]
-    layout[selected] = model.boundPosition(selected, x, depth, (turn + 1) % 4)
+    const nextTurn = ((Number.isInteger(turn) ? turn : 0) + 1) % 4
+    layout[selected] = model.boundPosition(selected, x, depth, nextTurn)
     messageEnd = 0
   }
 
@@ -510,7 +511,7 @@ function createGame(ctx, images, model, raw, save) {
     // 朝向标贴在落脚点前方，背面也不会被家具挡住。
     ctx.save()
     ctx.translate(piece.x, Math.min(dock - 15, project({ x, depth: front }).y + 6))
-    ctx.rotate(turn * Math.PI / 2)
+    ctx.rotate([0, Math.PI / 2, Math.PI, Math.PI * 1.5][turn])
     oval(0, 0, 11, 11, color)
     line([[-5, -2], [0, 3], [5, -2]], paper, 2.5)
     ctx.restore()

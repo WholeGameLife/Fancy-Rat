@@ -152,8 +152,8 @@ function createModel() {
       const route = journeys.get(pet)
       if (!route || !route.kind) return
       const pos = checked[route.kind + 'Bowl']
-      if (pos.x === route.bowlX && pos.depth === route.to.depth) return
-      walk(state, index, time, route.used ? null : route.kind, pos)
+      if (pos.x === route.bowl.x && pos.depth === route.bowl.depth) return
+      walk(state, index, time, route.used ? null : route.kind, pos, route.seat)
     })
     return true
   }
@@ -163,6 +163,7 @@ function createModel() {
     ['love', '好感', 7, '#e7a9a6'], ['health', '健康', -1, '#a3c3a0']
   ]
   const bowlCaps = [0, 12, 24, 40]
+  const bowlSeats = [0, 2, 3, 4]
   const bowlCosts = [0, 30, 60, 100]
   const clamp = value => Math.max(0, Math.min(100, value))
 
@@ -177,7 +178,7 @@ function createModel() {
   function newRat(kind) {
     return {
       kind, age: 0, food: 72, water: 82, love: 55, health: 95,
-      giftTimer: 0, petTimer: 0
+      giftTimer: 0, petTimer: 0, foodTimer: 0, waterTimer: 0
     }
   }
 
@@ -201,7 +202,7 @@ function createModel() {
 
   function validRat(pet) {
     return pet && Number.isInteger(pet.kind) && profiles[pet.kind] &&
-      ['age', 'petTimer', 'giftTimer'].every(key => Number.isSafeInteger(pet[key]) && pet[key] >= 0) &&
+      ['age', 'petTimer', 'giftTimer', 'foodTimer', 'waterTimer'].every(key => Number.isSafeInteger(pet[key]) && pet[key] >= 0) &&
       stats.every(([key]) => Number.isFinite(pet[key]) && clamp(pet[key]) === pet[key]) &&
       !('caged' in pet) && !('play' in pet)
   }
@@ -215,7 +216,7 @@ function createModel() {
         const first = newRat(0)
         for (const key of Object.keys(first)) {
           if (key === 'kind') continue
-          first[key] = saved[key]
+          if (key in saved) first[key] = saved[key]
           delete saved[key]
         }
         saved.rats = [first]
@@ -237,6 +238,12 @@ function createModel() {
         saved.version = 3
         saved.foodStock = 0
         saved.bowls = { food: { level: 1, amount: 0 }, water: { level: 1, amount: 0 } }
+      }
+      if (Array.isArray(saved.rats)) {
+        for (const pet of saved.rats) {
+          if (pet.foodTimer === undefined) pet.foodTimer = 0
+          if (pet.waterTimer === undefined) pet.waterTimer = 0
+        }
       }
       const current = saved.version === 3 && Number.isFinite(saved.time) &&
         ['coins', 'room', 'unlocked', 'outside', 'active', 'foodStock'].every(
@@ -293,6 +300,8 @@ function createModel() {
   const supplies = ['food', 'water']
   const needDecaySeconds = 30
   const mealThreshold = 82
+  const mealCooldown = 60
+  const portionRestore = 20
 
   function home(s, index, time) {
     const count = s.rats.length
@@ -321,57 +330,92 @@ function createModel() {
     }
   }
 
-  function walk(s, index, time, kind, pos) {
+  // 贴墙时各座位的横向偏移和所在排，横向正值指向房间中央。
+  const wallSeats = {
+    food: [[38, 0], [0, 1], [110, 0], [72, 1]],
+    water: [[64, 0], [-12, 1], [44, 2], [96, 1]]
+  }
+
+  function seatPosition(pos, kind, seat) {
+    // 优先分坐两侧，靠墙时沿盆边错开。喝水用侧身姿势，身体更长、所需行距更小。
+    const dir = pos.x > 195 ? -1 : 1
+    const water = kind === 'water'
+    const offset = water ? 64 : 38
+    const margin = water ? 44 : 40
+    const nearWall = Math.min(pos.x, 390 - pos.x) < offset + margin
+    const [dx, row] = nearWall ? wallSeats[kind][seat] : [seat % 2 ? -offset : offset, Math.floor(seat / 2)]
+    const spacing = water ? 0.15 : 0.21
+    const depth = pos.depth + row * (pos.depth > 0.5 ? -spacing : spacing)
+    const x = Math.max(margin, Math.min(390 - margin, pos.x + dir * dx))
+    return { x, depth, right: dx <= 0 ? dir > 0 : dir < 0 }
+  }
+
+  function walk(s, index, time, kind, bowl, seat) {
     const from = ratMotion(s, index, time)
-    // 从靠房间中央的一侧接近，给身体和尾巴留出位置。
-    const right = pos.x > 195
-    const offset = kind === 'food' ? 32 : 55
-    const to = kind ? { x: pos.x + (right ? -offset : offset), depth: pos.depth, right } : home(s, index, time)
+    const to = kind ? seatPosition(bowl, kind, seat) : home(s, index, time)
     const distance = Math.hypot(to.x - from.x, (to.depth - from.depth) * 250)
     const arrival = time + Math.max(1, Math.ceil(distance / 115)) * 1000
-    journeys.set(s.rats[index], { room: s.room, kind, from, to, bowlX: pos.x, start: time, arrival })
+    const route = { room: s.room, kind, from, to, bowl, seat, start: time, arrival }
+    journeys.set(s.rats[index], route)
+    return route
   }
 
   function advanceMeals(s, time, layout) {
-    const busy = new Set()
+    // 在途鼠鼠预留一份，到达并取用后仍占座到动画结束。
+    const occupied = { food: new Set(), water: new Set() }
+    const available = { food: s.bowls.food.amount, water: s.bowls.water.amount }
     s.rats.forEach((pet, index) => {
       const route = journeys.get(pet)
       if (!route) return
-      const { kind, arrival, to } = route
+      const { kind, arrival, bowl, seat } = route
       if (!kind) {
         if (time >= arrival) journeys.delete(pet)
         return
       }
       const pos = layout[kind + 'Bowl']
-      if (!pos || (!route.used && !s.bowls[kind].amount) || (route.used && time >= arrival + 2000)) {
-        walk(s, index, time, null, to)
+      if (!pos || (!route.used && !available[kind]) || (route.used && time >= arrival + 2000)) {
+        walk(s, index, time, null)
         return
       }
-      busy.add(kind)
-      if (pos.x !== route.bowlX || pos.depth !== to.depth) {
-        walk(s, index, time, kind, pos)
-        return
-      }
-      if (!route.used && time >= arrival + 1000) {
+      occupied[kind].add(seat)
+      if (route.used) return
+      available[kind]--
+      if (pos.x !== bowl.x || pos.depth !== bowl.depth) {
+        walk(s, index, time, kind, pos, seat)
+      } else if (time >= arrival + 1000) {
         s.bowls[kind].amount--
-        pet[kind] = clamp(pet[kind] + (kind === 'food' ? 7 : 8))
+        pet[kind] = clamp(pet[kind] + portionRestore)
+        pet[kind + 'Timer'] = mealCooldown
         route.used = true
       }
     })
 
-    // 每个盆只接待一只，优先满足数值最低的需求。
+    // 两个盆独立分配座位，同一只鼠鼠优先满足数值最低的需求。
     const requests = []
     for (const kind of supplies) {
-      if (busy.has(kind) || !layout[kind + 'Bowl'] || !s.bowls[kind].amount) continue
+      if (!layout[kind + 'Bowl'] || !available[kind]) continue
       s.rats.forEach((pet, index) => {
-        if (!journeys.has(pet) && pet[kind] <= mealThreshold) requests.push({ index, kind, value: pet[kind] })
+        if (!journeys.has(pet) && !pet[kind + 'Timer'] && pet[kind] <= mealThreshold) {
+          requests.push({ index, kind, value: pet[kind] })
+        }
       })
     }
     requests.sort((a, b) => a.value - b.value)
+    const groups = { food: [], water: [] }
     for (const { index, kind } of requests) {
-      if (busy.has(kind) || journeys.has(s.rats[index])) continue
-      walk(s, index, time, kind, layout[kind + 'Bowl'])
-      busy.add(kind)
+      const seats = occupied[kind]
+      if (!available[kind] || seats.size >= bowlSeats[s.bowls[kind].level] || journeys.has(s.rats[index])) continue
+      let seat = 0
+      while (seats.has(seat)) seat++
+      groups[kind].push(walk(s, index, time, kind, layout[kind + 'Bowl'], seat))
+      seats.add(seat)
+      available[kind]--
+    }
+    // 同批出发的鼠鼠一起开饭，避免近处的鼠鼠在同伴到达前就离开。
+    for (const routes of Object.values(groups)) {
+      if (routes.length < 2) continue
+      const arrival = Math.max(...routes.map(route => route.arrival))
+      for (const route of routes) route.arrival = arrival
     }
   }
 
@@ -379,6 +423,8 @@ function createModel() {
     pet.age++
     pet.petTimer = Math.max(0, pet.petTimer - 1)
     pet.giftTimer = Math.max(0, pet.giftTimer - 1)
+    pet.foodTimer = Math.max(0, pet.foodTimer - 1)
+    pet.waterTimer = Math.max(0, pet.waterTimer - 1)
     if (pet.age % needDecaySeconds === 0) {
       pet.food = clamp(pet.food - 1)
       pet.water = clamp(pet.water - 1.2)
@@ -532,7 +578,7 @@ function createModel() {
   }
 
   return {
-    rooms, items, stats, profiles, adoptionCost, adopt, needsCare, bowlCaps, bowlCosts, buyFood, upgradeBowl,
+    rooms, items, stats, profiles, adoptionCost, adopt, needsCare, bowlCaps, bowlSeats, bowlCosts, buyFood, upgradeBowl,
     restore, happy, advance, ratMotion, care, enter, price, buy, stage,
     pieces, pieceView, decorNames, boundPosition, fits, suggest, layoutFor, commitLayout, bowlRoom
   }

@@ -436,6 +436,13 @@ function createGame(ctx, images, model, raw, save) {
       }
     }
     drawRewards(bowls)
+    if (modal) return
+    for (const bowl of bowls) {
+      const guests = targets.filter(pet => pet.serving === bowl.bowl && !pet.reacting)
+      if (!guests.length) continue
+      const topY = Math.min(...guests.map(pet => pet.y - pet.h))
+      bubble(bowl.bowl === 'water' ? '咕嘟咕嘟～' : '嚼嚼～', bowl.x, topY - 32)
+    }
     for (const drawOverlay of overlays) drawOverlay()
   }
 
@@ -590,9 +597,9 @@ function createGame(ctx, images, model, raw, save) {
       pose = 2
       h *= 0.55
     } else if (drinking) {
-      // 侧身图的鼻尖位于身体中心前方约一个身高，水面在盆底上方 23 像素。
+      // 侧身图的鼻尖位于身体中心前方约一个身高。
       pose = 2
-      h = 54
+      h = 46
       bounce = 0.89 + 0.08 * Math.sin(now / 115)
     } else if (eating) {
       pose = 3
@@ -611,6 +618,12 @@ function createGame(ctx, images, model, raw, save) {
     const lift = walking ? Math.abs(Math.sin(now / 90 + index)) * 3 : 0
     oval(x, y - 4, h * (pose === 2 ? 0.76 : 0.38), 7, '#6e4c622c')
     rat(pose, x, y - lift, h, right, bounce, pet.kind)
+    if (serving === 'water') {
+      const mouth = x + (right ? 1 : -1) * h * 0.86
+      const dropY = y - h * bounce * 0.38
+      oval(mouth, dropY, 3.5, 3, '#82cce8')
+      oval(mouth - 1, dropY - 1, 1.3, 1, '#e9fdff')
+    }
     zone(x - width / 2, y - h - lift, width, h + 6, () => selectPet(index))
     if (modal) return
     if (reacting && reaction.icon !== undefined) {
@@ -618,8 +631,7 @@ function createGame(ctx, images, model, raw, save) {
       overlays.push(() => icon(reaction.icon, x + 50, y - h * 0.72 - rise, 30))
     }
     if (walking) return
-    let hint = index === state.active ? thought(pet) : null
-    if (serving) hint = serving === 'water' ? '咕嘟咕嘟～' : '嚼嚼～'
+    let hint = !serving && index === state.active ? thought(pet) : null
     if (reacting) hint = reaction.text
     if (hint) overlays.push(() => bubble(hint, x, y - h - 32))
   }
@@ -651,7 +663,8 @@ function createGame(ctx, images, model, raw, save) {
       let detail = '吸引 ' + item.attraction + ' · 耐久 ' + (owned ? state.owned[id] + '/' : '') + item.durability
       if (item.bowl) {
         const bowl = state.bowls[item.bowl]
-        detail = owned ? '剩余 ' + bowl.amount + '/' + model.bowlCaps[bowl.level] : '全家共用 · 限购 1 个'
+        const seats = '同时 ' + model.bowlSeats[bowl.level] + ' 只'
+        detail = seats + ' · ' + (owned ? '剩余 ' + bowl.amount + '/' + model.bowlCaps[bowl.level] : '限购 1 个')
         const location = model.bowlRoom(state, id)
         if (location >= 0 && location !== state.room) {
           label('已摆在' + rooms[location].name, 110, row + 40, 12, '#77615b', 'left', false)
@@ -679,10 +692,14 @@ function createGame(ctx, images, model, raw, save) {
     const food = kind === 'food'
     const bowl = state.bowls[kind]
     const capacity = model.bowlCaps[bowl.level]
+    const max = bowl.level === model.bowlCaps.length - 1
+    const seats = model.bowlSeats[bowl.level]
+    const next = max ? '' : '  ·  下一级 ' + model.bowlSeats[bowl.level + 1] + ' 只'
     rect(43, y + 64, 304, 82, 15, '#f5ede4', '#d6bdb0', 1.3)
     sprite(id, 87, y + 125, 64)
-    label('Lv.' + bowl.level + '   剩余 ' + bowl.amount + ' / ' + capacity, 136, y + 90, 16, ink, 'left')
-    meter(136, y + 111, 186, bowl.amount / capacity, food ? '#edb37a' : '#83bdd6')
+    label('Lv.' + bowl.level + '   剩余 ' + bowl.amount + ' / ' + capacity, 136, y + 83, 16, ink, 'left')
+    meter(136, y + 100, 186, bowl.amount / capacity, food ? '#edb37a' : '#83bdd6')
+    label('可同时' + (food ? '进食 ' : '饮水 ') + seats + ' 只' + next, 136, y + 127, 13, '#547258', 'left')
     label(food ? '食物库存 ' + state.foodStock + ' 份' : '清水免费', 51, y + 169, 14, ink, 'left')
     label('拥有 ' + state.coins + ' 枚', 338, y + 169, 14, ink, 'right')
     const full = bowl.amount === capacity
@@ -692,7 +709,6 @@ function createGame(ctx, images, model, raw, save) {
       if (result.icon !== undefined) modal = null
       toast(result.text)
     }, !full && (!food || state.foodStock > 0))
-    const max = bowl.level === model.bowlCaps.length - 1
     const cost = model.bowlCosts[bowl.level]
     button(234, y + 191, 107, max ? '已满级' : '升级 ' + cost + ' 枚', max ? null : () => {
       if (model.upgradeBowl(state, kind)) toast(name + '升级到 Lv.' + bowl.level)

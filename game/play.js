@@ -777,7 +777,6 @@ function createGame(ctx, images, model, raw, save) {
     label(state.coins, 344, y + 70, 15, ink, 'left')
     if (shopCategory === 'food') return foodShop(y)
     if (shopCategory === 'rats') return ratShop(y)
-    label('当前房间家具 · 买好后摆放', 331, y + 74, 13, ink, 'right', false)
     room.furniture.forEach((id, i) => {
       const item = items[id]
       const row = y + 98 + i * 64
@@ -819,7 +818,6 @@ function createGame(ctx, images, model, raw, save) {
   }
 
   function foodShop(y) {
-    label('食物库存 ' + state.foodStock + ' 份 · 买好后去食盆添加', 331, y + 74, 13, ink, 'right', false)
     const packs = [[12, 3, '小袋粮'], [40, 10, '家庭装']]
     packs.forEach(([amount, price, name], index) => {
       const row = y + 106 + index * 86
@@ -838,7 +836,6 @@ function createGame(ctx, images, model, raw, save) {
   }
 
   function ratShop(y) {
-    label('领养新的花枝鼠 · 每只 ' + model.adoptionCost + ' 枚', 331, y + 74, 13, ink, 'right', false)
     profiles.forEach((profile, kind) => {
       const row = y + 98 + kind * 64
       const pet = state.rats.find(rat => rat.kind === kind)

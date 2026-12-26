@@ -183,6 +183,14 @@ function createModel() {
     state.floors[state.room].layout = checked
     state.rats.forEach((pet, index) => {
       const route = journeys.get(pet)
+      if (route && route.rest) {
+        const { id, pos } = route.rest
+        const next = checked[id]
+        if (!next || next.x !== pos.x || next.depth !== pos.depth || next.turn !== pos.turn) {
+          journeys.delete(pet)
+        }
+        return
+      }
       if (!route || !route.kind) return
       const pos = checked[route.kind + 'Bowl']
       if (pos.x === route.bowl.x && pos.depth === route.bowl.depth) return
@@ -333,6 +341,7 @@ function createModel() {
 
   // 路线只在运行时使用。用地板深度而非屏幕像素，切换屏幕尺寸时仍对准盆。
   const journeys = new WeakMap()
+  const napSchedule = new WeakMap()
   const supplies = ['food', 'water']
   const needDecaySeconds = 30
   const mealThreshold = 82
@@ -358,11 +367,36 @@ function createModel() {
     }
   }
 
+  // 各朝向的落点以家具底部中心为原点，单位与家具绘制宽度一致。
+  const cushions = {
+    sofa: [[-9, 40], [-22, 56], null, [22, 56]],
+    bed: [[0, 60], [-15, 64], [0, 109], [15, 64]]
+  }
+
+  function restMotion(route, time) {
+    const { rest, to, arrival } = route
+    const elapsed = time - arrival
+    const remaining = rest.end - time
+    const goingUp = elapsed < 1000
+    const jumping = goingUp || remaining <= 1000
+    const t = Math.max(0, Math.min(1, (goingUp ? elapsed - 220 : remaining - 160) / 620))
+    const arc = 4 * t * (1 - t)
+    return {
+      x: to.x + (rest.x - to.x) * t,
+      depth: t === 1 ? rest.pos.depth : to.depth + (rest.pos.depth - to.depth) * t,
+      right: goingUp ? rest.x > to.x : rest.x < to.x,
+      tilt: arc * (goingUp ? 0.48 - 0.65 * t : 0.65 * t - 0.48),
+      furniture: rest.id, elevation: rest.height * t, arc, jumping,
+      idle: jumping ? null : 'nap', idleMs: (elapsed - 1000) / 2
+    }
+  }
+
   function ratMotion(s, index, time) {
     const route = journeys.get(s.rats[index])
     if (!route || route.room !== s.room) return home(s, index, time)
-    const { from, start, arrival, kind } = route
-    const to = kind ? route.to : home(s, index, arrival)
+    const { from, start, arrival, kind, rest } = route
+    if (rest && time >= arrival) return restMotion(route, time)
+    const to = kind || rest ? route.to : home(s, index, arrival)
     const t = Math.max(0, Math.min(1, (time - start) / (arrival - start)))
     return {
       x: from.x + (to.x - from.x) * t,
@@ -392,24 +426,73 @@ function createModel() {
     return { x, depth, right: dx <= 0 ? dir > 0 : dir < 0 }
   }
 
-  function walk(s, index, time, kind, bowl, seat) {
+  function walkTo(s, index, time, to) {
     const from = ratMotion(s, index, time)
-    const to = kind ? seatPosition(bowl, kind, seat) : home(s, index, time)
     const distance = Math.hypot(to.x - from.x, (to.depth - from.depth) * 390)
     const arrival = time + Math.max(1, Math.ceil(distance / 115)) * 1000
-    const route = { room: s.room, kind, from, to, bowl, seat, start: time, arrival }
+    const route = { room: s.room, from, to, start: time, arrival }
     journeys.set(s.rats[index], route)
     return route
+  }
+
+  function walk(s, index, time, kind, bowl, seat) {
+    const to = kind ? seatPosition(bowl, kind, seat) : home(s, index, time)
+    const route = walkTo(s, index, time, to)
+    return Object.assign(route, { kind, bowl, seat })
+  }
+
+  function wantsMeal(s, pet, layout) {
+    return supplies.some(kind => layout[kind + 'Bowl'] && s.bowls[kind].amount &&
+      !pet[kind + 'Timer'] && pet[kind] <= mealThreshold)
+  }
+
+  function planNap(s, time, layout) {
+    const id = rooms[s.room].furniture[0]
+    const pos = layout[id]
+    if (!pos || !s.owned[id] || !cushions[id]) return
+    const spot = cushions[id][pos.turn]
+    if (!spot) return
+    let schedule = napSchedule.get(s)
+    if (!schedule) {
+      schedule = { next: time + 3000, index: 0 }
+      napSchedule.set(s, schedule)
+    }
+    if (time < schedule.next) return
+    for (let i = 0; i < s.rats.length; i++) {
+      const index = (schedule.index + i) % s.rats.length
+      const pet = s.rats[index]
+      if (journeys.has(pet) || wantsMeal(s, pet, layout)) continue
+      const x = pos.x + spot[0]
+      let side = x > 195 ? -1 : 1
+      if (pos.turn === 1 && x >= 84) side = -1
+      if (pos.turn === 3 && x <= 306) side = 1
+      const base = { x: x + side * 48, depth: Math.min(1, pos.depth + 0.09) }
+      const route = walkTo(s, index, time, base)
+      route.rest = { id, pos, x, height: spot[1], end: route.arrival + 10000 }
+      schedule.next = route.rest.end + 14000
+      schedule.index = index + 1
+      break
+    }
   }
 
   function advanceMeals(s, time, layout) {
     // 在途鼠鼠预留一份，到达并取用后仍占座到动画结束。
     const occupied = { food: new Set(), water: new Set() }
     const available = { food: s.bowls.food.amount, water: s.bowls.water.amount }
+    const leaving = new Set()
     s.rats.forEach((pet, index) => {
       const route = journeys.get(pet)
       if (!route) return
       const { kind, arrival, bowl, seat } = route
+      if (route.rest) {
+        const rest = route.rest
+        const interrupted = !s.owned[rest.id] || wantsMeal(s, pet, layout)
+        if (interrupted && time >= arrival) {
+          rest.end = Math.min(rest.end, Math.max(time, arrival + 1000) + 1000)
+        }
+        if (time >= rest.end || (interrupted && time < arrival)) leaving.add(index)
+        return
+      }
       if (!kind) {
         if (time >= arrival) journeys.delete(pet)
         return
@@ -437,7 +520,7 @@ function createModel() {
     for (const kind of supplies) {
       if (!layout[kind + 'Bowl'] || !available[kind]) continue
       s.rats.forEach((pet, index) => {
-        if (!journeys.has(pet) && !pet[kind + 'Timer'] && pet[kind] <= mealThreshold) {
+        if ((!journeys.has(pet) || leaving.has(index)) && !pet[kind + 'Timer'] && pet[kind] <= mealThreshold) {
           requests.push({ index, kind, value: pet[kind] })
         }
       })
@@ -446,13 +529,17 @@ function createModel() {
     const groups = { food: [], water: [] }
     for (const { index, kind } of requests) {
       const seats = occupied[kind]
-      if (!available[kind] || seats.size >= bowlSeats[s.bowls[kind].level] || journeys.has(s.rats[index])) continue
+      if (!available[kind] || seats.size >= bowlSeats[s.bowls[kind].level]) continue
+      if (journeys.has(s.rats[index]) && !leaving.has(index)) continue
+      leaving.delete(index)
       let seat = 0
       while (seats.has(seat)) seat++
       groups[kind].push(walk(s, index, time, kind, layout[kind + 'Bowl'], seat))
       seats.add(seat)
       available[kind]--
     }
+    // 从落地点直接去盆边，没分到座位才回到活动区。
+    for (const index of leaving) walk(s, index, time, null)
     // 同批出发的鼠鼠一起开饭，避免近处的鼠鼠在同伴到达前就离开。
     for (const routes of Object.values(groups)) {
       if (routes.length < 2) continue
@@ -486,6 +573,7 @@ function createModel() {
     const elapsed = Math.floor((now - s.time) / 1000)
     if (elapsed < 0) {
       s.time = now
+      napSchedule.delete(s)
       s.rats.forEach(pet => journeys.delete(pet))
     }
     if (elapsed <= 0) return
@@ -497,7 +585,9 @@ function createModel() {
     const roaming = true
     let event
     for (let i = 0; i < seconds; i++) {
-      advanceMeals(s, start + (i + 1) * 1000, layout)
+      const time = start + (i + 1) * 1000
+      advanceMeals(s, time, layout)
+      planNap(s, time, layout)
       for (const pet of s.rats) advanceRat(s, pet)
       if (roaming) {
         s.outside++
@@ -568,7 +658,10 @@ function createModel() {
       const base = room.furniture[0]
       s.owned[base] = items[base].durability
     }
-    if (s.room !== index) s.rats.forEach(pet => journeys.delete(pet))
+    if (s.room !== index) {
+      s.rats.forEach(pet => journeys.delete(pet))
+      napSchedule.delete(s)
+    }
     s.room = index
     return true
   }

@@ -428,7 +428,8 @@ function createGame(ctx, images, model, raw, save) {
     drawFloor()
     state.rats.forEach((pet, index) => scene.push(petFrame(pet, index)))
     // 落脚点决定前后，弹跳只改变绘制位置。并排时盆沿盖住爪子。
-    scene.sort((a, b) => a.y - b.y || a.order - b.order)
+    // 站在家具上的鼠鼠按家具底部排序，实际高度用于绘制、遮挡和点选。
+    scene.sort((a, b) => (a.floorY || a.y) - (b.floorY || b.y) || a.order - b.order)
     const overlays = []
     const targets = []
     for (const obj of scene) {
@@ -613,8 +614,15 @@ function createGame(ctx, images, model, raw, save) {
     let pose = 0
     let tilt = 0
     let bounce = 1 + Math.sin(now / 420 + index) * 0.018
-    const y = groundY(motion)
-    if (walking) {
+    const floorY = groundY(motion)
+    const arc = motion.arc || 0
+    const y = floorY - (motion.elevation || 0) - arc * 42
+    if (motion.jumping) {
+      pose = 2
+      h *= 0.55
+      bounce = 0.83 + arc * 0.24
+      tilt = motion.tilt
+    } else if (walking) {
       pose = 2
       h *= 0.55
     } else if (drinking) {
@@ -652,14 +660,15 @@ function createGame(ctx, images, model, raw, save) {
     const crop = idlePoses[pose] && idlePoses[pose][pet.kind]
     const width = crop ? h * crop[2] / crop[3] : h * (pose === 2 ? 1.8 : 0.82)
     const order = index === state.active ? 2 : 1
-    return { index, x, y, width, h, pose, tilt, right, bounce, walking, serving, reacting, order }
+    return { index, x, y, floorY, arc, width, h, pose, tilt, right, bounce, walking, serving, reacting, order,
+      onFurniture: !!motion.furniture }
   }
 
   function drawPet(frame, overlays) {
     const { index, x, y, width, h, pose, right, bounce, walking, serving, reacting } = frame
     const pet = state.rats[index]
     const lift = walking ? Math.abs(Math.sin(now / 90 + index)) * 3 : 0
-    oval(x, y - 4, width * 0.43, 7, '#6e4c622c')
+    oval(x, y + frame.arc * 42 - 3, width * (0.43 - frame.arc * 0.18), frame.onFurniture ? 4 : 7, '#6e4c622c')
     rat(pose, x, y - lift, h, right, bounce, pet.kind, frame.tilt)
     if (serving === 'water') {
       const mouth = x + (right ? 1 : -1) * h * 0.86
@@ -676,7 +685,7 @@ function createGame(ctx, images, model, raw, save) {
       overlays.push(() => icon(reaction.icon, x + (x > 330 ? -32 : 32), y - h * 0.72 - rise, 26))
     }
     if (walking) return
-    let hint = !serving && pose !== 'sleep' && index === state.active ? thought(pet) : null
+    let hint = !frame.onFurniture && !serving && pose !== 'sleep' && index === state.active ? thought(pet) : null
     if (reacting) hint = reaction.text
     if (hint) overlays.push(() => bubble(hint, x, y - h - 32))
   }

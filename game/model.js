@@ -24,6 +24,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
         attraction: def.attraction,
         durability: def.durability,
         bowl: def.bowl,
+        litter: Boolean(def.litter),
         category: def.category,
         chewRole: def.chewRole,
         comfort: def.comfort || 0,
@@ -297,7 +298,19 @@ function createModel(injectedData, injectedBehaviorFactory) {
   const bowlCaps = data.economy.bowls.caps
   const bowlSeats = data.economy.bowls.seats
   const bowlCosts = data.economy.bowls.upgradeCosts
+  const litterCaps = data.economy.litter.caps
+  const litterCosts = data.economy.litter.upgradeCosts
   const clamp = value => Math.max(0, Math.min(100, value))
+
+  function litterCount(s) {
+    if (!s || !s.litter) return 0
+    return (s.litter.dirt || 0) + (s.litter.rewards || 0)
+  }
+
+  function litterCapacity(s) {
+    const level = (s && s.litter && s.litter.level) || 1
+    return litterCaps[level] || litterCaps[1]
+  }
 
   const profiles = data.starters.map(starter => {
     const coatInfo = data.coats[starter.coat]
@@ -449,7 +462,8 @@ function createModel(injectedData, injectedBehaviorFactory) {
       floors: rooms.map(() => ({ dirt: 0, rewards: 0, dirtSpots: [], rewardSpots: [], props: {} })),
       owned: { sofa: 1 },
       foodStock: 0,
-      bowls: { food: { level: 1, amount: 0 }, water: { level: 1, amount: 0 } }
+      bowls: { food: { level: 1, amount: 0 }, water: { level: 1, amount: 0 } },
+      litter: { level: 1, dirt: 0, rewards: 0 }
     }
   }
 
@@ -589,6 +603,9 @@ function createModel(injectedData, injectedBehaviorFactory) {
       if (saved.version === 4) {
         if (saved.nextPropId === undefined) saved.nextPropId = 1
         saved.clock = normalizeClock(saved.clock)
+        if (!saved.litter || typeof saved.litter !== 'object') {
+          saved.litter = { level: 1, dirt: 0, rewards: 0 }
+        }
         if (Array.isArray(saved.rats)) {
           saved.rats.forEach((pet, index) => {
             if (pet && !Number.isFinite(pet.energy)) {
@@ -646,6 +663,11 @@ function createModel(injectedData, injectedBehaviorFactory) {
         saved.bowls && ['food', 'water'].every(key => saved.bowls[key] &&
           Number.isInteger(saved.bowls[key].level) && saved.bowls[key].level >= 1 && saved.bowls[key].level < bowlCaps.length &&
           Number.isInteger(saved.bowls[key].amount) && saved.bowls[key].amount >= 0 && saved.bowls[key].amount <= bowlCaps[saved.bowls[key].level]) &&
+        saved.litter &&
+          Number.isInteger(saved.litter.level) && saved.litter.level >= 1 && saved.litter.level < litterCaps.length &&
+          Number.isInteger(saved.litter.dirt) && saved.litter.dirt >= 0 &&
+          Number.isInteger(saved.litter.rewards) && saved.litter.rewards >= 0 &&
+          saved.litter.dirt + saved.litter.rewards <= litterCaps[saved.litter.level] &&
         new Set(saved.rats.map(pet => pet.id)).size === saved.rats.length &&
         saved.room < saved.unlocked && saved.unlocked <= rooms.length &&
         Array.isArray(saved.floors) && saved.floors.length === rooms.length && saved.floors.every(f =>
@@ -689,7 +711,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     const baseX = motion.x + behind + (random() - 0.5) * 8
     const baseDepth = (motion.furniture ? Math.min(0.92, motion.depth + 0.14) : motion.depth) + (random() - 0.5) * 0.03
     const existing = (floor.dirtSpots || []).concat(floor.rewardSpots || [])
-    const bowls = ['foodBowl', 'waterBowl'].map(id => layout[id]).filter(Boolean)
+    const bowls = ['foodBowl', 'waterBowl', 'litterBox'].map(id => layout[id]).filter(Boolean)
     const offsets = [
       [0, 0], [behind, 0.03], [-behind, 0.03],
       [0, 0.08], [behind * 1.5, 0.07], [-behind * 1.5, 0.07],
@@ -738,11 +760,49 @@ function createModel(injectedData, injectedBehaviorFactory) {
     return behaviorEngine.isSleeping(s, index, time)
   }
 
+  function reservedLitter(s) {
+    let pending = 0
+    for (const pet of s.rats) {
+      const route = journeys.get(pet)
+      if (route && route.behavior === 'use_litter' && !route.deposited) pending++
+    }
+    return pending
+  }
+
+  function hasAvailableLitter(s, layout) {
+    if (!s.litter || sharedRoom(s, 'litterBox') !== s.room) return false
+    if (!layout || !layout.litterBox) return false
+    return litterCount(s) + reservedLitter(s) < litterCapacity(s)
+  }
+
+  function depositLitter(s, index, kind, time = s.time, random = Math.random) {
+    if (s.litter && sharedRoom(s, 'litterBox') === s.room && litterCount(s) < litterCapacity(s)) {
+      if (kind === 'reward') s.litter.rewards++
+      else s.litter.dirt++
+      return litterCount(s) >= litterCapacity(s) ? { kind: 'litter_full' } : null
+    }
+    if (addDrop(s, kind, index, time, random)) {
+      return kind === 'reward' ? { kind: 'gift' } : { kind: 'dirt' }
+    }
+    return null
+  }
+
   function gift(s, pet, time = s.time, index = null, random = Math.random, online = true) {
     const floor = s.floors[s.room]
-    if (!happy(s, pet) || pet.giftTimer || floor.rewards >= data.sim.maxRoomRewards) return false
+    if (!happy(s, pet) || pet.giftTimer) return false
     const ratIndex = Number.isInteger(index) ? index : s.rats.indexOf(pet)
     if (ratIndex >= 0 && isRatAsleep(s, ratIndex, time, online)) return false
+    const layout = layoutFor(s)
+    if (hasAvailableLitter(s, layout)) {
+      pet.giftTimer = data.sim.giftCooldown
+      if (online && ratIndex >= 0 && !journeys.has(pet)) {
+        behaviorEngine.startLitterUse(s, ratIndex, time, layout, 'reward')
+      } else {
+        s.litter.rewards++
+      }
+      return true
+    }
+    if (floor.rewards >= data.sim.maxRoomRewards) return false
     if (!addDrop(s, 'reward', ratIndex >= 0 ? ratIndex : s.active, time, random)) return false
     pet.giftTimer = data.sim.giftCooldown
     return true
@@ -1039,6 +1099,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     anchorRoam,
     timeInfo,
     addDrop,
+    depositLitter,
     pieceView,
     needsCare,
     baseType,
@@ -1067,6 +1128,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
         return
       }
       if (route.behavior && !kind) {
+        if (route.behavior === 'use_litter') return
         const allowInterrupt = sleeping
           ? wantsMeal(s, pet, layout, true)
           : (route.layer !== 'rare' && wantsMeal(s, pet, layout, false))
@@ -1258,7 +1320,9 @@ function createModel(injectedData, injectedBehaviorFactory) {
       if (behaviorEvent) event = behaviorEvent
       s.rats.forEach((pet, idx) => advanceRat(s, pet, idx, time, online, periodDef))
       s.outside++
-      if (s.outside % data.sim.dirtInterval === 0 && floor.dirt < data.sim.maxRoomDirt) {
+      const canUseLitter = hasAvailableLitter(s, layout)
+      const litterFullInRoom = sharedRoom(s, 'litterBox') === s.room && Boolean(layout.litterBox) && !canUseLitter
+      if (s.outside % data.sim.dirtInterval === 0 && (canUseLitter || floor.dirt < data.sim.maxRoomDirt)) {
         const awakeRats = []
         const awakeFloorRats = []
         s.rats.forEach((_, idx) => {
@@ -1268,9 +1332,20 @@ function createModel(injectedData, injectedBehaviorFactory) {
         })
         const pool = awakeFloorRats.length ? awakeFloorRats : awakeRats
         if (pool.length) {
-          const pooper = pool[Math.floor(random() * pool.length)]
-          addDrop(s, 'dirt', pooper, time, random)
-          event = { kind: 'dirt' }
+          if (canUseLitter) {
+            const freePool = pool.filter(idx => !journeys.has(s.rats[idx]))
+            const pooper = (freePool.length ? freePool : pool)[Math.floor(random() * (freePool.length ? freePool.length : pool.length))]
+            if (online && freePool.length) {
+              behaviorEngine.startLitterUse(s, pooper, time, layout, 'dirt')
+            } else {
+              const ev = depositLitter(s, pooper, 'dirt', time, random)
+              if (ev) event = ev
+            }
+          } else {
+            const pooper = pool[Math.floor(random() * pool.length)]
+            addDrop(s, 'dirt', pooper, time, random)
+            event = litterFullInRoom ? { kind: 'litter_full' } : { kind: 'dirt' }
+          }
         }
       }
       if (s.outside % data.sim.chewInterval === 0) {
@@ -1287,7 +1362,16 @@ function createModel(injectedData, injectedBehaviorFactory) {
       }
       const giftInterval = Math.max(10, data.sim.giftInterval - roomComfort(s).giftReduce)
       s.rats.forEach((pet, idx) => {
-        if (pet.age % giftInterval === 0 && gift(s, pet, time, idx, random, online)) event = { kind: 'gift' }
+        if (pet.age % giftInterval !== 0) return
+        const prevFloorRewards = floor.rewards
+        const prevLitterTotal = litterCount(s)
+        if (gift(s, pet, time, idx, random, online)) {
+          if (floor.rewards > prevFloorRewards) {
+            event = litterFullInRoom ? { kind: 'litter_full' } : { kind: 'gift' }
+          } else if (litterCount(s) > prevLitterTotal && litterCount(s) >= litterCapacity(s)) {
+            event = { kind: 'litter_full' }
+          }
+        }
       })
     }
     if (elapsed > seconds) s.rats.forEach(pet => { journeys.delete(pet); roams.delete(pet) })
@@ -1321,6 +1405,24 @@ function createModel(injectedData, injectedBehaviorFactory) {
       }
       s.coins += data.sim.rewardCoins
       return { text: '开心便便 +' + data.sim.rewardCoins, icon: 6 }
+    }
+    if (action === 'collectLitter') {
+      if (!s.litter || sharedRoom(s, 'litterBox') !== s.room) return { text: '请先在房间里摆放鼠鼠厕所' }
+      const dirt = s.litter.dirt || 0
+      const rewards = s.litter.rewards || 0
+      const total = dirt + rewards
+      if (!total) return { text: '厕所干干净净啦！' }
+      s.litter.dirt = 0
+      s.litter.rewards = 0
+      const coins = rewards * data.sim.rewardCoins
+      if (coins) s.coins += coins
+      if (dirt > 0) {
+        for (const rat of s.rats) rat.health = clamp(rat.health + 5)
+      }
+      const text = coins
+        ? '已清空厕所！收获开心便便 +' + coins
+        : '已收集清空 ' + total + ' 颗便便！'
+      return { text, icon: coins ? 6 : 3, collected: total, coins }
     }
     let effect
     if (action === 'addFood' || action === 'addWater') {
@@ -1413,6 +1515,17 @@ function createModel(injectedData, injectedBehaviorFactory) {
     return true
   }
 
+  function upgradeLitter(s) {
+    if (sharedRoom(s, 'litterBox') !== s.room) return false
+    const litter = s.litter
+    if (!litter || litter.level >= litterCaps.length - 1) return false
+    const cost = litterCosts[litter.level]
+    if (s.coins < cost) return false
+    s.coins -= cost
+    litter.level++
+    return true
+  }
+
   function stage(s) {
     const stages = data.sim.stages
     for (let i = stages.length - 1; i >= 0; i--) {
@@ -1481,6 +1594,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
 
   return {
     data, rooms, items, stats, profiles, adoptionCost, adopt, needsCare, bowlCaps, bowlSeats, bowlCosts, buyFood, upgradeBowl,
+    litterCaps, litterCosts, litterCount, litterCapacity, upgradeLitter,
     restore, happy, advance, ratMotion, care, enter, price, buy, stage, growth, bondStage, traitLabel,
     advanceClock, timeInfo, ratStatusInfo,
     interactRat, tapFloor, renameRat, breed, behaviorSummary: behaviorEngine.behaviorSummary,

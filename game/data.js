@@ -180,6 +180,10 @@ const GAME_DATA = {
       seats: [0, 2, 3, 4],
       upgradeCosts: [0, 30, 60, 100]
     },
+    litter: {
+      caps: [0, 6, 12, 20],
+      upgradeCosts: [0, 30, 60, 100]
+    },
     foodPacks: [
       { id: 'small', name: '小袋粮', amount: 12, price: 3, icon: 0 },
       { id: 'family', name: '家庭装', amount: 40, price: 10, icon: 0 }
@@ -195,7 +199,7 @@ const GAME_DATA = {
       wallSeam: 799,
       rug: ['#e1e7c4', '#a5ad81', '#919d72'],
       decor: ['tree', 'stool'],
-      furniture: ['sofa', 'plant', 'tea', 'foodBowl', 'waterBowl']
+      furniture: ['sofa', 'plant', 'tea', 'foodBowl', 'waterBowl', 'litterBox']
     },
     {
       id: 'kitchen',
@@ -205,7 +209,7 @@ const GAME_DATA = {
       wallSeam: 806,
       rug: ['#f9d6bd', '#d5997b', '#bb8068'],
       decor: ['sink', 'basket'],
-      furniture: ['stove', 'apple', 'flowers', 'foodBowl', 'waterBowl']
+      furniture: ['stove', 'apple', 'flowers', 'foodBowl', 'waterBowl', 'litterBox']
     },
     {
       id: 'bedroom',
@@ -215,7 +219,7 @@ const GAME_DATA = {
       wallSeam: 832,
       rug: ['#d8e6de', '#89aaa3', '#71958e'],
       decor: ['nightstand', 'bookcase'],
-      furniture: ['bed', 'lamp', 'pillow', 'foodBowl', 'waterBowl']
+      furniture: ['bed', 'lamp', 'pillow', 'foodBowl', 'waterBowl', 'litterBox']
     }
   ],
 
@@ -322,6 +326,11 @@ const GAME_DATA = {
       name: '水盆', category: 'bowl', chewRole: 'immune', shared: true, bowl: 'water', icon: 1, price: 8,
       tags: ['bowl'],
       placement: { width: 44, x: 310, depth: 0.91 }
+    },
+    litterBox: {
+      name: '鼠鼠厕所', category: 'litter', chewRole: 'immune', shared: true, litter: true, price: 12,
+      tags: ['litter'],
+      placement: { width: 58, x: 195, depth: 0.9 }
     },
     chewStick: {
       name: '苹果木磨牙棒', category: 'chew', chewRole: 'decoy', repeatable: true, consumable: true,
@@ -530,6 +539,10 @@ const GAME_DATA = {
     drink: {
       id: 'drink', name: '喝水', layer: 'common', priority: 90, baseWeight: 0, cooldown: 0, duration: 2000, durationRange: [2000, 3000], energyRate: -0.5,
       hint: '口渴时会走向有清水的水盆'
+    },
+    use_litter: {
+      id: 'use_litter', name: '上厕所', layer: 'common', priority: 88, baseWeight: 0, cooldown: 0, duration: 1500, energyRate: -0.5,
+      hint: '拥有未满的厕所时，鼠鼠会自觉走过去拉便便'
     },
     patrol: {
       id: 'patrol', name: '自由漫步', layer: 'common', priority: 10, baseWeight: 1, cooldown: 0, duration: 4000, energyRate: -0.5,

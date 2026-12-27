@@ -92,6 +92,7 @@ function createGame(ctx, images, model, raw, save) {
     if (event.kind === 'explore_find') {
       toast(event.petName + (event.reward === 'gift' ? '探险叼回一枚金色便便！' : '探险找到 2 份小零食！'))
     }
+    if (event.kind === 'litter_full') toast('鼠鼠厕所满啦，快点厕所收集清空吧！', 3000)
     if (event.kind === 'dirt') toast('点棕色便便打扫房间')
     if (event.kind === 'gift') toast('点金色便便，收下礼物吧！')
     if (event.kind === 'return') {
@@ -326,6 +327,8 @@ function createGame(ctx, images, model, raw, save) {
     edit = null
     if (item && item.bowl) {
       toast('点' + item.name + (item.bowl === 'food' ? '添加食物' : '添加清水'))
+    } else if (item && item.litter) {
+      toast('已摆好鼠鼠厕所，点厕所可收集便便和升级')
     } else if (item && item.repeatable) {
       toast('已摆好' + item.name + '，可继续叠加摆放')
     } else {
@@ -421,6 +424,43 @@ function createGame(ctx, images, model, raw, save) {
     ctx.restore()
   }
 
+  function drawLitterBox(x, y, width, turn) {
+    const litter = state.litter || { dirt: 0, rewards: 0 }
+    const dirt = litter.dirt || 0
+    const rewards = litter.rewards || 0
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(width / 64, width / 64)
+    if (turn === 1 || turn === 3) ctx.scale(turn === 3 ? -0.92 : 0.92, 1)
+    const backHigh = turn !== 2
+    if (backHigh) {
+      rect(-29, -35, 58, 18, 9, '#b9cfbe', outline, 1.5)
+    }
+    rect(-30, -25, 60, 25, 10, '#d2e2d4', outline, 1.6)
+    rect(-25, -23, 50, 14, 7, '#f2e6cf', '#b59d88', 1.2)
+    for (const [sx, sy] of [[-16, -17], [-6, -15], [7, -18], [16, -14], [-11, -13], [3, -13]]) {
+      oval(sx, sy, 2.2, 1.1, '#d8c5a4')
+    }
+    const spots = [[-13, -16], [-3, -15], [9, -16], [15, -14], [-8, -13], [3, -13]]
+    const shownGold = Math.min(rewards, 3)
+    const shownDirt = Math.min(dirt, spots.length - shownGold)
+    let idx = 0
+    for (let i = 0; i < shownDirt; i++) {
+      const [px, py] = spots[idx++]
+      oval(px, py, 3.6, 2.4, '#8d5b3e')
+      oval(px - 0.8, py - 0.7, 1.4, 0.8, '#c5906a')
+    }
+    for (let i = 0; i < shownGold; i++) {
+      const [px, py] = spots[idx++]
+      oval(px, py, 3.8, 2.6, '#d99c38')
+      oval(px - 0.8, py - 0.8, 1.6, 0.9, '#fff1b5')
+    }
+    if (!backHigh) {
+      rect(-29, -33, 58, 14, 8, '#b9cfbe', outline, 1.5)
+    }
+    ctx.restore()
+  }
+
   function drawChewStick(x, y, width, turn) {
     ctx.save()
     ctx.translate(x, y)
@@ -468,6 +508,7 @@ function createGame(ctx, images, model, raw, save) {
     const type = model.baseType(id)
     const def = items[type]
     if (def && def.bowl) return drawBowl(def.bowl, x, y, width, view.turn)
+    if (type === 'litterBox') return drawLitterBox(x, y, width, view.turn)
     if (type === 'chewStick') return drawChewStick(x, y, width, view.turn)
     if (type === 'cardboardBox') return drawCardboardBox(x, y, width, view.turn)
     const { sheet, crop, flip } = view
@@ -494,9 +535,10 @@ function createGame(ctx, images, model, raw, save) {
       const type = model.baseType(id)
       const def = items[type]
       const bowl = def && def.bowl
-      const ratio = bowl ? 0.67 : type === 'chewStick' ? 0.52 : type === 'cardboardBox' ? 0.76 : 0.8
+      const litter = Boolean(def && def.litter)
+      const ratio = bowl ? 0.67 : litter ? 0.64 : type === 'chewStick' ? 0.52 : type === 'cardboardBox' ? 0.76 : 0.8
       const h = crop ? width * crop[3] / crop[2] : width * ratio
-      return { id, view, ...foot, width, h, bowl, order: bowl ? 3 : 0 }
+      return { id, view, ...foot, width, h, bowl, litter, order: bowl || litter ? 3 : 0 }
     })
     if (edit) {
       zone(0, floorLine - 8, 390, dock - floorLine, place)
@@ -522,14 +564,14 @@ function createGame(ctx, images, model, raw, save) {
         drawPet(obj, overlays)
         targets.push(obj)
       } else {
-        const faded = !obj.bowl && targets.some(back =>
+        const faded = !obj.bowl && !obj.litter && targets.some(back =>
           Math.abs(obj.x - back.x) < (obj.width + back.width) * 0.4 &&
           obj.y - obj.h < back.y - back.h * 0.18)
         drawPiece(obj, faded)
-        if (obj.bowl) targets.push(obj)
+        if (obj.bowl || obj.litter) targets.push(obj)
       }
     }
-    const bowls = targets.filter(obj => obj.bowl)
+    const bowls = targets.filter(obj => obj.bowl || obj.litter)
     for (const bowl of bowls) {
       // 鼠鼠经过盆前时，只在盆的范围内补画半透明轮廓，保留身体其余部分的点击区域。
       const covered = targets.some(pet => !pet.id && pet.y > bowl.y &&
@@ -556,6 +598,7 @@ function createGame(ctx, images, model, raw, save) {
       label(text, cx, cy, 13)
     }
     for (const bowl of bowls) {
+      if (!bowl.bowl) continue
       const guests = targets.filter(pet => pet.serving === bowl.bowl && !pet.reacting)
       if (!guests.length) continue
       const topY = Math.min(...guests.map(pet => pet.y - pet.h))
@@ -645,7 +688,19 @@ function createGame(ctx, images, model, raw, save) {
         meter(x - 23, y, 46, remaining, remaining < 0.3 ? '#dd6241' : '#eaa73e')
       }
     }
-    if (!edit && piece.bowl) return bowlZone(piece)
+    if (!edit && !faded && item && item.litter) {
+      const count = model.litterCount(state)
+      const cap = model.litterCapacity(state)
+      if (count > 0) {
+        const ratio = Math.min(1, count / cap)
+        meter(x - 23, y, 46, ratio, count >= cap ? '#dd6241' : ratio >= 0.75 ? '#eaa73e' : '#8cb88a')
+      }
+      if (count >= cap) {
+        rect(x - 21, y - h - 18, 42, 18, 9, '#b53c29')
+        label('已满', x, y - h - 9, 11, paper)
+      }
+    }
+    if (!edit && (piece.bowl || piece.litter)) return bowlZone(piece)
     zone(x - width / 2 - 2, y - h - 3, width + 4, h + 10, (px, py) => startDrag(id, px, py), faded)
   }
 
@@ -943,21 +998,21 @@ function createGame(ctx, images, model, raw, save) {
     if (shopCategory === 'rats') return ratShop(y)
     room.furniture.forEach((id, i) => {
       const item = items[id]
-      const row = y + 98 + i * 64
+      const row = y + 96 + i * 58
       const owned = id in state.owned
       const cost = model.price(state, id)
-      rect(43, row, 304, 58, 14, '#f5ede4', '#d6bdb0', 1.3)
+      rect(43, row, 304, 52, 14, '#f5ede4', '#d6bdb0', 1.3)
       const piece = model.pieces[id]
       if (piece.crop) {
         const [, , w, h] = piece.crop
-        const scale = Math.min(56 / w, 46 / h)
-        sprite(id, 78, row + 29 + h * scale / 2, w * scale)
-      } else sprite(id, 78, row + 48, 49)
-      label(item.name, 110, row + 18, 15, ink, 'left')
+        const scale = Math.min(54 / w, 42 / h)
+        sprite(id, 78, row + 26 + h * scale / 2, w * scale)
+      } else sprite(id, 78, row + (item.litter ? 40 : 44), item.litter ? 46 : 45)
+      label(item.name, 110, row + 16, 14.5, ink, 'left')
       if (item.comfort) {
-        const tagX = 110 + item.name.length * 15 + 8
-        rect(tagX, row + 9, 46, 18, 9, '#e4efdb')
-        label('温馨+' + item.comfort, tagX + 23, row + 18, 10.5, '#547258')
+        const tagX = 110 + item.name.length * 14.5 + 8
+        rect(tagX, row + 7, 46, 18, 9, '#e4efdb')
+        label('温馨+' + item.comfort, tagX + 23, row + 16, 10.5, '#547258')
       }
       const canRest = item.tags && item.tags.includes('rest')
       let detail = (canRest ? '可供鼠鼠小睡' : '房间装饰') + ' · ' + (owned ? '已拥有' : '永久家具')
@@ -967,14 +1022,24 @@ function createGame(ctx, images, model, raw, save) {
         detail = seats + ' · ' + (owned ? '余' + bowl.amount + '/' + model.bowlCaps[bowl.level] : '限购1个')
         const location = model.bowlRoom(state, id)
         if (location >= 0 && location !== state.room) {
-          label('已摆在' + rooms[location].name, 110, row + 40, 11.5, '#77615b', 'left', false)
-          button(250, row + 11, 86, '前往', () => switchRoom(location))
+          label('已摆在' + rooms[location].name, 110, row + 37, 11.5, '#77615b', 'left', false)
+          button(250, row + 8, 86, '前往', () => switchRoom(location))
+          return
+        }
+      } else if (item.litter) {
+        const count = model.litterCount(state)
+        const cap = model.litterCapacity(state)
+        detail = owned ? ('容量 ' + count + '/' + cap + ' · 防乱拉') : ('限购1个 · 初始容量' + model.litterCaps[1])
+        const location = model.sharedRoom(state, id)
+        if (location >= 0 && location !== state.room) {
+          label('已摆在' + rooms[location].name, 110, row + 37, 11.5, '#77615b', 'left', false)
+          button(250, row + 8, 86, '前往', () => switchRoom(location))
           return
         }
       }
-      label(detail, 110, row + 40, 11.5, '#77615b', 'left', false)
+      label(detail, 110, row + 37, 11.5, '#77615b', 'left', false)
       const caption = owned ? '移动' : '购买 ' + cost
-      button(250, row + 11, 86, caption, () => {
+      button(250, row + 8, 86, caption, () => {
         if (cost > state.coins) return toast('开心便便还差 ' + (cost - state.coins) + ' 枚')
         if (!owned) return arrange(id, id)
         return arrange(id)
@@ -984,8 +1049,8 @@ function createGame(ctx, images, model, raw, save) {
     const comfortText = comfort.giftReduce
       ? '温馨度 ' + comfort.total + ' · 产便加速 ' + comfort.giftReduce + 's'
       : '温馨度 ' + comfort.total + ' · 满 ' + data.sim.comfortGiftStep + ' 加速产便'
-    label(comfortText, 48, y + 448, 12, '#547258', 'left', false)
-    button(236, y + 430, 111, '去其他房间', () => { modal = 'rooms' })
+    label(comfortText, 48, y + 474, 12, '#547258', 'left', false)
+    button(236, y + 456, 111, '去其他房间', () => { modal = 'rooms' })
   }
 
   function toyShop(y) {
@@ -1090,6 +1155,37 @@ function createGame(ctx, images, model, raw, save) {
     const cost = model.bowlCosts[bowl.level]
     button(234, y + 191, 107, max ? '已满级' : '升级 ' + cost + ' 枚', max ? null : () => {
       if (model.upgradeBowl(state, kind)) toast(name + '升级到 Lv.' + bowl.level)
+      else toast('开心便便还不够')
+    }, !max && state.coins >= cost)
+  }
+
+  function litterPanel(y) {
+    const litter = state.litter || { level: 1, dirt: 0, rewards: 0 }
+    const capacity = model.litterCapacity(state)
+    const count = model.litterCount(state)
+    const full = count >= capacity
+    const max = litter.level === model.litterCaps.length - 1
+    const next = max ? '已满级' : '下一级容量 ' + model.litterCaps[litter.level + 1]
+    rect(43, y + 64, 304, 82, 15, '#f5ede4', '#d6bdb0', 1.3)
+    sprite('litterBox', 87, y + 123, 62)
+    label('Lv.' + litter.level + '   便便 ' + count + ' / ' + capacity, 136, y + 83, 16, ink, 'left')
+    meter(136, y + 100, 186, Math.min(1, count / capacity), full ? '#dd6241' : '#8cb88a')
+    label('金色 ' + litter.rewards + ' · 普通 ' + litter.dirt + '  ·  ' + next, 136, y + 127, 12, '#547258', 'left')
+    const coinBonus = litter.rewards * data.sim.rewardCoins
+    const tipText = full
+      ? '已满，鼠鼠会到处乱拉哦！'
+      : coinBonus > 0 ? '可领开心便便 +' + coinBonus + ' 枚' : '鼠鼠会自觉来这里上厕所'
+    label(tipText, 51, y + 169, 13.5, full ? '#b53c29' : ink, 'left')
+    label('拥有 ' + state.coins + ' 枚', 338, y + 169, 14, ink, 'right')
+    const collectLabel = count === 0 ? '暂无便便' : (coinBonus > 0 ? '收集 (+' + coinBonus + '枚)' : '收集')
+    button(49, y + 191, 174, collectLabel, () => {
+      const result = model.care(state, 'collectLitter', null, now)
+      if (result.collected) modal = null
+      toast(result.text)
+    }, count > 0)
+    const cost = model.litterCosts[litter.level]
+    button(234, y + 191, 107, max ? '已满级' : '升级 ' + cost + ' 枚', max ? null : () => {
+      if (model.upgradeLitter(state)) toast('鼠鼠厕所升级到 Lv.' + litter.level)
       else toast('开心便便还不够')
     }, !max && state.coins >= cost)
   }
@@ -1278,7 +1374,7 @@ function createGame(ctx, images, model, raw, save) {
     if (modal === 'roster') return roster()
 
     const titles = { shop: rooms[state.room].name + '小铺', info: '照顾指南', rooms: '我的小家', unlock: '解锁' + rooms[targetRoom].name }
-    const h = { shop: 476, foodBowl: 254, waterBowl: 254, info: 463, rooms: 356, unlock: 370 }[modal]
+    const h = { shop: 514, foodBowl: 254, waterBowl: 254, litterBox: 254, info: 463, rooms: 356, unlock: 370 }[modal]
     const y = Math.max(top, (height + top - bottom - h) / 2)
 
     zone(26, y, 338, h, () => {})
@@ -1290,6 +1386,7 @@ function createGame(ctx, images, model, raw, save) {
     if (modal === 'rooms') roomList(y)
     if (modal === 'shop') shop(y)
     if (items[modal] && items[modal].bowl) bowlPanel(y, modal)
+    if (modal === 'litterBox') litterPanel(y)
     if (modal === 'unlock') unlock(y)
   }
 

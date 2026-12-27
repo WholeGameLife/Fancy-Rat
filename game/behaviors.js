@@ -370,6 +370,23 @@ function createBehaviorEngine(data, helpers) {
     })
   }
 
+  function startLitterUse(state, index, time, layout, dropKind) {
+    const pos = layout && layout.litterBox
+    if (!pos) return null
+    const current = helpers.ratMotion(state, index, time)
+    const spot = clampSpot(pos.x, Math.min(0.95, pos.depth + 0.02))
+    const result = startBehaviorRoute(state, index, time, 'use_litter', { ...spot, right: pos.x >= current.x }, {
+      targetId: 'litterBox',
+      targetPos: pos,
+      duration: 1500,
+      bubbleText: '上厕所中…',
+      extra: { dropKind }
+    })
+    result.route.dropKind = dropKind
+    result.route.deposited = false
+    return result
+  }
+
   function startSocialPair(state, index, partnerIndex, time, behaviorId, random = Math.random) {
     const petA = state.rats[index]
     const petB = state.rats[partnerIndex]
@@ -616,7 +633,12 @@ function createBehaviorEngine(data, helpers) {
   function finishBehavior(state, index, route, time, layout, random) {
     const pet = state.rats[index]
     let event = null
-    if (route.behavior === 'chew_decoy' && route.targetId && helpers.getDurability(state, route.targetId) > 0) {
+    if (route.behavior === 'use_litter') {
+      route.deposited = true
+      if (helpers.depositLitter) {
+        event = helpers.depositLitter(state, index, route.dropKind || 'dirt', time, random)
+      }
+    } else if (route.behavior === 'chew_decoy' && route.targetId && helpers.getDurability(state, route.targetId) > 0) {
       const typeId = helpers.baseType(route.targetId)
       const def = data.furniture[typeId]
       const bonus = def && def.chewBonus
@@ -754,7 +776,7 @@ function createBehaviorEngine(data, helpers) {
     const eager = []
     state.rats.forEach((pet, index) => {
       const route = helpers.journeys.get(pet)
-      if (route && (route.kind || route.rest || route.layer === 'rare' || isSleepingRoute(route))) return
+      if (route && (route.kind || route.rest || route.layer === 'rare' || isSleepingRoute(route) || route.behavior === 'use_litter')) return
       const weight = behaviorWeight(pet, 'follow_tap')
       if (weight >= 1.8 && isReady(pet, 'follow_tap', time)) {
         eager.push({ index, weight })
@@ -1100,6 +1122,7 @@ function createBehaviorEngine(data, helpers) {
     getRuntime,
     advanceBehaviors,
     triggerChew,
+    startLitterUse,
     triggerRare,
     onFloorTap,
     onRoomSwitch,

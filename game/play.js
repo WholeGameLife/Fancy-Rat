@@ -23,6 +23,8 @@ function createGame(ctx, images, model, raw, save) {
   let rareBanner = null
   let reaction = null
   let reactionEnd = 0
+  let partnerReaction = null
+  let partnerReactionEnd = 0
   let floorFeedback = null
   let zones = []
   let edit = null
@@ -86,17 +88,15 @@ function createGame(ctx, images, model, raw, save) {
     const event = model.advance(state, now)
     if (!event || edit || modal === 'roster') return
     if (event.kind === 'rare') showRareBanner(event)
-    if (event.kind === 'nibble_start') toast(model.pieceName(event.id) + '正在被啃，快点鼠鼠拦住它！')
     if (event.kind === 'prop_used') toast(model.pieceName(event.typeId) + '啃完啦，去玩具页再放一个吧')
     if (event.kind === 'explore_find') {
       toast(event.petName + (event.reward === 'gift' ? '探险叼回一枚金色便便！' : '探险找到 2 份小零食！'))
     }
-    if (event.kind === 'bite') toast('咔嚓！' + model.pieceName(event.id) + ' 耐久 −1')
     if (event.kind === 'dirt') toast('点棕色便便打扫房间')
     if (event.kind === 'gift') toast('点金色便便，收下礼物吧！')
     if (event.kind === 'return') {
       toast(event.depletedProps
-        ? '欢迎回来！结算 ' + event.seconds + ' 秒，磨牙耗材挡下了啃咬'
+        ? '欢迎回来！已结算 ' + event.seconds + ' 秒，有磨牙玩具啃完啦'
         : '欢迎回来！已结算 ' + event.seconds + ' 秒')
     }
   }
@@ -245,7 +245,11 @@ function createGame(ctx, images, model, raw, save) {
 
   function status(pet) {
     const alertStat = priorityStats.find(stat => model.needsCare(pet, stat.key))
-    return alertStat ? alertStat.alertLabel : '自由活动'
+    if (alertStat) return alertStat.alertLabel
+    const idx = state.rats.indexOf(pet)
+    if (idx < 0) return '自由活动'
+    const info = model.ratStatusInfo(state, idx, now || state.time)
+    return info.shortLabel || '自由活动'
   }
 
   function header() {
@@ -278,6 +282,13 @@ function createGame(ctx, images, model, raw, save) {
     oval(352, mid, 14, 14, '#f2e5d5')
     label('?', 352, mid + 1, 14, ink)
     zone(336, top, 42, 52, () => { modal = 'info'; messageEnd = 0 })
+
+    const timeInfo = model.timeInfo(state)
+    const clockY = top + 66
+    const clockText = '第' + timeInfo.day + '天 ' + timeInfo.formatted + ' · ' + timeInfo.periodTag
+    const clockW = Math.min(200, clockText.length * 8.5 + 26)
+    rect(195 - clockW / 2, clockY - 11, clockW, 22, 11, '#fff9eed9', '#b89f8f88', 1)
+    label(clockText, 195, clockY + 0.5, 11, '#6f584d')
   }
 
   function needsAttention(pet) {
@@ -627,15 +638,11 @@ function createGame(ctx, images, model, raw, save) {
     sprite(id, x, y, width, view)
     const item = model.itemDef(id)
     if (faded) ctx.restore()
-    if (!edit && !faded && item) {
+    if (!edit && !faded && item && item.consumable && item.durability) {
       const currentDurability = model.getDurability(state, id)
       if (currentDurability < item.durability) {
         const remaining = currentDurability / item.durability
         meter(x - 23, y, 46, remaining, remaining < 0.3 ? '#dd6241' : '#eaa73e')
-        if (!remaining && !item.consumable) {
-          rect(x - 26, y - 22, 52, 20, 10, '#a13529')
-          label('待修理', x, y - 12, 12, paper)
-        }
       }
     }
     if (!edit && piece.bowl) return bowlZone(piece)
@@ -775,13 +782,24 @@ function createGame(ctx, images, model, raw, save) {
     if (!reaction) return
     if (reaction.rareEvent) showRareBanner(reaction.rareEvent)
     reactionEnd = now + 1800
+    if (reaction.partnerWake) {
+      partnerReaction = reaction.partnerWake
+      partnerReactionEnd = now + 1800
+    } else if (reaction.pairIndexes && reaction.pairIndexes.length > 1) {
+      const otherIndex = reaction.pairIndexes.find(idx => idx !== index)
+      partnerReaction = otherIndex !== undefined ? { index: otherIndex, icon: 7, sleepPet: true } : null
+      partnerReactionEnd = now + 1800
+    } else {
+      partnerReaction = null
+    }
     messageEnd = 0
-    if (reaction.tip) toast(reaction.tip, 2800)
+    if (reaction.tip) toast(reaction.tip, 3000)
   }
 
   function petFrame(pet, index) {
     const motion = model.ratMotion(state, index, now)
     const reacting = index === state.active && reaction && now < reactionEnd
+    const partnerReacting = partnerReaction && partnerReaction.index === index && now < partnerReactionEnd
     const { walking, right, serving, idle, idleMs, behavior } = motion
     const { x, y: floorY, scale } = project(motion)
     const drinking = serving === 'water'
@@ -808,9 +826,24 @@ function createGame(ctx, images, model, raw, save) {
     } else if (eating) {
       pose = 3
       bounce = 1 + 0.035 * Math.sin(now / 85)
-    } else if (behavior === 'belly_sleep' || behavior === 'cuddle_pile') {
-      pose = 'sleep'
+    } else if (behavior === 'belly_sleep' || behavior === 'cuddle_pile' || behavior === 'nap_floor') {
+      const phaseMs = motion.behaviorMs || 0
+      pose = behavior === 'nap_floor' && phaseMs < 650 ? 'lie' : 'sleep'
       h *= idlePoses[pose][pet.coat][3] / 127
+      const breath = behavior === 'cuddle_pile'
+        ? Math.sin(phaseMs / 460)
+        : Math.sin(phaseMs / 480 + index)
+      const gentle = (reacting && reaction.sleepPet) || (partnerReacting && partnerReaction.sleepPet)
+      const pulse = gentle ? Math.sin(Math.max(0, Math.min(1, (now + 1800 - reactionEnd) / 700)) * Math.PI) * 0.055 : 0
+      bounce = 1 + 0.038 * breath + pulse
+    } else if (idle === 'nap') {
+      const longFurnitureNap = behavior === 'nap_furniture' || Boolean(motion.furniture)
+      const sleeping = longFurnitureNap ? idleMs >= 650 : (idleMs >= 650 && idleMs < 3340)
+      pose = (reacting && reaction.sleepPet) ? 'sleep' : (sleeping ? 'sleep' : 'lie')
+      h *= idlePoses[pose][pet.coat][3] / 127
+      const pulse = reacting && reaction.sleepPet
+        ? Math.sin(Math.max(0, Math.min(1, (now + 1800 - reactionEnd) / 700)) * Math.PI) * 0.055 : 0
+      bounce = 1 + 0.045 * Math.sin(idleMs / 420) + pulse
     } else if (behavior === 'flee_hide') {
       pose = 'lie'
       h *= idlePoses[pose][pet.coat][3] / 127
@@ -818,8 +851,9 @@ function createGame(ctx, images, model, raw, save) {
       pose = 1
     } else if (behavior === 'stash_food') {
       pose = 3
-    } else if (reacting && reaction.pose) {
+    } else if (reacting && reaction.pose !== undefined) {
       pose = reaction.pose
+      if (idlePoses[pose]) h *= idlePoses[pose][pet.coat][3] / 127
     } else if (idle === 'groom' && idleMs >= 240 && idleMs < 3640) {
       // 舔爪、抹脸、放下，三轮之间留出短暂停顿。
       const stroke = (idleMs - 240) % 1120
@@ -829,11 +863,6 @@ function createGame(ctx, images, model, raw, save) {
       h *= 0.9
       bounce = 0.98 + 0.035 * nod
       tilt = (washing ? -0.08 : -0.035) + nod * 0.045
-    } else if (idle === 'nap') {
-      const sleeping = idleMs >= 650 && idleMs < 3340
-      pose = sleeping ? 'sleep' : 'lie'
-      h *= idlePoses[pose][pet.coat][3] / 127
-      bounce = 1 + 0.045 * Math.sin(idleMs / 225)
     } else if (idle === 'sniff' && idleMs > 400 && idleMs < 3350) {
       const sniff = (idleMs - 400) % 1450
       if (sniff < 980) {
@@ -848,14 +877,14 @@ function createGame(ctx, images, model, raw, save) {
     const order = index === state.active ? 2 : 1
     return {
       index, x, y, floorY, scale, arc, width, h, pose, tilt, right, bounce,
-      walking, serving, reacting, order, behavior,
+      walking, serving, reacting, partnerReacting, order, behavior,
       bubbleText: motion.bubble, partnerRole: motion.partnerRole,
       onFurniture: !!motion.furniture
     }
   }
 
   function drawPet(frame, overlays) {
-    const { index, x, y, width, h, pose, right, bounce, walking, serving, reacting, behavior, bubbleText } = frame
+    const { index, x, y, width, h, pose, right, bounce, walking, serving, reacting, partnerReacting, behavior, bubbleText } = frame
     const pet = state.rats[index]
     const lift = walking ? Math.abs(Math.sin(now / 90 + index)) * 3 : 0
     oval(x, y + (frame.arc * 42 - 3) * frame.scale, width * (0.43 - frame.arc * 0.18),
@@ -874,17 +903,19 @@ function createGame(ctx, images, model, raw, save) {
     if (reacting && reaction.icon !== undefined) {
       const rise = (now + 1800 - reactionEnd) / 30
       overlays.push(() => icon(reaction.icon, x + (x > 330 ? -32 : 32), y - h * 0.72 - rise, 26))
+    } else if (partnerReacting && partnerReaction.icon !== undefined) {
+      const rise = (now + 1800 - partnerReactionEnd) / 30
+      overlays.push(() => icon(partnerReaction.icon, x + (x > 330 ? -32 : 32), y - h * 0.72 - rise, 24))
     }
     if (walking) return
     let hint = null
-    if (behavior === 'nibble') {
-      hint = '咔嚓…点我拦住！'
-    } else if (bubbleText && (!frame.partnerRole || frame.partnerRole === 'initiator')) {
+    if (bubbleText && (!frame.partnerRole || frame.partnerRole === 'initiator')) {
       hint = bubbleText
     } else if (!frame.onFurniture && !serving && pose !== 'sleep' && index === state.active) {
       hint = thought(pet)
     }
     if (reacting) hint = reaction.text
+    else if (partnerReacting && partnerReaction.text) hint = partnerReaction.text
     if (hint) overlays.push(() => bubble(hint, x, y - h - 32))
   }
 
@@ -928,7 +959,8 @@ function createGame(ctx, images, model, raw, save) {
         rect(tagX, row + 9, 46, 18, 9, '#e4efdb')
         label('温馨+' + item.comfort, tagX + 23, row + 18, 10.5, '#547258')
       }
-      let detail = '吸引' + item.attraction + ' · 耐久' + (owned ? state.owned[id] + '/' : '') + item.durability
+      const canRest = item.tags && item.tags.includes('rest')
+      let detail = (canRest ? '可供鼠鼠小睡' : '房间装饰') + ' · ' + (owned ? '已拥有' : '永久家具')
       if (item.bowl) {
         const bowl = state.bowls[item.bowl]
         const seats = '同时' + model.bowlSeats[bowl.level] + '只'
@@ -941,16 +973,12 @@ function createGame(ctx, images, model, raw, save) {
         }
       }
       label(detail, 110, row + 40, 11.5, '#77615b', 'left', false)
-      const caption = cost ? (owned ? '修理 ' : '购买 ') + cost : '移动'
+      const caption = owned ? '移动' : '购买 ' + cost
       button(250, row + 11, 86, caption, () => {
         if (cost > state.coins) return toast('开心便便还差 ' + (cost - state.coins) + ' 枚')
         if (!owned) return arrange(id, id)
-        if (!cost) return arrange(id)
-        if (model.buy(state, id)) {
-          toast(item.name + ' 修好啦！')
-          modal = null
-        }
-      }, cost <= state.coins)
+        return arrange(id)
+      }, owned || cost <= state.coins)
     })
     const comfort = model.roomComfort(state)
     const comfortText = comfort.giftReduce
@@ -971,8 +999,8 @@ function createGame(ctx, images, model, raw, save) {
       label(item.name, 108, row + 21, 15, ink, 'left')
       if (item.repeatable) {
         const placed = model.roomPropCount(state, typeId)
-        const extra = item.tags && item.tags.includes('cover') ? '掩体' : '耐久' + item.durability
-        label('吸引' + item.attraction + ' · ' + extra + ' · 已放' + placed, 108, row + 46, 11, '#77615b', 'left', false)
+        const extra = item.tags && item.tags.includes('cover') ? '可躲藏 · ' : '解压 · '
+        label(extra + '可用' + item.durability + '次 · 已放' + placed, 108, row + 46, 11, '#77615b', 'left', false)
         const canBuy = !roomFull && state.coins >= item.price
         button(248, row + 16, 88, roomFull ? '本房已满' : '购买 ' + item.price, () => {
           if (roomFull) return toast('本房间最多同时摆放 ' + data.sim.maxRoomProps + ' 个磨牙道具')
@@ -988,7 +1016,7 @@ function createGame(ctx, images, model, raw, save) {
           return
         }
         const owned = typeId in state.owned
-        label(owned ? '已摆在本房 · 玩后护家具' : '永久玩具 · 玩后护家具', 108, row + 46, 11, '#77615b', 'left', false)
+        label(owned ? '已摆在本房 · 玩耍涨好感' : '永久玩具 · 玩耍涨好感与健康', 108, row + 46, 11, '#77615b', 'left', false)
         button(248, row + 16, 88, owned ? '移动' : '购买 ' + item.price, () => {
           if (owned) return arrange(typeId)
           if (state.coins < item.price) return toast('开心便便还差 ' + (item.price - state.coins) + ' 枚')
@@ -998,7 +1026,7 @@ function createGame(ctx, images, model, raw, save) {
     })
     rect(43, y + 346, 304, 72, 14, '#e9f2e1', '#b8ceb1', 1.1)
     label('磨牙棒和纸箱可在同房间/多房间重复摆放', 195, y + 371, 13, '#547258')
-    label('本房已放 ' + totalProps + '/' + data.sim.maxRoomProps + ' 个 · 有效保护家具并涨健康', 195, y + 396, 12, '#547258', 'center', false)
+    label('本房已放 ' + totalProps + '/' + data.sim.maxRoomProps + ' 个 · 啃咬解压涨健康与好感', 195, y + 396, 12, '#547258', 'center', false)
   }
 
   function foodShop(y) {
@@ -1109,8 +1137,8 @@ function createGame(ctx, images, model, raw, save) {
     label(coatInfo.name + ' · ' + model.traitLabel(pet) + ' · ' + model.bondStage(pet), 153, y + 114, 13, ink, 'left', false)
     const hints = [
       [2, '点鼠鼠摸摸它，点左上头像查看全家。', '点地板可呼唤亲人鼠，连续急点会吓到胆小鼠。'],
-      [6, '点棕色便便打扫，点金色便便收 5 枚。', '看到鼠鼠咔嚓啃家具时，5 秒内点它可拦住！'],
-      [0, '商店“玩具”页买磨牙棒和纸箱保护家具。', '很开心时连摸鼠鼠，会触发磨牙鼓眼或摇尾巴！'],
+      [6, '点棕色便便打扫，点金色便便收 5 枚。', '布置家具可提升房间温馨度，加速产便哦！'],
+      [0, '商店“玩具”页买磨牙棒、纸箱和彩虹球。', '睡觉时轻摸不吵醒，连点 2 下可轻轻叫醒！'],
       [5, '点底部“布置”或长按家具挪动和旋转。', '聪明鼠会藏粮躲猫猫，点中晃动尾巴有奖励。']
     ]
     hints.forEach(([pic, a, b], i) => {
@@ -1150,11 +1178,13 @@ function createGame(ctx, images, model, raw, save) {
 
   function rosterDetails(y, h) {
     const pet = state.rats.find(entry => entry.id === selectedRatId) || current()
+    const petIndex = state.rats.indexOf(pet)
     const isCurrent = pet === current()
     const coatInfo = data.coats[pet.coat] || data.coats[0]
     const summary = model.behaviorSummary(pet)
+    const activity = model.ratStatusInfo(state, petIndex, now || state.time)
     rect(36, y, 318, h, 19, '#fffefa', '#e4d3bb')
-    const statsArea = Math.max(92, h - 134)
+    const statsArea = Math.max(86, h - 148)
     const rowHeight = statsArea / 4
     portrait(pet.coat, 73, y + 36, 24)
     label(pet.name, 108, y + 24, 18, ink, 'left')
@@ -1167,9 +1197,11 @@ function createGame(ctx, images, model, raw, save) {
     }
     if (isCurrent) label('照顾中', 318, y + 24, 12, '#527051')
     label(model.stage(pet) + ' · ' + coatInfo.name + ' · ' + model.traitLabel(pet), 108, y + 48, 13, '#84695c', 'left')
-    line([[51, y + 68], [339, y + 68]], '#efe3cf', 1)
+    label(activity.label + ' · 精力 ' + activity.energy, 108, y + 67, 11.5,
+      activity.sleeping ? '#5a6f92' : '#527051', 'left', false)
+    line([[51, y + 81], [339, y + 81]], '#efe3cf', 1)
     stats.forEach(([key, name, pic, color], i) => {
-      const cy = y + 73 + (i + 0.5) * rowHeight
+      const cy = y + 85 + (i + 0.5) * rowHeight
       const danger = model.needsCare(pet, key)
       icon(pic, 64, cy, Math.min(22, rowHeight))
       label(name, 96, cy + 1, 13)
@@ -1177,7 +1209,7 @@ function createGame(ctx, images, model, raw, save) {
       label(Math.round(pet[key]), 332, cy + 1, 13, danger ? '#ad3c2a' : ink, 'right')
     })
 
-    const badgeTop = y + 76 + statsArea
+    const badgeTop = y + 88 + statsArea
     line([[51, badgeTop], [339, badgeTop]], '#efe3cf', 1)
     label('行为印记 · 稀有 ' + summary.discoveredRare.length + '/' + summary.totalRare +
       ' · 性格 ' + summary.discoveredTraits.length, 52, badgeTop + 14, 11, '#7a6357', 'left')
@@ -1323,6 +1355,30 @@ function createGame(ctx, images, model, raw, save) {
     ctx.restore()
   }
 
+  // 预留昼夜光影渲染钩子：默认由 data.sim.enableDayNightLighting 关闭，后续开启即生效。
+  function drawDayNightOverlay(timeInfo) {
+    if (!data.sim.enableDayNightLighting || !timeInfo) return
+    if (timeInfo.ambientTint) {
+      ctx.fillStyle = timeInfo.ambientTint
+      ctx.fillRect(0, 0, 390, height)
+    }
+    if (timeInfo.lampGlow > 0 && state.owned.lamp > 0) {
+      const layout = edit ? edit.layout : model.layoutFor(state)
+      const lampPos = layout.lamp
+      if (lampPos) {
+        const foot = project(lampPos)
+        const glowX = foot.x
+        const glowY = foot.y - 46 * foot.scale
+        const radius = 84 * foot.scale
+        const grad = ctx.createRadialGradient(glowX, glowY, 6, glowX, glowY, radius)
+        grad.addColorStop(0, 'rgba(255, 224, 152, ' + (0.42 * timeInfo.lampGlow).toFixed(3) + ')')
+        grad.addColorStop(1, 'rgba(255, 224, 152, 0)')
+        ctx.fillStyle = grad
+        ctx.fillRect(glowX - radius, glowY - radius, radius * 2, radius * 2)
+      }
+    }
+  }
+
   // 按三个房间的踢脚线裁切墙面，家具、地毯和木地板使用同一透视。
   function drawRoom() {
     const roomDef = rooms[state.room]
@@ -1335,11 +1391,17 @@ function createGame(ctx, images, model, raw, save) {
     ctx.drawImage(room, 0, wall, room.width, seam - wall, 0, start, 390, objects + 0.6)
     drawBoards()
     drawRug()
+    const timeInfo = model.timeInfo(state)
     // 窗外斜照进来的两束光。
+    const beamAlpha = data.sim.enableDayNightLighting
+      ? Math.round(46 * timeInfo.sunbeamAlpha)
+      : 46
+    const beamColor = '#fffae4' + Math.max(0, Math.min(255, beamAlpha)).toString(16).padStart(2, '0')
     for (const x of [285, 363]) {
       polygon([groundPoint(x, 0.07), groundPoint(x + 72, 0.07),
-        groundPoint(x - 76, 0.68), groundPoint(x - 157, 0.68)], '#fffae42e')
+        groundPoint(x - 76, 0.68), groundPoint(x - 157, 0.68)], beamColor)
     }
+    drawDayNightOverlay(timeInfo)
   }
 
   function draw(time) {
@@ -1363,7 +1425,7 @@ function createGame(ctx, images, model, raw, save) {
       if (modal) dialog()
     }
     if (rareBanner && now < rareBanner.end) {
-      const bannerY = top + 76
+      const bannerY = top + 98
       raised(22, bannerY - 20, 346, 40, 20, '#fff3cf', '#c79b4755')
       rect(22, bannerY - 20, 346, 40, 20, '#fff3cf', '#c79b47', 1.5)
       label(rareBanner.text, 195, bannerY + 1, 13, '#6b471b')
@@ -1371,7 +1433,7 @@ function createGame(ctx, images, model, raw, save) {
     if (now < messageEnd) {
       const w = Math.min(366, message.length * 14 + 34)
       const bannerOffset = rareBanner && now < rareBanner.end ? 46 : 0
-      const y = modal ? height - bottom - 25 : top + 82 + bannerOffset
+      const y = modal ? height - bottom - 25 : top + 104 + bannerOffset
       rect(195 - w / 2, y - 18, w, 36, 18, '#655450ee')
       label(message, 195, y, 13, paper)
     }

@@ -38,6 +38,29 @@ const GAME_DATA = {
     energyRecoverFloor: 2.0,
     energyRecoverFurniture: 2.4,
     enableDayNightLighting: false,
+    snackCooldown: 45,
+    dishMaxFood: 95,
+    warmHomeAvgLove: 80,
+    partyFeastDurationMs: 4500,
+    cookDurationMs: 1200,
+    tasteMultipliers: {
+      favorite: { id: 'favorite', label: '最爱', icon: '💖', loveMult: 1.6, bondMult: 1.8, energyBonus: 4, giftReduce: 8, bg: '#fde2e6', border: '#d97a8c', text: '#8f3045' },
+      like: { id: 'like', label: '喜欢', icon: '💛', loveMult: 1.25, bondMult: 1.35, energyBonus: 0, giftReduce: 0, bg: '#fdf2cf', border: '#cfa24d', text: '#7d561b' },
+      neutral: { id: 'neutral', label: '普通', icon: '🤍', loveMult: 1.0, bondMult: 1.0, energyBonus: 0, giftReduce: 0, bg: '#f5efe6', border: '#c7b3a1', text: '#6a584f' },
+      dislike: { id: 'dislike', label: '挑嘴', icon: '💦', fixedLove: 2, fixedBond: 1, energyBonus: 0, giftReduce: 0, bg: '#e3eff6', border: '#8cb1c8', text: '#42667d' }
+    },
+    tasteMilestones: {
+      firstFav: { coins: 8, bond: 8 },
+      halfSnack: { count: 5, coins: 10, bond: 6 },
+      allSnack: { count: 10, coins: 25, bond: 12 },
+      halfDish: { count: 5, coins: 10, bond: 6 },
+      allDish: { count: 9, coins: 25, bond: 12 }
+    },
+    recipeMilestones: [
+      { count: 3, coins: 10 },
+      { count: 6, coins: 20 },
+      { count: 9, coins: 35 }
+    ],
     stages: [
       { name: '幼年', minAge: 0, growth: 1 },
       { name: '少年', minAge: 300, growth: 1.08 },
@@ -188,6 +211,164 @@ const GAME_DATA = {
       { id: 'small', name: '小袋粮', amount: 12, price: 3, icon: 0 },
       { id: 'family', name: '家庭装', amount: 40, price: 10, icon: 0 }
     ]
+  },
+
+  snackTiers: [
+    { tier: 1, name: '街角小零嘴', loveRequired: 0, desc: '单鼠开局立即可买可逗鼠' },
+    { tier: 2, name: '暖心果蔬铺', loveRequired: 85, desc: '单鼠好感里程碑永久解锁' },
+    { tier: 3, name: '营养蛋白坊', loveRequired: 165, desc: '双鼠悉心照料永久解锁' },
+    { tier: 4, name: '鲜萃冻干馆', loveRequired: 255, desc: '三鼠温馨家园永久解锁' },
+    { tier: 5, name: '鼠界米其林', loveRequired: 345, desc: '四鼠大家庭巅峰永久解锁' }
+  ],
+
+  snacks: {
+    sunflower: {
+      id: 'sunflower', tier: 1, name: '原味葵花籽', shortName: '葵花籽', price: 3,
+      tags: ['香脆', '坚果'], food: 4, love: 5, bond: 2, health: 0, energy: 0, giftReduce: 0,
+      desc: '入门耐嗑小零嘴'
+    },
+    oats: {
+      id: 'oats', tier: 1, name: '酥脆燕麦片', shortName: '燕麦片', price: 4,
+      tags: ['谷物', '清甜'], food: 5, love: 5, bond: 2, health: 1, energy: 0, giftReduce: 0,
+      desc: '温和易消化，健康+1'
+    },
+    appleCrisp: {
+      id: 'appleCrisp', tier: 2, name: '脆甜苹果干', shortName: '苹果干', price: 6,
+      tags: ['香脆', '果香'], food: 5, love: 7, bond: 3, health: 2, energy: 0, giftReduce: 0,
+      desc: '果香脆甜，健康+2'
+    },
+    yogurtDrop: {
+      id: 'yogurtDrop', tier: 2, name: '奶香酸奶豆', shortName: '酸奶豆', price: 7,
+      tags: ['软糯', '奶甜'], food: 4, love: 8, bond: 3, health: 0, energy: 0, giftReduce: 0,
+      desc: '安抚情绪极佳'
+    },
+    eggYolk: {
+      id: 'eggYolk', tier: 3, name: '黄金熟蛋黄', shortName: '熟蛋黄', price: 10,
+      tags: ['软糯', '咸香'], food: 8, love: 9, bond: 4, health: 4, energy: 0, giftReduce: 0,
+      desc: '松软营养，健康+4'
+    },
+    cheeseCube: {
+      id: 'cheeseCube', tier: 3, name: '切达奶酪丁', shortName: '奶酪丁', price: 11,
+      tags: ['咸香', '奶甜'], food: 7, love: 10, bond: 5, health: 0, energy: 0, giftReduce: 6,
+      desc: '产便等待缩短 6s'
+    },
+    chickenFreeze: {
+      id: 'chickenFreeze', tier: 4, name: '冻干鸡肉粒', shortName: '鸡肉冻干', price: 14,
+      tags: ['咸香', '肉香'], food: 9, love: 12, bond: 6, health: 5, energy: 6, giftReduce: 0,
+      desc: '健康+5、精力+6'
+    },
+    strawberryFreeze: {
+      id: 'strawberryFreeze', tier: 4, name: '冻干草莓粒', shortName: '草莓冻干', price: 15,
+      tags: ['香脆', '果香'], food: 6, love: 13, bond: 6, health: 0, energy: 0, giftReduce: 0,
+      rareBoost: { mult: 1.8, seconds: 60 },
+      desc: '60s内稀有行为权重×1.8'
+    },
+    trufflePuff: {
+      id: 'trufflePuff', tier: 5, name: '松露芝士泡芙', shortName: '松露泡芙', price: 20,
+      tags: ['软糯', '奶甜'], food: 8, love: 16, bond: 9, health: 6, energy: 0, giftReduce: 10,
+      triggerRareOnLike: true,
+      desc: '健康+6、产便-10s、爱吃易出稀有'
+    },
+    cheesePlatter: {
+      id: 'cheesePlatter', tier: 5, name: '星光零食拼盘', shortName: '星光拼盘', price: 28,
+      tags: ['豪华', '综合'], food: 8, love: 12, bond: 6, health: 0, energy: 0, giftReduce: 0,
+      party: true, noDislike: true,
+      desc: '放地板全房清醒鼠围圈共享'
+    }
+  },
+
+  ingredients: {
+    egg: { id: 'egg', name: '土鸡蛋', shortName: '鸡蛋', price: 3, tags: ['蛋白', '软嫩'] },
+    lettuce: { id: 'lettuce', name: '鲜脆生菜', shortName: '生菜', price: 2, tags: ['绿叶', '清爽'] },
+    sweetPotato: { id: 'sweetPotato', name: '蜜烤红薯', shortName: '红薯', price: 3, tags: ['根茎', '香甜'] },
+    broccoli: { id: 'broccoli', name: '翠绿西兰花', shortName: '西兰花', price: 3, tags: ['绿蔬', '营养'] },
+    corn: { id: 'corn', name: '甜嫩玉米粒', shortName: '玉米', price: 2, tags: ['谷蔬', '清甜'] },
+    chicken: { id: 'chicken', name: '鲜鸡胸肉', shortName: '鸡胸肉', price: 4, tags: ['肉类', '高蛋白'] },
+    cheese: { id: 'cheese', name: '鲜切达乳酪', shortName: '乳酪', price: 4, tags: ['乳品', '咸香'] },
+    oatFlour: { id: 'oatFlour', name: '全麦燕麦粉', shortName: '燕麦粉', price: 2, tags: ['谷物', '烘焙'] }
+  },
+
+  dishes: {
+    eggSalad: {
+      id: 'eggSalad', name: '鸡蛋沙拉', shortName: '鸡蛋沙拉',
+      recipe: ['egg', 'lettuce'], tags: ['清爽', '蛋香'],
+      food: 20, health: 6, love: 7, bond: 3, energy: 0, giftReduce: 0,
+      desc: '经典轻食，清肠助消化'
+    },
+    cornCheese: {
+      id: 'cornCheese', name: '芝士焗玉米', shortName: '芝士玉米',
+      recipe: ['corn', 'cheese'], tags: ['咸香', '奶甜'],
+      food: 22, health: 5, love: 9, bond: 4, energy: 0, giftReduce: 5,
+      desc: '香甜浓郁，产便等待-5s'
+    },
+    sweetPotatoCake: {
+      id: 'sweetPotatoCake', name: '红薯燕麦小饼', shortName: '红薯小饼',
+      recipe: ['sweetPotato', 'oatFlour'], tags: ['谷物', '软甜'],
+      food: 24, health: 6, love: 8, bond: 3, energy: 4, giftReduce: 0,
+      desc: '扎实顶饱，精力+4'
+    },
+    broccoliChicken: {
+      id: 'broccoliChicken', name: '西兰花嫩鸡胸', shortName: '嫩鸡胸',
+      recipe: ['broccoli', 'chicken'], tags: ['鲜香', '高蛋白'],
+      food: 25, health: 8, love: 9, bond: 4, energy: 0, giftReduce: 0,
+      desc: '健身高蛋白，大幅回健康'
+    },
+    chickenCustard: {
+      id: 'chickenCustard', name: '滑嫩鸡肉蒸蛋', shortName: '鸡肉蒸蛋',
+      recipe: ['egg', 'chicken'], tags: ['软嫩', '肉香'],
+      food: 24, health: 9, love: 10, bond: 5, energy: 0, giftReduce: 0,
+      desc: '温润滋补，生病虚弱首选'
+    },
+    superVeggieSalad: {
+      id: 'superVeggieSalad', name: '超级蔬菜沙拉', shortName: '蔬菜沙拉',
+      recipe: ['sweetPotato', 'broccoli', 'corn'], tags: ['鲜脆', '蔬果'],
+      food: 30, health: 11, love: 11, bond: 5, energy: 0, giftReduce: 0,
+      desc: '维他命满满，全能健康大餐'
+    },
+    proteinBento: {
+      id: 'proteinBento', name: '元气营养便当', shortName: '营养便当',
+      recipe: ['egg', 'chicken', 'broccoli'], tags: ['鲜香', '丰盛'],
+      food: 34, health: 12, love: 13, bond: 6, energy: 8, giftReduce: 6,
+      desc: '精力+8、产便等待-6s'
+    },
+    goldenCheeseBake: {
+      id: 'goldenCheeseBake', name: '黄金芝士烤薯盅', shortName: '芝士薯盅',
+      recipe: ['sweetPotato', 'corn', 'cheese'], tags: ['软糯', '奶甜'],
+      food: 32, health: 8, love: 14, bond: 7, energy: 0, giftReduce: 8,
+      desc: '产便等待-8s，幸福感极强'
+    },
+    deluxeRatFeast: {
+      id: 'deluxeRatFeast', name: '鲜食营养拼盘', shortName: '鲜食拼盘',
+      recipe: ['chicken', 'egg', 'lettuce'], tags: ['鲜爽', '丰盛'],
+      food: 32, health: 10, love: 13, bond: 6, energy: 0, giftReduce: 0,
+      rareBoost: { mult: 1.5, seconds: 45 },
+      desc: '45s内稀有行为权重×1.5'
+    },
+    homeMix: {
+      id: 'homeMix', name: '家常小拌菜', shortName: '小拌菜',
+      recipe: null, fallback: true, tags: ['家常', '综合'],
+      food: 18, health: 4, love: 5, bond: 2, energy: 0, giftReduce: 0,
+      desc: '零失败保底，同样可喂可探索喜好'
+    }
+  },
+
+  appetiteArchetypes: {
+    foodie: {
+      id: 'foodie', name: '贪吃小馋猫', prob: 0.25,
+      weights: { favorite: 0.28, like: 0.47, neutral: 0.20, dislike: 0.05 }
+    },
+    balanced: {
+      id: 'balanced', name: '随和干饭派', prob: 0.40,
+      weights: { favorite: 0.18, like: 0.32, neutral: 0.36, dislike: 0.14 }
+    },
+    picky: {
+      id: 'picky', name: '傲娇挑食怪', prob: 0.25,
+      weights: { favorite: 0.14, like: 0.18, neutral: 0.28, dislike: 0.40 }
+    },
+    gourmet: {
+      id: 'gourmet', name: '高冷美食家', prob: 0.10,
+      weights: { favorite: 0.16, like: 0.10, neutral: 0.20, dislike: 0.54 }
+    }
   },
 
   rooms: [
@@ -543,6 +724,26 @@ const GAME_DATA = {
     use_litter: {
       id: 'use_litter', name: '上厕所', layer: 'common', priority: 88, baseWeight: 0, cooldown: 0, duration: 1500, energyRate: -0.5,
       hint: '拥有未满的厕所时，鼠鼠会自觉走过去拉便便'
+    },
+    hand_feed_snack: {
+      id: 'hand_feed_snack', name: '手喂零食', layer: 'common', priority: 92, baseWeight: 0, cooldown: 0, duration: 2400, energyRate: -0.3,
+      hint: '捧着主人亲手喂的小零食开心咀嚼'
+    },
+    hand_feed_dish: {
+      id: 'hand_feed_dish', name: '吃手作鲜食', layer: 'common', priority: 92, baseWeight: 0, cooldown: 0, duration: 2800, energyRate: -0.3,
+      hint: '大口品尝主人刚出锅的鲜食大餐'
+    },
+    snack_beg: {
+      id: 'snack_beg', name: '闻香求喂', layer: 'common', priority: 68, baseWeight: 0, cooldown: 0, duration: 3600, energyRate: -0.4,
+      hint: '闻到香喷喷的零食或饭菜小跑过来求投喂'
+    },
+    party_feast: {
+      id: 'party_feast', name: '零食派对', layer: 'common', priority: 93, baseWeight: 0, cooldown: 0, duration: 4500, energyRate: -0.3,
+      hint: '和小伙伴们围圈共享星光零食拼盘'
+    },
+    change_room: {
+      id: 'change_room', name: '串门走动', layer: 'common', priority: 35, baseWeight: 0.42, cooldown: 35, duration: 120, energyRate: -0.5,
+      hint: '自己从门边走到其他已解锁的房间逛逛或找盆'
     },
     patrol: {
       id: 'patrol', name: '自由漫步', layer: 'common', priority: 10, baseWeight: 1, cooldown: 0, duration: 4000, energyRate: -0.5,

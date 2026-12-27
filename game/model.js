@@ -115,7 +115,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
         if (floor.layout) delete floor.layout[id]
         state.rats.forEach((pet, index) => {
           const route = journeys.get(pet)
-          if (route && route.targetId === id) clearJourney(state, index, time, 600)
+          if (route && route.room === roomIndex && route.targetId === id) clearJourney(state, index, time, 600)
         })
       }
       return remaining
@@ -126,10 +126,11 @@ function createModel(injectedData, injectedBehaviorFactory) {
 
   function roomComfort(state, roomIndex = state.room) {
     const room = rooms[roomIndex]
+    const stored = state.storedFurniture || {}
     let total = 0
     for (const id of room.furniture) {
       const def = items[id]
-      if (def && def.comfort && id in state.owned) total += def.comfort
+      if (def && def.comfort && id in state.owned && !stored[id]) total += def.comfort
     }
     const giftReduce = Math.min(
       data.sim.maxComfortGiftReduce,
@@ -140,16 +141,71 @@ function createModel(injectedData, injectedBehaviorFactory) {
 
   function roomPieces(state, index = state.room) {
     const room = rooms[index]
+    const stored = state.storedFurniture || {}
     const list = room.decor.concat(room.furniture.filter(id =>
-      items[id].shared ? sharedRoom(state, id) === index : id in state.owned))
+      items[id].shared ? sharedRoom(state, id) === index : (id in state.owned && !stored[id])))
     for (const id of data.economy.toyShopItems) {
-      if (items[id] && items[id].shared && !list.includes(id) && sharedRoom(state, id) === index) {
+      if (items[id] && items[id].shared && !stored[id] && !list.includes(id) && sharedRoom(state, id) === index) {
         list.push(id)
       }
     }
     const props = (state.floors[index] && state.floors[index].props) || {}
     for (const instanceId of Object.keys(props)) list.push(instanceId)
     return list
+  }
+
+  function furnitureRoom(id) {
+    const type = baseType(id)
+    const def = items[type]
+    if (!def || def.shared || def.repeatable) return -1
+    return rooms.findIndex(room => room.furniture.includes(type))
+  }
+
+  function isCoreFurniture(id) {
+    const type = baseType(id)
+    return rooms.some(room => room.furniture[0] === type)
+  }
+
+  function canStorePiece(state, id) {
+    const type = baseType(id)
+    const def = items[type]
+    if (!def) return { ok: false, reason: '房间固定装饰不可收纳' }
+    if (def.bowl || def.litter) return { ok: false, reason: def.name + '是必备容器，不可收纳' }
+    if (isCoreFurniture(type)) return { ok: false, reason: def.name + '是房间初始核心家具，不可收纳' }
+    if (def.repeatable) {
+      const floor = state.floors[state.room]
+      if (!floor || !floor.props || !(id in floor.props)) return { ok: false, reason: '当前房间未找到该道具' }
+      return { ok: true, bucket: 'misc' }
+    }
+    if (!(type in state.owned)) return { ok: false, reason: '尚未拥有该家具' }
+    if (state.storedFurniture && state.storedFurniture[type]) return { ok: false, reason: '已在仓库中' }
+    return { ok: true, bucket: 'furniture' }
+  }
+
+  function storePiece(state, id, roomIndex = state.room, time = state.time) {
+    const check = canStorePiece(state, id)
+    if (!check.ok) return check
+    const type = baseType(id)
+    const floor = state.floors[roomIndex]
+    if (!floor) return { ok: false, reason: '房间不存在' }
+    if (check.bucket === 'misc') {
+      delete floor.props[id]
+      if (floor.layout) delete floor.layout[id]
+      if (!state.miscStock) state.miscStock = {}
+      state.miscStock[type] = (state.miscStock[type] || 0) + 1
+    } else {
+      if (!state.storedFurniture) state.storedFurniture = {}
+      state.storedFurniture[type] = 1
+      if (floor.layout) delete floor.layout[type]
+    }
+    state.rats.forEach((pet, index) => {
+      const route = journeys.get(pet)
+      if (!route || route.room !== roomIndex) return
+      if ((route.rest && route.rest.id === id) || route.targetId === id) {
+        clearJourney(state, index, time, 600)
+      }
+    })
+    return { ok: true, bucket: check.bucket, id, type, name: pieceName(id) }
   }
 
   function boundPosition(id, x, depth, turn = 0) {
@@ -188,10 +244,10 @@ function createModel(injectedData, injectedBehaviorFactory) {
     return nearest
   }
 
-  function layoutFor(state) {
-    const stored = state.floors[state.room].layout || {}
+  function layoutFor(state, roomIndex = state.room) {
+    const stored = (state.floors[roomIndex] && state.floors[roomIndex].layout) || {}
     const layout = {}
-    for (const id of roomPieces(state)) {
+    for (const id of roomPieces(state, roomIndex)) {
       const pos = stored[id]
       if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.depth)) {
         layout[id] = boundPosition(id, pos.x, pos.depth, pos.turn)
@@ -223,10 +279,14 @@ function createModel(injectedData, injectedBehaviorFactory) {
     floor.layout = layout
   }
 
-  function commitLayout(state, layout, purchase, time = state.time) {
+  function commitLayout(state, layout, purchase, time = state.time, options = null) {
     const ids = roomPieces(state)
+    const fromStorage = options && options.fromStorage ? options.fromStorage : null
+    if (purchase && fromStorage) return false
     const purchaseType = purchase ? baseType(purchase) : null
     const purchaseDef = purchaseType ? items[purchaseType] : null
+    const storageType = fromStorage ? baseType(fromStorage) : null
+    const storageDef = storageType ? items[storageType] : null
     if (purchase) {
       if (!purchaseDef) return false
       if (purchaseDef.repeatable) {
@@ -238,6 +298,19 @@ function createModel(injectedData, injectedBehaviorFactory) {
         if (purchase in state.owned || !rooms[state.room].furniture.includes(purchase)) return false
       }
       ids.push(purchase)
+    }
+    if (fromStorage) {
+      if (!storageDef) return false
+      if (storageDef.repeatable) {
+        const existingProps = (state.floors[state.room] && state.floors[state.room].props) || {}
+        const count = (state.miscStock && state.miscStock[storageType]) || 0
+        if (count <= 0 || fromStorage in existingProps || roomPropCount(state) >= data.sim.maxRoomProps) return false
+      } else {
+        const storedCount = (state.storedFurniture && state.storedFurniture[fromStorage]) || 0
+        if (storedCount <= 0 || !(fromStorage in state.owned)) return false
+        if (!storageDef.shared && !rooms[state.room].furniture.includes(fromStorage)) return false
+      }
+      ids.push(fromStorage)
     }
     const checked = {}
     for (const id of ids) {
@@ -260,9 +333,23 @@ function createModel(injectedData, injectedBehaviorFactory) {
         return false
       }
     }
+    if (fromStorage) {
+      if (storageDef.repeatable) {
+        state.miscStock[storageType] = Math.max(0, (state.miscStock[storageType] || 0) - 1)
+        if (!state.miscStock[storageType]) delete state.miscStock[storageType]
+        const floor = state.floors[state.room]
+        if (!floor.props) floor.props = {}
+        floor.props[fromStorage] = storageDef.durability
+        const seq = Number(fromStorage.split('#')[1])
+        state.nextPropId = Math.max((state.nextPropId || 1) + 1, Number.isSafeInteger(seq) ? seq + 1 : 1)
+      } else {
+        delete state.storedFurniture[fromStorage]
+      }
+    }
     state.floors[state.room].layout = checked
     state.rats.forEach((pet, index) => {
       const route = journeys.get(pet)
+      if (route && route.room !== state.room) return
       if (route && route.rest) {
         const { id, pos } = route.rest
         const next = checked[id]
@@ -276,6 +363,15 @@ function createModel(injectedData, injectedBehaviorFactory) {
         return
       }
       if (route && route.targetId && !route.kind) {
+        if (route.behavior === 'use_litter') {
+          const next = checked.litterBox
+          if (!next) {
+            clearJourney(state, index, time, 600)
+          } else if (!route.targetPos || next.x !== route.targetPos.x || next.depth !== route.targetPos.depth || next.turn !== route.targetPos.turn) {
+            behaviorEngine.startLitterUse(state, index, time, checked, route.dropKind || 'dirt')
+          }
+          return
+        }
         const next = checked[route.targetId]
         const targetPos = route.targetPos
         if (!next || (targetPos && (next.x !== targetPos.x || next.depth !== targetPos.depth || next.turn !== targetPos.turn))) {
@@ -301,6 +397,153 @@ function createModel(injectedData, injectedBehaviorFactory) {
   const litterCaps = data.economy.litter.caps
   const litterCosts = data.economy.litter.upgradeCosts
   const clamp = value => Math.max(0, Math.min(100, value))
+  const snackIds = Object.keys(data.snacks || {})
+  const ingredientIds = Object.keys(data.ingredients || {})
+  const dishIds = Object.keys(data.dishes || {})
+  const signatureDishIds = dishIds.filter(id => !data.dishes[id].fallback)
+  const tasteKeys = ['favorite', 'like', 'neutral', 'dislike']
+  const recipeLookup = {}
+  for (const id of signatureDishIds) {
+    const key = data.dishes[id].recipe.slice().sort().join('+')
+    recipeLookup[key] = id
+  }
+
+  function rollFromWeights(weightMap, random = Math.random) {
+    const entries = Object.entries(weightMap)
+    const total = entries.reduce((sum, [, w]) => sum + w, 0)
+    let roll = random() * total
+    for (const [key, w] of entries) {
+      roll -= w
+      if (roll <= 0) return key
+    }
+    return entries[entries.length - 1][0]
+  }
+
+  function pickAppetiteArchetype(primaryTrait, random = Math.random) {
+    const probs = {}
+    for (const [id, def] of Object.entries(data.appetiteArchetypes)) probs[id] = def.prob
+    if (primaryTrait === 'affectionate' || primaryTrait === 'brave') {
+      probs.foodie += 0.06
+      probs.picky = Math.max(0.05, probs.picky - 0.04)
+      probs.gourmet = Math.max(0.04, probs.gourmet - 0.02)
+    } else if (primaryTrait === 'timid' || primaryTrait === 'smart') {
+      probs.foodie = Math.max(0.08, probs.foodie - 0.06)
+      probs.picky += 0.04
+      probs.gourmet += 0.02
+    }
+    return rollFromWeights(probs, random)
+  }
+
+  function enforceTasteGuarantees(snackTastes, dishTastes, random = Math.random) {
+    if (snackTastes.cheesePlatter === 'dislike') snackTastes.cheesePlatter = 'neutral'
+    if (snackIds.length && !snackIds.some(id => snackTastes[id] === 'favorite')) {
+      const pick = snackIds[Math.floor(random() * snackIds.length)]
+      snackTastes[pick] = 'favorite'
+    }
+    if (signatureDishIds.length && !signatureDishIds.some(id => dishTastes[id] === 'favorite')) {
+      const pick = signatureDishIds[Math.floor(random() * signatureDishIds.length)]
+      dishTastes[pick] = 'favorite'
+    }
+  }
+
+  function generateTastes(primaryTrait, random = Math.random) {
+    const appetite = pickAppetiteArchetype(primaryTrait, random)
+    const weights = data.appetiteArchetypes[appetite].weights
+    const snackTastes = {}
+    const dishTastes = {}
+    for (const id of snackIds) {
+      let taste = rollFromWeights(weights, random)
+      if (data.snacks[id].noDislike && taste === 'dislike') taste = 'neutral'
+      snackTastes[id] = taste
+    }
+    for (const id of dishIds) {
+      dishTastes[id] = rollFromWeights(weights, random)
+    }
+    enforceTasteGuarantees(snackTastes, dishTastes, random)
+    return { appetite, snackTastes, dishTastes }
+  }
+
+  function inheritTastes(parentA, parentB, primaryTrait, random = Math.random) {
+    const rollArch = random()
+    const appetite = rollArch < 0.4 && parentA && data.appetiteArchetypes[parentA.appetite]
+      ? parentA.appetite
+      : rollArch < 0.8 && parentB && data.appetiteArchetypes[parentB.appetite]
+        ? parentB.appetite
+        : pickAppetiteArchetype(primaryTrait, random)
+    const weights = data.appetiteArchetypes[appetite].weights
+    const snackTastes = {}
+    const dishTastes = {}
+    for (const id of snackIds) {
+      const r = random()
+      let taste = r < 0.35 && parentA && parentA.snackTastes && parentA.snackTastes[id]
+        ? parentA.snackTastes[id]
+        : r < 0.7 && parentB && parentB.snackTastes && parentB.snackTastes[id]
+          ? parentB.snackTastes[id]
+          : rollFromWeights(weights, random)
+      if (data.snacks[id].noDislike && taste === 'dislike') taste = 'neutral'
+      snackTastes[id] = taste
+    }
+    for (const id of dishIds) {
+      const r = random()
+      dishTastes[id] = r < 0.35 && parentA && parentA.dishTastes && parentA.dishTastes[id]
+        ? parentA.dishTastes[id]
+        : r < 0.7 && parentB && parentB.dishTastes && parentB.dishTastes[id]
+          ? parentB.dishTastes[id]
+          : rollFromWeights(weights, random)
+    }
+    enforceTasteGuarantees(snackTastes, dishTastes, random)
+    return { appetite, snackTastes, dishTastes }
+  }
+
+  function defaultTasteRewarded() {
+    return { firstFav: false, halfSnack: false, allSnack: false, halfDish: false, allDish: false }
+  }
+
+  function computeTotalLove(s) {
+    if (!s || !Array.isArray(s.rats)) return 0
+    return Math.round(s.rats.reduce((sum, pet) => sum + (pet.love || 0), 0))
+  }
+
+  function tierForLove(loveValue) {
+    let highest = 1
+    for (const entry of data.snackTiers) {
+      if (loveValue >= entry.loveRequired) highest = Math.max(highest, entry.tier)
+    }
+    return highest
+  }
+
+  function totalLoveInfo(s) {
+    const current = computeTotalLove(s)
+    const count = (s && Array.isArray(s.rats) && s.rats.length) || 1
+    const avg = current / count
+    const peak = Math.max(s && Number.isFinite(s.peakTotalLove) ? s.peakTotalLove : 0, current)
+    const tier = Math.max(1, Math.min(5, (s && s.unlockedSnackTier) || 1))
+    const nextTier = data.snackTiers.find(entry => entry.tier === tier + 1) || null
+    const warmBonus = avg >= (data.sim.warmHomeAvgLove || 80)
+    return { current, avg, peak, tier, nextTier, warmBonus }
+  }
+
+  function syncLoveProgress(s) {
+    if (!s) return null
+    const current = computeTotalLove(s)
+    if (!Number.isFinite(s.peakTotalLove) || current > s.peakTotalLove) {
+      s.peakTotalLove = current
+    }
+    const prevTier = Number.isInteger(s.unlockedSnackTier) && s.unlockedSnackTier >= 1 ? s.unlockedSnackTier : 1
+    const reached = tierForLove(s.peakTotalLove)
+    if (reached > prevTier) {
+      s.unlockedSnackTier = reached
+      const tierDef = data.snackTiers.find(entry => entry.tier === reached)
+      return {
+        kind: 'snack_tier_unlock',
+        tier: reached,
+        tierName: tierDef ? tierDef.name : 'Lv.' + reached,
+        loveRequired: tierDef ? tierDef.loveRequired : 0
+      }
+    }
+    s.unlockedSnackTier = prevTier
+    return null
+  }
 
   function litterCount(s) {
     if (!s || !s.litter) return 0
@@ -341,9 +584,13 @@ function createModel(injectedData, injectedBehaviorFactory) {
     }
   }
 
-  function newRat(starterIndex, id = 'rat_1', overrides = null) {
+  function newRat(starterIndex, id = 'rat_1', overrides = null, random = Math.random) {
     const starter = data.starters[starterIndex] || data.starters[0]
     const genes = cloneGenes(starter)
+    const primaryTrait = (overrides && overrides.traits && overrides.traits.primary) || genes.traits.primary
+    const tasteProfile = (overrides && overrides.snackTastes && overrides.dishTastes && overrides.appetite)
+      ? null
+      : generateTastes(primaryTrait, random)
     const base = {
       id,
       kind: starter.coat,
@@ -351,11 +598,19 @@ function createModel(injectedData, injectedBehaviorFactory) {
       starter: starter.starterId,
       name: starter.name,
       gender: starter.gender,
+      room: 0,
       generation: 0,
       parents: null,
       traits: genes.traits,
       behaviorGenes: genes.behaviorGenes,
       discovered: [],
+      appetite: tasteProfile ? tasteProfile.appetite : 'balanced',
+      snackTastes: tasteProfile ? tasteProfile.snackTastes : {},
+      dishTastes: tasteProfile ? tasteProfile.dishTastes : {},
+      snackDiscovered: [],
+      dishDiscovered: [],
+      snackTimer: 0,
+      tasteRewarded: defaultTasteRewarded(),
       bond: 0,
       age: 0,
       food: 72,
@@ -463,7 +718,16 @@ function createModel(injectedData, injectedBehaviorFactory) {
       owned: { sofa: 1 },
       foodStock: 0,
       bowls: { food: { level: 1, amount: 0 }, water: { level: 1, amount: 0 } },
-      litter: { level: 1, dirt: 0, rewards: 0 }
+      litter: { level: 1, dirt: 0, rewards: 0 },
+      snacks: {},
+      ingredients: {},
+      dishes: {},
+      storedFurniture: {},
+      miscStock: {},
+      recipesUnlocked: [],
+      recipeMilestones: [],
+      peakTotalLove: 55,
+      unlockedSnackTier: 1
     }
   }
 
@@ -474,13 +738,20 @@ function createModel(injectedData, injectedBehaviorFactory) {
     state.coins -= adoptionCost
     const id = 'rat_' + state.nextRatId++
     const nextIndex = state.rats.length
-    state.rats.push(newRat(starterIndex, id, { energy: defaultEnergyForIndex(nextIndex) }))
+    state.rats.push(newRat(starterIndex, id, { room: state.room, energy: defaultEnergyForIndex(nextIndex) }))
     state.active = state.rats.length - 1
+    syncLoveProgress(state)
     return true
   }
 
   function validTraitId(id) {
     return typeof id === 'string' && Boolean(data.traits[id])
+  }
+
+  function validStockMap(obj, allowedKeys) {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false
+    return Object.keys(obj).every(key =>
+      allowedKeys.includes(key) && Number.isSafeInteger(obj[key]) && obj[key] >= 0)
   }
 
   function validRat(pet) {
@@ -491,6 +762,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
       pet.kind === pet.coat &&
       (pet.starter === null || (Number.isInteger(pet.starter) && Boolean(data.starters[pet.starter]))) &&
       (pet.gender === 'F' || pet.gender === 'M') &&
+      Number.isInteger(pet.room) && pet.room >= 0 && pet.room < rooms.length &&
       Number.isSafeInteger(pet.generation) && pet.generation >= 0 &&
       (pet.parents === null || (Array.isArray(pet.parents) && pet.parents.length === 2)) &&
       pet.traits && validTraitId(pet.traits.primary) &&
@@ -503,11 +775,64 @@ function createModel(injectedData, injectedBehaviorFactory) {
       pet.behaviorGenes.rareAptitudes.every(id => Boolean(data.behaviors[id])) &&
       Array.isArray(pet.discovered) &&
       pet.discovered.every(id => Boolean(data.behaviors[id])) &&
-      ['age', 'bond', 'petTimer', 'giftTimer', 'foodTimer', 'waterTimer'].every(
+      typeof pet.appetite === 'string' && Boolean(data.appetiteArchetypes[pet.appetite]) &&
+      pet.snackTastes && typeof pet.snackTastes === 'object' &&
+      snackIds.every(id => tasteKeys.includes(pet.snackTastes[id])) &&
+      pet.dishTastes && typeof pet.dishTastes === 'object' &&
+      dishIds.every(id => tasteKeys.includes(pet.dishTastes[id])) &&
+      Array.isArray(pet.snackDiscovered) && pet.snackDiscovered.every(id => Boolean(data.snacks[id])) &&
+      Array.isArray(pet.dishDiscovered) && pet.dishDiscovered.every(id => Boolean(data.dishes[id])) &&
+      pet.tasteRewarded && typeof pet.tasteRewarded === 'object' &&
+      ['firstFav', 'halfSnack', 'allSnack', 'halfDish', 'allDish'].every(key => typeof pet.tasteRewarded[key] === 'boolean') &&
+      ['age', 'bond', 'petTimer', 'giftTimer', 'foodTimer', 'waterTimer', 'snackTimer'].every(
         key => Number.isSafeInteger(pet[key]) && pet[key] >= 0) &&
       Number.isFinite(pet.energy) && clamp(pet.energy) === pet.energy &&
       data.stats.every(stat => Number.isFinite(pet[stat.key]) && clamp(pet[stat.key]) === pet[stat.key]) &&
       !('caged' in pet) && !('play' in pet)
+  }
+
+  function ensureRatTasteFields(pet) {
+    if (!pet) return
+    const primaryTrait = pet.traits && pet.traits.primary
+    const generated = generateTastes(primaryTrait)
+    if (!pet.appetite || !data.appetiteArchetypes[pet.appetite]) {
+      pet.appetite = generated.appetite
+    }
+    const weights = data.appetiteArchetypes[pet.appetite].weights
+    if (!pet.snackTastes || typeof pet.snackTastes !== 'object') {
+      pet.snackTastes = generated.snackTastes
+    } else {
+      for (const id of snackIds) {
+        if (!tasteKeys.includes(pet.snackTastes[id])) {
+          pet.snackTastes[id] = rollFromWeights(weights)
+        }
+      }
+    }
+    if (!pet.dishTastes || typeof pet.dishTastes !== 'object') {
+      pet.dishTastes = generated.dishTastes
+    } else {
+      for (const id of dishIds) {
+        if (!tasteKeys.includes(pet.dishTastes[id])) {
+          pet.dishTastes[id] = rollFromWeights(weights)
+        }
+      }
+    }
+    enforceTasteGuarantees(pet.snackTastes, pet.dishTastes)
+    pet.snackDiscovered = Array.isArray(pet.snackDiscovered)
+      ? Array.from(new Set(pet.snackDiscovered.filter(id => Boolean(data.snacks[id]))))
+      : []
+    pet.dishDiscovered = Array.isArray(pet.dishDiscovered)
+      ? Array.from(new Set(pet.dishDiscovered.filter(id => Boolean(data.dishes[id]))))
+      : []
+    if (!Number.isSafeInteger(pet.snackTimer) || pet.snackTimer < 0) pet.snackTimer = 0
+    const tr = pet.tasteRewarded && typeof pet.tasteRewarded === 'object' ? pet.tasteRewarded : {}
+    pet.tasteRewarded = {
+      firstFav: Boolean(tr.firstFav),
+      halfSnack: Boolean(tr.halfSnack),
+      allSnack: Boolean(tr.allSnack),
+      halfDish: Boolean(tr.halfDish),
+      allDish: Boolean(tr.allDish)
+    }
   }
 
   function upgradeRatToV4(pet, index) {
@@ -520,6 +845,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     if (pet.starter === undefined) pet.starter = starter.starterId
     if (typeof pet.name !== 'string' || !pet.name) pet.name = starter.name
     if (pet.gender !== 'F' && pet.gender !== 'M') pet.gender = starter.gender
+    if (!Number.isInteger(pet.room) || pet.room < 0 || pet.room >= rooms.length) pet.room = 0
     if (!Number.isSafeInteger(pet.generation) || pet.generation < 0) pet.generation = 0
     if (pet.parents === undefined) pet.parents = null
     if (!Number.isSafeInteger(pet.bond) || pet.bond < 0) {
@@ -533,6 +859,18 @@ function createModel(injectedData, injectedBehaviorFactory) {
     if (pet.foodTimer === undefined) pet.foodTimer = 0
     if (pet.waterTimer === undefined) pet.waterTimer = 0
     if (!Number.isFinite(pet.energy)) pet.energy = defaultEnergyForIndex(index)
+    ensureRatTasteFields(pet)
+  }
+
+  function cleanStockMap(raw, allowedKeys) {
+    const result = {}
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return result
+    for (const key of Object.keys(raw)) {
+      if (allowedKeys.includes(key) && Number.isSafeInteger(raw[key]) && raw[key] > 0) {
+        result[key] = raw[key]
+      }
+    }
+    return result
   }
 
   function validSpot(spot) {
@@ -607,7 +945,12 @@ function createModel(injectedData, injectedBehaviorFactory) {
           saved.litter = { level: 1, dirt: 0, rewards: 0 }
         }
         if (Array.isArray(saved.rats)) {
+          const fallbackRoom = Number.isInteger(saved.room) && saved.room >= 0 && saved.room < (saved.unlocked || 1)
+            ? saved.room : 0
           saved.rats.forEach((pet, index) => {
+            if (pet && (!Number.isInteger(pet.room) || pet.room < 0 || pet.room >= (saved.unlocked || 1))) {
+              pet.room = fallbackRoom
+            }
             if (pet && !Number.isFinite(pet.energy)) {
               pet.energy = defaultEnergyForIndex(index)
             } else if (pet) {
@@ -624,6 +967,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
                 pet.behaviorGenes.rareAptitudes = pet.behaviorGenes.rareAptitudes.filter(id => Boolean(data.behaviors[id]))
               }
             }
+            ensureRatTasteFields(pet)
           })
         }
         if (saved.owned && typeof saved.owned === 'object' && !Array.isArray(saved.owned)) {
@@ -633,9 +977,32 @@ function createModel(injectedData, injectedBehaviorFactory) {
             }
           }
         }
+        saved.snacks = cleanStockMap(saved.snacks, snackIds)
+        saved.ingredients = cleanStockMap(saved.ingredients, ingredientIds)
+        saved.dishes = cleanStockMap(saved.dishes, dishIds)
+        const stowableFurnitureIds = Object.keys(items).filter(id =>
+          !items[id].bowl && !items[id].litter && !items[id].repeatable && !isCoreFurniture(id))
+        const repeatableIds = Object.keys(items).filter(id => items[id].repeatable)
+        const hadStoredField = saved.storedFurniture !== undefined
+        saved.storedFurniture = cleanStockMap(saved.storedFurniture, stowableFurnitureIds)
+        saved.miscStock = cleanStockMap(saved.miscStock, repeatableIds)
+        saved.recipesUnlocked = Array.isArray(saved.recipesUnlocked)
+          ? Array.from(new Set(saved.recipesUnlocked.filter(id => signatureDishIds.includes(id))))
+          : []
+        saved.recipeMilestones = Array.isArray(saved.recipeMilestones)
+          ? Array.from(new Set(saved.recipeMilestones.filter(n => [3, 6, 9].includes(n))))
+          : []
+        const currentTotalLove = Array.isArray(saved.rats) ? computeTotalLove(saved) : 55
+        saved.peakTotalLove = Number.isSafeInteger(saved.peakTotalLove) && saved.peakTotalLove >= 0
+          ? Math.max(saved.peakTotalLove, currentTotalLove)
+          : currentTotalLove
+        const reachedTier = tierForLove(saved.peakTotalLove)
+        saved.unlockedSnackTier = Number.isInteger(saved.unlockedSnackTier) && saved.unlockedSnackTier >= 1 && saved.unlockedSnackTier <= 5
+          ? Math.max(saved.unlockedSnackTier, reachedTier)
+          : reachedTier
         if (Array.isArray(saved.floors)) {
           let maxPropSeq = 0
-          for (const floor of saved.floors) {
+          saved.floors.forEach((floor, roomIdx) => {
             if (floor && floor.props === undefined) floor.props = {}
             if (floor && Number.isInteger(floor.dirt) && Number.isInteger(floor.rewards)) {
               normalizeFloorDrops(floor)
@@ -646,6 +1013,26 @@ function createModel(injectedData, injectedBehaviorFactory) {
                 if (Number.isSafeInteger(seq) && seq > maxPropSeq) maxPropSeq = seq
               }
             }
+            if (floor && floor.layout && typeof floor.layout === 'object') {
+              for (const storedId of Object.keys(saved.storedFurniture)) {
+                delete floor.layout[storedId]
+              }
+              if (!hadStoredField && saved.owned && rooms[roomIdx]) {
+                for (const id of rooms[roomIdx].furniture) {
+                  if (id in saved.owned && stowableFurnitureIds.includes(id) && !(id in floor.layout)) {
+                    saved.storedFurniture[id] = 1
+                  }
+                }
+              }
+            }
+          })
+          if (!hadStoredField && saved.owned && 'ball' in saved.owned) {
+            const ballPlaced = saved.floors.some(f => f && f.layout && f.layout.ball)
+            const anyLayout = saved.floors.some(f => f && f.layout)
+            if (anyLayout && !ballPlaced) saved.storedFurniture.ball = 1
+          }
+          for (const id of Object.keys(saved.storedFurniture)) {
+            if (!saved.owned || !(id in saved.owned)) delete saved.storedFurniture[id]
           }
           if (Number.isSafeInteger(saved.nextPropId) && saved.nextPropId <= maxPropSeq) {
             saved.nextPropId = maxPropSeq + 1
@@ -659,6 +1046,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
           key => Number.isSafeInteger(saved[key]) && saved[key] >= 0) &&
         Array.isArray(saved.rats) && saved.rats.length > 0 && saved.rats.length <= data.sim.maxRats &&
         saved.active < saved.rats.length && saved.rats.every(validRat) &&
+        saved.rats.every(pet => pet.room < saved.unlocked) &&
         saved.rats.every(pet => !('caged' in pet) && !('play' in pet)) &&
         saved.bowls && ['food', 'water'].every(key => saved.bowls[key] &&
           Number.isInteger(saved.bowls[key].level) && saved.bowls[key].level >= 1 && saved.bowls[key].level < bowlCaps.length &&
@@ -683,7 +1071,16 @@ function createModel(injectedData, injectedBehaviorFactory) {
               f.props[propId] > 0 && f.props[propId] <= def.durability
           })) &&
         Object.keys(saved.owned).every(id => items[id] && saved.owned[id] === 1) &&
-        rooms.slice(0, saved.unlocked).every(room => room.furniture[0] in saved.owned)
+        rooms.slice(0, saved.unlocked).every(room => room.furniture[0] in saved.owned) &&
+        validStockMap(saved.snacks, snackIds) &&
+        validStockMap(saved.ingredients, ingredientIds) &&
+        validStockMap(saved.dishes, dishIds) &&
+        validStockMap(saved.storedFurniture, Object.keys(items)) &&
+        validStockMap(saved.miscStock, Object.keys(items).filter(id => items[id].repeatable)) &&
+        Array.isArray(saved.recipesUnlocked) && saved.recipesUnlocked.every(id => signatureDishIds.includes(id)) &&
+        Array.isArray(saved.recipeMilestones) && saved.recipeMilestones.every(n => [3, 6, 9].includes(n)) &&
+        Number.isSafeInteger(saved.peakTotalLove) && saved.peakTotalLove >= 0 &&
+        Number.isInteger(saved.unlockedSnackTier) && saved.unlockedSnackTier >= 1 && saved.unlockedSnackTier <= 5
       if (current) {
         for (let index = 0; index < saved.unlocked; index++) restoreLayout(saved, index)
         return saved
@@ -699,13 +1096,31 @@ function createModel(injectedData, injectedBehaviorFactory) {
     return pet[key] < (stat ? stat.careThreshold : 40)
   }
 
+  function petRoom(s, pet) {
+    if (pet && Number.isInteger(pet.room) && pet.room >= 0 && pet.room < (s ? s.unlocked : rooms.length)) {
+      return pet.room
+    }
+    return 0
+  }
+
+  function ratsInRoom(s, roomIndex = s.room) {
+    const list = []
+    s.rats.forEach((pet, index) => {
+      if (petRoom(s, pet) === roomIndex) list.push({ pet, index })
+    })
+    return list
+  }
+
   function happy(s, pet = s.rats[s.active]) {
-    return s.floors[s.room].dirt < data.sim.maxRoomDirt && !data.stats.some(stat => needsCare(pet, stat.key))
+    const roomIndex = petRoom(s, pet)
+    return s.floors[roomIndex].dirt < data.sim.maxRoomDirt && !data.stats.some(stat => needsCare(pet, stat.key))
   }
 
   function dropSpotForRat(s, index, time, random = Math.random) {
-    const floor = s.floors[s.room]
-    const layout = layoutFor(s)
+    const pet = s.rats[index]
+    const roomIndex = petRoom(s, pet)
+    const floor = s.floors[roomIndex]
+    const layout = layoutFor(s, roomIndex)
     const motion = ratMotion(s, index, time)
     const behind = motion.right ? -16 : 16
     const baseX = motion.x + behind + (random() - 0.5) * 8
@@ -735,11 +1150,12 @@ function createModel(injectedData, injectedBehaviorFactory) {
   }
 
   function addDrop(s, kind, index, time = s.time, random = Math.random) {
-    const floor = s.floors[s.room]
+    const ratIndex = Number.isInteger(index) && s.rats[index] ? index : s.active
+    const roomIndex = petRoom(s, s.rats[ratIndex])
+    const floor = s.floors[roomIndex]
     const isReward = kind === 'reward'
     const limit = isReward ? data.sim.maxRoomRewards : data.sim.maxRoomDirt
     if ((isReward ? floor.rewards : floor.dirt) >= limit) return false
-    const ratIndex = Number.isInteger(index) && s.rats[index] ? index : s.active
     const spot = dropSpotForRat(s, ratIndex, time, random)
     if (isReward) {
       if (!Array.isArray(floor.rewardSpots)) floor.rewardSpots = []
@@ -760,44 +1176,124 @@ function createModel(injectedData, injectedBehaviorFactory) {
     return behaviorEngine.isSleeping(s, index, time)
   }
 
+  const litterQueues = new WeakMap()
+
+  function getLitterQueue(pet) {
+    let queue = litterQueues.get(pet)
+    if (!queue) {
+      queue = []
+      litterQueues.set(pet, queue)
+    }
+    return queue
+  }
+
+  function isLitterOccupied(s, roomIndex = sharedRoom(s, 'litterBox')) {
+    if (roomIndex < 0) return false
+    return s.rats.some(pet => {
+      const route = journeys.get(pet)
+      return route && route.room === roomIndex && route.behavior === 'use_litter' && !route.deposited
+    })
+  }
+
   function reservedLitter(s) {
     let pending = 0
     for (const pet of s.rats) {
       const route = journeys.get(pet)
       if (route && route.behavior === 'use_litter' && !route.deposited) pending++
+      const queue = litterQueues.get(pet)
+      if (queue && queue.length) pending += queue.length
     }
     return pending
   }
 
-  function hasAvailableLitter(s, layout) {
-    if (!s.litter || sharedRoom(s, 'litterBox') !== s.room) return false
+  function hasAvailableLitter(s, layout, roomIndex = s.room) {
+    if (!s.litter || sharedRoom(s, 'litterBox') !== roomIndex) return false
     if (!layout || !layout.litterBox) return false
     return litterCount(s) + reservedLitter(s) < litterCapacity(s)
   }
 
+  function canStartLitterNow(s, index, time) {
+    const pet = s.rats[index]
+    if (!pet || isRatAsleep(s, index, time, true)) return false
+    const route = journeys.get(pet)
+    if (!route) return true
+    if (route.kind || route.rest || route.layer === 'rare' || route.behavior === 'use_litter' ||
+        route.behavior === 'change_room' || route.behavior === 'hand_feed_snack' ||
+        route.behavior === 'hand_feed_dish' || route.behavior === 'party_feast') return false
+    if (behaviorEngine.isSleepingRoute(route)) return false
+    return true
+  }
+
+  function dispatchLitterQueue(s, time, layouts, random = Math.random) {
+    const litterRoom = sharedRoom(s, 'litterBox')
+    const layout = litterRoom >= 0 ? (Array.isArray(layouts) ? layouts[litterRoom] : layouts) : null
+    if (!s.litter || litterRoom < 0 || !layout || !layout.litterBox) {
+      s.rats.forEach(pet => litterQueues.delete(pet))
+      return null
+    }
+    if (isLitterOccupied(s, litterRoom)) return null
+    for (let index = 0; index < s.rats.length; index++) {
+      const pet = s.rats[index]
+      const queue = litterQueues.get(pet)
+      if (!queue || !queue.length) continue
+      if (petRoom(s, pet) !== litterRoom) {
+        litterQueues.delete(pet)
+        continue
+      }
+      if (!canStartLitterNow(s, index, time)) continue
+      const kind = queue.shift()
+      if (litterCount(s) < litterCapacity(s)) {
+        if (journeys.has(pet)) clearJourney(s, index, time, 0)
+        behaviorEngine.startLitterUse(s, index, time, layout, kind)
+        return null
+      }
+      if (addDrop(s, kind, index, time, random)) {
+        return litterRoom === s.room ? { kind: 'litter_full' } : null
+      }
+      return null
+    }
+    return null
+  }
+
+  function enqueueLitter(s, index, kind, time, layout, random = Math.random) {
+    const pet = s.rats[index]
+    const roomIndex = petRoom(s, pet)
+    if (!pet || !hasAvailableLitter(s, layout, roomIndex)) return false
+    const queue = getLitterQueue(pet)
+    if (queue.length >= 2) return false
+    queue.push(kind)
+    const layouts = []
+    layouts[roomIndex] = layout
+    dispatchLitterQueue(s, time, layouts, random)
+    return true
+  }
+
   function depositLitter(s, index, kind, time = s.time, random = Math.random) {
-    if (s.litter && sharedRoom(s, 'litterBox') === s.room && litterCount(s) < litterCapacity(s)) {
+    const pet = s.rats[index]
+    const roomIndex = petRoom(s, pet)
+    if (s.litter && sharedRoom(s, 'litterBox') === roomIndex && litterCount(s) < litterCapacity(s)) {
       if (kind === 'reward') s.litter.rewards++
       else s.litter.dirt++
-      return litterCount(s) >= litterCapacity(s) ? { kind: 'litter_full' } : null
+      return (litterCount(s) >= litterCapacity(s) && roomIndex === s.room) ? { kind: 'litter_full' } : null
     }
     if (addDrop(s, kind, index, time, random)) {
-      return kind === 'reward' ? { kind: 'gift' } : { kind: 'dirt' }
+      return roomIndex === s.room ? (kind === 'reward' ? { kind: 'gift' } : { kind: 'dirt' }) : null
     }
     return null
   }
 
   function gift(s, pet, time = s.time, index = null, random = Math.random, online = true) {
-    const floor = s.floors[s.room]
+    const roomIndex = petRoom(s, pet)
+    const floor = s.floors[roomIndex]
     if (!happy(s, pet) || pet.giftTimer) return false
     const ratIndex = Number.isInteger(index) ? index : s.rats.indexOf(pet)
     if (ratIndex >= 0 && isRatAsleep(s, ratIndex, time, online)) return false
-    const layout = layoutFor(s)
-    if (hasAvailableLitter(s, layout)) {
+    const layout = layoutFor(s, roomIndex)
+    if (hasAvailableLitter(s, layout, roomIndex)) {
       pet.giftTimer = data.sim.giftCooldown
-      if (online && ratIndex >= 0 && !journeys.has(pet)) {
-        behaviorEngine.startLitterUse(s, ratIndex, time, layout, 'reward')
-      } else {
+      if (online && ratIndex >= 0) {
+        enqueueLitter(s, ratIndex, 'reward', time, layout, random)
+      } else if (!online) {
         s.litter.rewards++
       }
       return true
@@ -809,19 +1305,20 @@ function createModel(injectedData, injectedBehaviorFactory) {
   }
 
 
-  function offlineChew(s, random) {
-    const floor = s.floors[s.room]
+  function offlineChew(s, random, roomIndex = s.room) {
+    const floor = s.floors[roomIndex]
     const props = (floor && floor.props) || {}
     const decoys = Object.keys(props).filter(id => props[id] > 0 && itemDef(id) && itemDef(id).attraction > 0)
-    if (!decoys.length) return null
+    const peers = ratsInRoom(s, roomIndex)
+    if (!decoys.length || !peers.length) return null
     let roll = random() * decoys.reduce((sum, id) => sum + itemDef(id).attraction, 0)
     for (const id of decoys) {
       roll -= itemDef(id).attraction
       if (roll < 0) {
         const def = data.furniture[baseType(id)]
-        const remaining = consumeDurability(s, id)
-        if (def && def.chewBonus && s.rats.length) {
-          const pet = s.rats[Math.floor(random() * s.rats.length)]
+        const remaining = consumeDurability(s, id, roomIndex)
+        if (def && def.chewBonus) {
+          const pet = peers[Math.floor(random() * peers.length)].pet
           pet.health = clamp(pet.health + (def.chewBonus.health || 0))
           pet.love = clamp(pet.love + (def.chewBonus.love || 0))
         }
@@ -834,6 +1331,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
   // 路线只在运行时使用。用地板深度而非屏幕像素，切换屏幕尺寸时仍对准盆。
   const journeys = new WeakMap()
   const roams = new WeakMap()
+  let simClockNow = 0
   const supplies = ['food', 'water']
   const needDecaySeconds = data.sim.needDecaySeconds
   const mealThreshold = data.sim.mealThreshold
@@ -853,17 +1351,20 @@ function createModel(injectedData, injectedBehaviorFactory) {
   }
 
   function roamZone(s, index) {
-    const count = s.rats.length
     const pet = s.rats[index]
+    const roomIndex = petRoom(s, pet)
+    const peers = ratsInRoom(s, roomIndex)
+    const count = Math.max(1, peers.length)
+    const rank = Math.max(0, peers.findIndex(entry => entry.index === index))
     const mod = behaviorEngine.getModifiers(pet)
     const spread = count === 2 ? 148 : count === 3 ? 106 : Math.min(80, 290 / Math.max(1, count - 1))
-    let center = 195 + (index - (count - 1) / 2) * spread
+    let center = 195 + (rank - (count - 1) / 2) * spread
     if (mod.edgeBias > 0) {
-      const edgeTarget = index % 2 === 0 ? 72 : 318
+      const edgeTarget = rank % 2 === 0 ? 72 : 318
       center = center + (edgeTarget - center) * mod.edgeBias
     }
     const baseDepths = [0.69, 0.49, 0.75, 0.55]
-    const baseDepth = count === 1 ? 0.58 : baseDepths[index % baseDepths.length]
+    const baseDepth = count === 1 ? 0.58 : baseDepths[rank % baseDepths.length]
     const rangeX = (count === 1 ? 110 : 54) * mod.roamRadiusScale
     const rangeDepth = count === 1 ? 0.18 : 0.12
     return { center, baseDepth, rangeX, rangeDepth }
@@ -882,13 +1383,15 @@ function createModel(injectedData, injectedBehaviorFactory) {
   }
 
   function initRoam(s, index, time) {
+    const pet = s.rats[index]
+    const roomIndex = petRoom(s, pet)
     const spot = roamTarget(s, index, 0)
     const next = roamTarget(s, index, 1)
     const dist = Math.hypot(next.x - spot.x, (next.depth - spot.depth) * 390)
     const walkMs = Math.max(1600, Math.min(4400, Math.round(dist / 68 * 1000)))
     const stagger = (index * 1300) % 3200
     const roam = {
-      room: s.room,
+      room: roomIndex,
       mode: stagger > 0 ? 'idle' : 'walk',
       fromX: spot.x,
       fromDepth: spot.depth,
@@ -907,11 +1410,12 @@ function createModel(injectedData, injectedBehaviorFactory) {
   function anchorRoam(s, index, time, pos, pauseMs = 800) {
     const pet = s.rats[index]
     if (!pet) return
+    const roomIndex = petRoom(s, pet)
     const prev = roams.get(pet)
     const x = Math.max(26, Math.min(364, pos.x))
     const depth = Math.max(0.06, Math.min(0.95, pos.depth))
     roams.set(pet, {
-      room: s.room,
+      room: roomIndex,
       mode: 'idle',
       fromX: x,
       fromDepth: depth,
@@ -928,8 +1432,9 @@ function createModel(injectedData, injectedBehaviorFactory) {
   function clearJourney(s, index, time, pauseMs = 800) {
     const pet = s.rats[index]
     if (!pet) return
+    const roomIndex = petRoom(s, pet)
     const route = journeys.get(pet)
-    if (route && route.room === s.room) {
+    if (route && route.room === roomIndex) {
       const pos = ratMotion(s, index, time)
       anchorRoam(s, index, time, pos, pauseMs)
     }
@@ -938,8 +1443,9 @@ function createModel(injectedData, injectedBehaviorFactory) {
 
   function home(s, index, time) {
     const pet = s.rats[index]
+    const roomIndex = petRoom(s, pet)
     let roam = roams.get(pet)
-    if (!roam || roam.room !== s.room || time < roam.start - 5000 || time - roam.end > 30000) {
+    if (!roam || roam.room !== roomIndex || time < roam.start - 5000 || time - roam.end > 30000) {
       roam = initRoam(s, index, time)
     }
     while (time >= roam.end) {
@@ -948,7 +1454,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
         const runtime = behaviorEngine.getRuntime(pet)
         const pool = runtime && runtime.awakeGuardUntil > cursor ? awakeIdleActions : idleActions
         roam = {
-          room: s.room,
+          room: roomIndex,
           mode: 'idle',
           fromX: roam.toX,
           fromDepth: roam.toDepth,
@@ -966,7 +1472,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
         const dist = Math.hypot(target.x - roam.toX, (target.depth - roam.toDepth) * 390)
         const walkMs = Math.max(1400, Math.min(4800, Math.round(dist / 68 * 1000)))
         roam = {
-          room: s.room,
+          room: roomIndex,
           mode: 'walk',
           fromX: roam.toX,
           fromDepth: roam.toDepth,
@@ -1027,8 +1533,10 @@ function createModel(injectedData, injectedBehaviorFactory) {
   }
 
   function ratMotion(s, index, time) {
-    const route = journeys.get(s.rats[index])
-    if (!route || route.room !== s.room) return home(s, index, time)
+    const pet = s.rats[index]
+    const roomIndex = petRoom(s, pet)
+    const route = journeys.get(pet)
+    if (!route || route.room !== roomIndex) return home(s, index, time)
     const { from, start, arrival, kind, rest } = route
     if (rest && time >= arrival) return restMotion(route, time)
     if (route.behavior && !kind && !rest) return behaviorEngine.behaviorMotion(route, time)
@@ -1064,11 +1572,13 @@ function createModel(injectedData, injectedBehaviorFactory) {
   }
 
   function walkTo(s, index, time, to) {
+    const pet = s.rats[index]
+    const roomIndex = petRoom(s, pet)
     const from = ratMotion(s, index, time)
     const distance = Math.hypot(to.x - from.x, (to.depth - from.depth) * 390)
     const arrival = time + Math.max(1, Math.ceil(distance / 115)) * 1000
-    const route = { room: s.room, from, to, start: time, arrival }
-    journeys.set(s.rats[index], route)
+    const route = { room: roomIndex, from, to, start: time, arrival }
+    journeys.set(pet, route)
     return route
   }
 
@@ -1104,16 +1614,21 @@ function createModel(injectedData, injectedBehaviorFactory) {
     needsCare,
     baseType,
     getDurability,
-    consumeDurability
+    consumeDurability,
+    flavorHint,
+    now: () => simClockNow || Date.now()
   })
 
-  function advanceMeals(s, time, layout) {
+  function advanceMeals(s, time, layouts, online = true) {
     // 在途鼠鼠预留一份，到达并取用后仍占座到动画结束。
     const occupied = { food: new Set(), water: new Set() }
     const available = { food: s.bowls.food.amount, water: s.bowls.water.amount }
+    const bowlRooms = { food: sharedRoom(s, 'foodBowl'), water: sharedRoom(s, 'waterBowl') }
     const leaving = new Set()
     const interruptible = new Set()
     s.rats.forEach((pet, index) => {
+      const roomIndex = petRoom(s, pet)
+      const layout = layouts[roomIndex] || {}
       const route = journeys.get(pet)
       if (!route) return
       const { kind, arrival, bowl, seat } = route
@@ -1128,7 +1643,9 @@ function createModel(injectedData, injectedBehaviorFactory) {
         return
       }
       if (route.behavior && !kind) {
-        if (route.behavior === 'use_litter') return
+        if (route.behavior === 'use_litter' || route.behavior === 'hand_feed_snack' ||
+            route.behavior === 'hand_feed_dish' || route.behavior === 'party_feast' ||
+            route.behavior === 'change_room') return
         const allowInterrupt = sleeping
           ? wantsMeal(s, pet, layout, true)
           : (route.layer !== 'rare' && wantsMeal(s, pet, layout, false))
@@ -1142,7 +1659,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
         return
       }
       const pos = layout[kind + 'Bowl']
-      if (!pos || (!route.used && !available[kind]) || (route.used && time >= arrival + 2000)) {
+      if (route.room !== roomIndex || !pos || (!route.used && !available[kind]) || (route.used && time >= arrival + 2000)) {
         clearJourney(s, index, time, 600)
         return
       }
@@ -1162,19 +1679,28 @@ function createModel(injectedData, injectedBehaviorFactory) {
     // 两个盆独立分配座位，同一只鼠鼠优先满足数值最低的需求。
     const requests = []
     for (const kind of supplies) {
-      if (!layout[kind + 'Bowl'] || !available[kind]) continue
+      const bRoom = bowlRooms[kind]
+      if (bRoom < 0 || !layouts[bRoom] || !layouts[bRoom][kind + 'Bowl'] || !available[kind]) continue
       s.rats.forEach((pet, index) => {
         const route = journeys.get(pet)
         const sleeping = route && behaviorEngine.isSleepingRoute(route)
         const threshold = sleeping ? data.sim.sleepMealThreshold : petMealThreshold(pet)
-        if ((!journeys.has(pet) || leaving.has(index) || interruptible.has(index)) && !pet[kind + 'Timer'] && pet[kind] <= threshold) {
-          requests.push({ index, kind, value: pet[kind] })
+        if (petRoom(s, pet) === bRoom) {
+          if ((!journeys.has(pet) || leaving.has(index) || interruptible.has(index)) && !pet[kind + 'Timer'] && pet[kind] <= threshold) {
+            requests.push({ index, kind, value: pet[kind], bowlRoom: bRoom })
+          }
+        } else if (online && !journeys.has(pet) && !pet[kind + 'Timer'] && pet[kind] <= threshold && bRoom < s.unlocked) {
+          // 饿了/渴了但盆在隔壁房间时，鼠鼠自己走去放盆的房间！
+          behaviorEngine.startRoomChange(s, index, bRoom, time, {
+            bubbleText: '去' + rooms[bRoom].name + (kind === 'food' ? '干饭啦～' : '喝点水～'),
+            arrivalBubble: kind === 'food' ? '闻到食盆啦～' : '来喝清水啦～'
+          })
         }
       })
     }
     requests.sort((a, b) => a.value - b.value)
     const groups = { food: [], water: [] }
-    for (const { index, kind } of requests) {
+    for (const { index, kind, bowlRoom: bRoom } of requests) {
       const seats = occupied[kind]
       if (!available[kind] || seats.size >= bowlSeats[s.bowls[kind].level]) continue
       if (journeys.has(s.rats[index]) && !leaving.has(index) && !interruptible.has(index)) continue
@@ -1182,7 +1708,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
       interruptible.delete(index)
       let seat = 0
       while (seats.has(seat)) seat++
-      groups[kind].push(walk(s, index, time, kind, layout[kind + 'Bowl'], seat))
+      groups[kind].push(walk(s, index, time, kind, layouts[bRoom][kind + 'Bowl'], seat))
       seats.add(seat)
       available[kind]--
     }
@@ -1202,6 +1728,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     pet.giftTimer = Math.max(0, pet.giftTimer - 1)
     pet.foodTimer = Math.max(0, pet.foodTimer - 1)
     pet.waterTimer = Math.max(0, pet.waterTimer - 1)
+    pet.snackTimer = Math.max(0, (pet.snackTimer || 0) - 1)
     const route = journeys.get(pet)
     const sleeping = online && behaviorEngine.isSleepingRoute(route)
     const energy = Number.isFinite(pet.energy) ? pet.energy : data.sim.defaultEnergy
@@ -1256,7 +1783,8 @@ function createModel(injectedData, injectedBehaviorFactory) {
       needDecayProgress.set(pet, nextDecay)
     }
     if (pet.age % data.sim.healthTickSeconds === 0) {
-      if (pet.food < 20 || pet.water < 20 || s.floors[s.room].dirt >= data.sim.maxRoomDirt) {
+      const roomIndex = petRoom(s, pet)
+      if (pet.food < 20 || pet.water < 20 || s.floors[roomIndex].dirt >= data.sim.maxRoomDirt) {
         pet.health = Math.max(1, pet.health - 1)
         pet.love = clamp(pet.love - 0.4)
       } else if (pet.food >= 40 && pet.water >= 40) {
@@ -1300,91 +1828,111 @@ function createModel(injectedData, injectedBehaviorFactory) {
     const elapsed = Math.floor((now - s.time) / 1000)
     if (elapsed < 0) {
       s.time = now
-      s.rats.forEach(pet => { journeys.delete(pet); roams.delete(pet) })
+      s.rats.forEach(pet => { journeys.delete(pet); roams.delete(pet); litterQueues.delete(pet) })
     }
     if (elapsed <= 0) return
     const seconds = Math.min(elapsed, data.sim.maxOfflineSeconds)
     const start = s.time
     s.time += elapsed * 1000
-    const floor = s.floors[s.room]
-    const layout = layoutFor(s)
+    const layouts = rooms.map((_, idx) => idx < s.unlocked ? layoutFor(s, idx) : null)
     const online = seconds <= 5
+    if (!online) s.rats.forEach(pet => litterQueues.delete(pet))
     let depletedProps = 0
     let event
     for (let i = 0; i < seconds; i++) {
       const time = start + (i + 1) * 1000
+      simClockNow = time
       advanceClock(s, data.sim.gameMinutesPerRealSecond || 1)
       const periodDef = data.timePeriods && data.timePeriods[timeInfo(s).period]
-      advanceMeals(s, time, layout)
-      const behaviorEvent = behaviorEngine.advanceBehaviors(s, time, layout, random, online)
+      advanceMeals(s, time, layouts, online)
+      if (online) {
+        const litterEvent = dispatchLitterQueue(s, time, layouts, random)
+        if (litterEvent) event = litterEvent
+      }
+      const behaviorEvent = behaviorEngine.advanceBehaviors(s, time, layouts, random, online)
       if (behaviorEvent) event = behaviorEvent
       s.rats.forEach((pet, idx) => advanceRat(s, pet, idx, time, online, periodDef))
+      const tierEvent = syncLoveProgress(s)
+      if (tierEvent) event = tierEvent
       s.outside++
-      const canUseLitter = hasAvailableLitter(s, layout)
-      const litterFullInRoom = sharedRoom(s, 'litterBox') === s.room && Boolean(layout.litterBox) && !canUseLitter
-      if (s.outside % data.sim.dirtInterval === 0 && (canUseLitter || floor.dirt < data.sim.maxRoomDirt)) {
+      if (s.outside % data.sim.dirtInterval === 0) {
         const awakeRats = []
         const awakeFloorRats = []
-        s.rats.forEach((_, idx) => {
+        s.rats.forEach((pet, idx) => {
           if (isRatAsleep(s, idx, time, online)) return
+          const rIdx = petRoom(s, pet)
+          const canLitterHere = hasAvailableLitter(s, layouts[rIdx], rIdx)
+          if (!canLitterHere && s.floors[rIdx].dirt >= data.sim.maxRoomDirt) return
           awakeRats.push(idx)
           if (!ratMotion(s, idx, time).furniture) awakeFloorRats.push(idx)
         })
         const pool = awakeFloorRats.length ? awakeFloorRats : awakeRats
         if (pool.length) {
-          if (canUseLitter) {
-            const freePool = pool.filter(idx => !journeys.has(s.rats[idx]))
-            const pooper = (freePool.length ? freePool : pool)[Math.floor(random() * (freePool.length ? freePool.length : pool.length))]
-            if (online && freePool.length) {
-              behaviorEngine.startLitterUse(s, pooper, time, layout, 'dirt')
+          const pooper = pool[Math.floor(random() * pool.length)]
+          const rIdx = petRoom(s, s.rats[pooper])
+          const rLayout = layouts[rIdx]
+          const canLitterHere = hasAvailableLitter(s, rLayout, rIdx)
+          const litterFullHere = sharedRoom(s, 'litterBox') === rIdx && Boolean(rLayout && rLayout.litterBox) && !canLitterHere
+          if (canLitterHere) {
+            if (online) {
+              enqueueLitter(s, pooper, 'dirt', time, rLayout, random)
             } else {
               const ev = depositLitter(s, pooper, 'dirt', time, random)
               if (ev) event = ev
             }
           } else {
-            const pooper = pool[Math.floor(random() * pool.length)]
             addDrop(s, 'dirt', pooper, time, random)
-            event = litterFullInRoom ? { kind: 'litter_full' } : { kind: 'dirt' }
+            if (rIdx === s.room) event = litterFullHere ? { kind: 'litter_full' } : { kind: 'dirt' }
           }
         }
       }
       if (s.outside % data.sim.chewInterval === 0) {
-        if (online) {
-          const started = behaviorEngine.triggerChew(s, time, layout, random)
-          if (started) event = started
-        } else {
-          const fallback = offlineChew(s, random)
-          if (fallback) {
-            if (fallback.kind === 'prop_used') depletedProps++
-            event = fallback
+        for (let rIdx = 0; rIdx < s.unlocked; rIdx++) {
+          if (online) {
+            const started = behaviorEngine.triggerChew(s, time, layouts[rIdx], random, rIdx)
+            if (started && rIdx === s.room) event = started
+          } else {
+            const fallback = offlineChew(s, random, rIdx)
+            if (fallback) {
+              if (fallback.kind === 'prop_used') depletedProps++
+              if (rIdx === s.room) event = fallback
+            }
           }
         }
       }
-      const giftInterval = Math.max(10, data.sim.giftInterval - roomComfort(s).giftReduce)
       s.rats.forEach((pet, idx) => {
+        const rIdx = petRoom(s, pet)
+        const giftInterval = Math.max(10, data.sim.giftInterval - roomComfort(s, rIdx).giftReduce)
         if (pet.age % giftInterval !== 0) return
-        const prevFloorRewards = floor.rewards
+        const rFloor = s.floors[rIdx]
+        const rLayout = layouts[rIdx]
+        const prevFloorRewards = rFloor.rewards
         const prevLitterTotal = litterCount(s)
+        const litterFullHere = sharedRoom(s, 'litterBox') === rIdx && Boolean(rLayout && rLayout.litterBox) && !hasAvailableLitter(s, rLayout, rIdx)
         if (gift(s, pet, time, idx, random, online)) {
-          if (floor.rewards > prevFloorRewards) {
-            event = litterFullInRoom ? { kind: 'litter_full' } : { kind: 'gift' }
-          } else if (litterCount(s) > prevLitterTotal && litterCount(s) >= litterCapacity(s)) {
-            event = { kind: 'litter_full' }
+          if (rIdx === s.room) {
+            if (rFloor.rewards > prevFloorRewards) {
+              event = litterFullHere ? { kind: 'litter_full' } : { kind: 'gift' }
+            } else if (litterCount(s) > prevLitterTotal && litterCount(s) >= litterCapacity(s)) {
+              event = { kind: 'litter_full' }
+            }
           }
         }
       })
     }
-    if (elapsed > seconds) s.rats.forEach(pet => { journeys.delete(pet); roams.delete(pet) })
+    if (elapsed > seconds) s.rats.forEach(pet => { journeys.delete(pet); roams.delete(pet); litterQueues.delete(pet) })
     return seconds > 30 ? { kind: 'return', seconds, depletedProps } : event
   }
 
   function interactRat(s, index, now = s.time, random = Math.random) {
+    simClockNow = now
     if (!s.rats[index]) return null
     s.active = index
     const pet = s.rats[index]
-    const layout = layoutFor(s)
+    const layout = layoutFor(s, petRoom(s, pet))
     const effect = behaviorEngine.onPetInteract(s, index, now, layout, random)
     effect.gift = effect.sleepPet ? false : gift(s, pet, now, index, random, true)
+    effect.tierUnlock = syncLoveProgress(s)
     return effect
   }
 
@@ -1463,9 +2011,6 @@ function createModel(injectedData, injectedBehaviorFactory) {
       const base = room.furniture[0]
       s.owned[base] = 1
     }
-    if (s.room !== index) {
-      s.rats.forEach(pet => { journeys.delete(pet); roams.delete(pet) })
-    }
     s.room = index
     behaviorEngine.onRoomSwitch(s, now, layoutFor(s), random)
     return true
@@ -1502,6 +2047,426 @@ function createModel(injectedData, injectedBehaviorFactory) {
     s.coins -= cost
     s.foodStock += amount
     return true
+  }
+
+  function buyToStorage(s, id) {
+    const def = items[id]
+    if (!def || def.bowl || def.litter || isCoreFurniture(id)) return false
+    if (s.coins < def.price) return false
+    if (def.repeatable) {
+      s.coins -= def.price
+      if (!s.miscStock) s.miscStock = {}
+      s.miscStock[id] = (s.miscStock[id] || 0) + 1
+      return true
+    }
+    if (id in s.owned) return false
+    if (!def.shared && !rooms[s.room].furniture.includes(id)) return false
+    s.coins -= def.price
+    s.owned[id] = 1
+    if (!s.storedFurniture) s.storedFurniture = {}
+    s.storedFurniture[id] = 1
+    return true
+  }
+
+  function isKitchenUnlocked(s) {
+    return Boolean(s && s.unlocked >= 2)
+  }
+
+  function buySnack(s, snackId, qty = 1) {
+    const snack = data.snacks[snackId]
+    if (!snack || !Number.isInteger(qty) || qty <= 0) return false
+    if ((s.unlockedSnackTier || 1) < snack.tier) return false
+    const cost = snack.price * qty
+    if (s.coins < cost) return false
+    s.coins -= cost
+    if (!s.snacks) s.snacks = {}
+    s.snacks[snackId] = (s.snacks[snackId] || 0) + qty
+    return true
+  }
+
+  function buyIngredient(s, ingredientId, qty = 1) {
+    const ing = data.ingredients[ingredientId]
+    if (!ing || !isKitchenUnlocked(s) || !Number.isInteger(qty) || qty <= 0) return false
+    const cost = ing.price * qty
+    if (s.coins < cost) return false
+    s.coins -= cost
+    if (!s.ingredients) s.ingredients = {}
+    s.ingredients[ingredientId] = (s.ingredients[ingredientId] || 0) + qty
+    return true
+  }
+
+  function matchRecipe(list) {
+    if (!Array.isArray(list) || list.length < 2 || list.length > 3) return null
+    if (!list.every(id => Boolean(data.ingredients[id]))) return null
+    const key = list.slice().sort().join('+')
+    const dishId = recipeLookup[key] || 'homeMix'
+    return data.dishes[dishId]
+  }
+
+  function cook(s, list, now = s.time) {
+    if (!isKitchenUnlocked(s)) return { ok: false, text: '先解锁厨房才能开火烹饪哦' }
+    const dish = matchRecipe(list)
+    if (!dish) return { ok: false, text: '请先放入 2~3 种食材' }
+    const need = {}
+    for (const id of list) need[id] = (need[id] || 0) + 1
+    for (const [id, count] of Object.entries(need)) {
+      if (((s.ingredients && s.ingredients[id]) || 0) < count) {
+        return { ok: false, text: data.ingredients[id].name + '库存不足' }
+      }
+    }
+    for (const [id, count] of Object.entries(need)) {
+      s.ingredients[id] -= count
+      if (s.ingredients[id] <= 0) delete s.ingredients[id]
+    }
+    if (!s.dishes) s.dishes = {}
+    s.dishes[dish.id] = (s.dishes[dish.id] || 0) + 1
+    let newRecipe = false
+    let recipeMilestone = null
+    if (!dish.fallback) {
+      if (!Array.isArray(s.recipesUnlocked)) s.recipesUnlocked = []
+      if (!s.recipesUnlocked.includes(dish.id)) {
+        s.recipesUnlocked.push(dish.id)
+        newRecipe = true
+        if (!Array.isArray(s.recipeMilestones)) s.recipeMilestones = []
+        for (const ms of data.sim.recipeMilestones) {
+          if (s.recipesUnlocked.length >= ms.count && !s.recipeMilestones.includes(ms.count)) {
+            s.recipeMilestones.push(ms.count)
+            s.coins += ms.coins
+            recipeMilestone = ms
+          }
+        }
+      }
+    }
+    behaviorEngine.notifyKitchenCook(s, now)
+    return { ok: true, dish, newRecipe, recipeMilestone }
+  }
+
+  function maxCraftable(s, dishId) {
+    const dish = data.dishes[dishId]
+    if (!dish || dish.fallback || !Array.isArray(dish.recipe)) return 0
+    if (!Array.isArray(s.recipesUnlocked) || !s.recipesUnlocked.includes(dishId)) return 0
+    let maxCount = Infinity
+    for (const ingId of dish.recipe) {
+      const stock = (s.ingredients && s.ingredients[ingId]) || 0
+      if (stock < maxCount) maxCount = stock
+    }
+    return Number.isFinite(maxCount) ? maxCount : 0
+  }
+
+  function batchCook(s, dishId, count, now = s.time) {
+    if (!isKitchenUnlocked(s)) return { ok: false, text: '先解锁厨房才能批量制作哦' }
+    const dish = data.dishes[dishId]
+    if (!dish || dish.fallback || !Array.isArray(dish.recipe)) return { ok: false, text: '无法批量制作该料理' }
+    if (!Array.isArray(s.recipesUnlocked) || !s.recipesUnlocked.includes(dishId)) {
+      return { ok: false, text: '需先在自由研发做出一次解锁食谱' }
+    }
+    const limit = maxCraftable(s, dishId)
+    if (!Number.isInteger(count) || count <= 0 || count > limit) {
+      return { ok: false, text: limit > 0 ? '食材最多可做 ' + limit + ' 份' : '食材不足，先去商店买菜吧' }
+    }
+    for (const ingId of dish.recipe) {
+      s.ingredients[ingId] -= count
+      if (s.ingredients[ingId] <= 0) delete s.ingredients[ingId]
+    }
+    if (!s.dishes) s.dishes = {}
+    s.dishes[dishId] = (s.dishes[dishId] || 0) + count
+    behaviorEngine.notifyKitchenCook(s, now)
+    return { ok: true, dish, count }
+  }
+
+  function tasteTitle(pet) {
+    if (!pet) return null
+    const snackDone = Array.isArray(pet.snackDiscovered) && pet.snackDiscovered.length >= snackIds.length
+    const sigDishCount = Array.isArray(pet.dishDiscovered)
+      ? pet.dishDiscovered.filter(id => signatureDishIds.includes(id)).length : 0
+    const dishDone = sigDishCount >= signatureDishIds.length
+    if (!snackDone && !dishDone) return null
+    const pool = []
+    for (const id of snackIds) pool.push(pet.snackTastes && pet.snackTastes[id])
+    for (const id of signatureDishIds) pool.push(pet.dishTastes && pet.dishTastes[id])
+    const fav = pool.filter(v => v === 'favorite').length
+    const like = pool.filter(v => v === 'like').length
+    const dislike = pool.filter(v => v === 'dislike').length
+    if (dislike === 0 || fav + like >= 14) return '干饭小黑洞'
+    if (dislike >= 9 && fav >= 2) return '傲娇美食家'
+    if (dislike >= 8) return '专情挑嘴鼠'
+    if (fav + like >= 11) return '快乐小馋猫'
+    return '随性小食客'
+  }
+
+  function flavorClue(pet, category = 'snack') {
+    if (!pet || (pet.bond || 0) < 25) return null
+    const isSnack = category === 'snack'
+    const ids = isSnack ? snackIds : signatureDishIds
+    const tastes = isSnack ? (pet.snackTastes || {}) : (pet.dishTastes || {})
+    const discovered = isSnack ? (pet.snackDiscovered || []) : (pet.dishDiscovered || [])
+    const hiddenFavs = ids.filter(id => tastes[id] === 'favorite' && !discovered.includes(id))
+    if (!hiddenFavs.length) return '已探明该类别的全部最爱口味！'
+    const item = isSnack ? data.snacks[hiddenFavs[0]] : data.dishes[hiddenFavs[0]]
+    return '风味线索：似乎偏爱「' + item.tags.join(' · ') + '」'
+  }
+
+  function flavorHint(pet, random = Math.random) {
+    if (!pet) return null
+    const hiddenSnackFavs = snackIds.filter(id =>
+      pet.snackTastes && pet.snackTastes[id] === 'favorite' &&
+      !(pet.snackDiscovered || []).includes(id))
+    const hiddenDishFavs = signatureDishIds.filter(id =>
+      pet.dishTastes && pet.dishTastes[id] === 'favorite' &&
+      !(pet.dishDiscovered || []).includes(id))
+    const pool = []
+    for (const id of hiddenSnackFavs) pool.push(data.snacks[id].tags[Math.floor(random() * data.snacks[id].tags.length)])
+    for (const id of hiddenDishFavs) pool.push(data.dishes[id].tags[Math.floor(random() * data.dishes[id].tags.length)])
+    if (!pool.length) return null
+    const tag = pool[Math.floor(random() * pool.length)]
+    return '好想吃点' + tag + '风味的呀…'
+  }
+
+  function tasteSummary(pet, category = 'snack') {
+    const isSnack = category === 'snack'
+    const ids = isSnack ? snackIds : signatureDishIds
+    const tastes = isSnack ? (pet.snackTastes || {}) : (pet.dishTastes || {})
+    const discovered = isSnack ? (pet.snackDiscovered || []) : (pet.dishDiscovered || [])
+    const counts = { favorite: 0, like: 0, neutral: 0, dislike: 0 }
+    let found = 0
+    for (const id of ids) {
+      if (discovered.includes(id)) {
+        found++
+        const t = tastes[id] || 'neutral'
+        if (counts[t] !== undefined) counts[t]++
+      }
+    }
+    return {
+      found,
+      total: ids.length,
+      counts,
+      title: tasteTitle(pet),
+      clue: flavorClue(pet, category)
+    }
+  }
+
+  function checkTasteMilestones(s, pet, taste) {
+    if (!pet.tasteRewarded) pet.tasteRewarded = defaultTasteRewarded()
+    const cfg = data.sim.tasteMilestones
+    const milestones = []
+    if (taste === 'favorite' && !pet.tasteRewarded.firstFav) {
+      pet.tasteRewarded.firstFav = true
+      s.coins += cfg.firstFav.coins
+      pet.bond = (pet.bond || 0) + cfg.firstFav.bond
+      milestones.push({ kind: 'firstFav', petName: pet.name, coins: cfg.firstFav.coins, bond: cfg.firstFav.bond, text: '首次发现 ' + pet.name + ' 的最爱！+' + cfg.firstFav.coins })
+    }
+    const snackCount = (pet.snackDiscovered || []).length
+    if (snackCount >= cfg.halfSnack.count && !pet.tasteRewarded.halfSnack) {
+      pet.tasteRewarded.halfSnack = true
+      s.coins += cfg.halfSnack.coins
+      pet.bond = (pet.bond || 0) + cfg.halfSnack.bond
+      milestones.push({ kind: 'halfSnack', petName: pet.name, coins: cfg.halfSnack.coins, bond: cfg.halfSnack.bond, text: pet.name + ' 零食探索过半！+' + cfg.halfSnack.coins })
+    }
+    if (snackCount >= cfg.allSnack.count && !pet.tasteRewarded.allSnack) {
+      pet.tasteRewarded.allSnack = true
+      s.coins += cfg.allSnack.coins
+      pet.bond = (pet.bond || 0) + cfg.allSnack.bond
+      milestones.push({ kind: 'allSnack', petName: pet.name, coins: cfg.allSnack.coins, bond: cfg.allSnack.bond, title: tasteTitle(pet), text: pet.name + ' 零食图鉴全满！+' + cfg.allSnack.coins })
+    }
+    const sigDishCount = (pet.dishDiscovered || []).filter(id => signatureDishIds.includes(id)).length
+    if (sigDishCount >= cfg.halfDish.count && !pet.tasteRewarded.halfDish) {
+      pet.tasteRewarded.halfDish = true
+      s.coins += cfg.halfDish.coins
+      pet.bond = (pet.bond || 0) + cfg.halfDish.bond
+      milestones.push({ kind: 'halfDish', petName: pet.name, coins: cfg.halfDish.coins, bond: cfg.halfDish.bond, text: pet.name + ' 食物探索过半！+' + cfg.halfDish.coins })
+    }
+    if (sigDishCount >= cfg.allDish.count && !pet.tasteRewarded.allDish) {
+      pet.tasteRewarded.allDish = true
+      s.coins += cfg.allDish.coins
+      pet.bond = (pet.bond || 0) + cfg.allDish.bond
+      milestones.push({ kind: 'allDish', petName: pet.name, coins: cfg.allDish.coins, bond: cfg.allDish.bond, title: tasteTitle(pet), text: pet.name + ' 食物图鉴全满！+' + cfg.allDish.coins })
+    }
+    return milestones
+  }
+
+  function tasteBubble(taste, itemName, isDish) {
+    if (taste === 'favorite') return isDish ? '太好吃啦！人间美味💖' : '天呐是最爱的' + itemName + '💖'
+    if (taste === 'like') return isDish ? '真香呀，大口干饭💛' : '好好吃！嚼嚼嚼💛'
+    if (taste === 'neutral') return isDish ? '嗯，味道还不错～' : '谢谢主人～嚼嚼'
+    return '这个味道怪怪的，我不要吃啦…'
+  }
+
+  function tryTriggerFeedRare(s, index, now, random) {
+    const pet = s.rats[index]
+    if (!pet || pet.health < 70) return null
+    const rarePool = ['boggle', 'tail_wag', 'popcorn']
+    const shuffled = rarePool.slice().sort(() => random() - 0.5)
+    for (const id of shuffled) {
+      const started = behaviorEngine.triggerRare(s, index, now, id)
+      if (started) return started.discovery || { kind: 'rare_play', behaviorId: id, behaviorName: data.behaviors[id].name }
+    }
+    return null
+  }
+
+  function applyFeedEffects(s, index, item, category, now, random) {
+    const pet = s.rats[index]
+    const isDish = category === 'dish'
+    const taste = (isDish ? pet.dishTastes[item.id] : pet.snackTastes[item.id]) || 'neutral'
+    const multCfg = data.sim.tasteMultipliers[taste]
+    const discoveredArr = isDish ? pet.dishDiscovered : pet.snackDiscovered
+    const newlyDiscovered = !discoveredArr.includes(item.id)
+    if (newlyDiscovered) discoveredArr.push(item.id)
+
+    let loveGain = 0
+    let bondGain = 0
+    let rareEvent = null
+    if (taste === 'dislike') {
+      loveGain = multCfg.fixedLove
+      bondGain = multCfg.fixedBond
+      pet.love = clamp(pet.love + loveGain)
+      pet.bond = (pet.bond || 0) + bondGain
+    } else {
+      const warm = !isDish && totalLoveInfo(s).warmBonus
+      loveGain = Math.round(item.love * multCfg.loveMult) + (warm ? 1 : 0)
+      bondGain = Math.round(item.bond * multCfg.bondMult) + (warm ? 1 : 0)
+      pet.food = clamp(pet.food + (item.food || 0))
+      pet.love = clamp(pet.love + loveGain)
+      pet.bond = (pet.bond || 0) + bondGain
+      if (item.health) pet.health = clamp(pet.health + item.health)
+      if (item.energy) pet.energy = clamp((pet.energy || data.sim.defaultEnergy) + item.energy)
+      if (item.giftReduce) pet.giftTimer = Math.max(0, pet.giftTimer - item.giftReduce)
+      if (taste === 'favorite') {
+        pet.energy = clamp((pet.energy || data.sim.defaultEnergy) + (multCfg.energyBonus || 4))
+        pet.giftTimer = Math.max(0, pet.giftTimer - (multCfg.giftReduce || 8))
+      }
+      if (item.rareBoost) {
+        behaviorEngine.grantRareBoost(pet, item.rareBoost.mult, item.rareBoost.seconds, now)
+      }
+      if (!isDish) {
+        pet.snackTimer = data.sim.snackCooldown || 45
+      }
+    }
+    const bubbleText = tasteBubble(taste, item.shortName || item.name, isDish)
+    const milestones = checkTasteMilestones(s, pet, taste)
+    const tierUnlock = syncLoveProgress(s)
+    const shouldTryRare = (item.triggerRareOnLike && (taste === 'favorite' || taste === 'like')) ||
+      (taste === 'favorite' && pet.health >= 75 && random() < 0.45)
+    if (shouldTryRare && !item.party) {
+      const triggered = tryTriggerFeedRare(s, index, now, random)
+      if (triggered && triggered.kind === 'rare') rareEvent = triggered
+    }
+    return {
+      taste,
+      tasteInfo: multCfg,
+      newlyDiscovered,
+      loveGain,
+      bondGain,
+      bubbleText,
+      milestones,
+      tierUnlock,
+      rareEvent
+    }
+  }
+
+  function feedSnack(s, index, snackId, now = s.time, random = Math.random) {
+    simClockNow = now
+    const pet = s.rats[index]
+    const snack = data.snacks[snackId]
+    if (!pet || !snack) return { ok: false, text: '未找到鼠鼠或零食' }
+    if (snack.party) return { ok: false, reason: 'party', text: '星光拼盘请点空地板摆出，大家一起享用！' }
+    if (!s.snacks || (s.snacks[snackId] || 0) <= 0) return { ok: false, reason: 'empty', text: '零食库存不足啦' }
+    if (isRatAsleep(s, index, now, true)) {
+      return { ok: false, reason: 'sleeping', text: pet.name + '正在呼呼大睡，等醒了再喂零食吧～' }
+    }
+    if ((pet.snackTimer || 0) > 0) {
+      return { ok: false, reason: 'cooldown', remaining: pet.snackTimer, text: pet.name + '刚吃过零食，' + pet.snackTimer + '秒后再喂吧～' }
+    }
+    s.active = index
+    s.snacks[snackId]--
+    if (s.snacks[snackId] <= 0) delete s.snacks[snackId]
+    const outcome = applyFeedEffects(s, index, snack, 'snack', now, random)
+    if (!outcome.rareEvent) {
+      behaviorEngine.startFeedBehavior(s, index, now, 'hand_feed_snack', {
+        bubbleText: outcome.bubbleText,
+        extra: { itemId: snackId, taste: outcome.taste }
+      })
+    }
+    const bonusGift = outcome.taste !== 'dislike' ? gift(s, pet, now, index, random, true) : false
+    return Object.assign({ ok: true, category: 'snack', item: snack, petIndex: index, gift: bonusGift }, outcome)
+  }
+
+  function feedDish(s, index, dishId, now = s.time, random = Math.random) {
+    simClockNow = now
+    const pet = s.rats[index]
+    const dish = data.dishes[dishId]
+    if (!pet || !dish) return { ok: false, text: '未找到鼠鼠或食物' }
+    if (!s.dishes || (s.dishes[dishId] || 0) <= 0) return { ok: false, reason: 'empty', text: '食物库存不足啦' }
+    if (isRatAsleep(s, index, now, true)) {
+      return { ok: false, reason: 'sleeping', text: pet.name + '正在睡觉，醒来再吃正餐吧～' }
+    }
+    if (pet.food >= (data.sim.dishMaxFood || 95)) {
+      return { ok: false, reason: 'full', text: '刚吃太饱啦，待会儿再吃正餐吧～' }
+    }
+    s.active = index
+    s.dishes[dishId]--
+    if (s.dishes[dishId] <= 0) delete s.dishes[dishId]
+    const outcome = applyFeedEffects(s, index, dish, 'dish', now, random)
+    if (!outcome.rareEvent) {
+      behaviorEngine.startFeedBehavior(s, index, now, 'hand_feed_dish', {
+        bubbleText: outcome.bubbleText,
+        extra: { itemId: dishId, taste: outcome.taste }
+      })
+    }
+    const bonusGift = outcome.taste !== 'dislike' ? gift(s, pet, now, index, random, true) : false
+    return Object.assign({ ok: true, category: 'dish', item: dish, petIndex: index, gift: bonusGift }, outcome)
+  }
+
+  function servePartyPlatter(s, x, depth, now = s.time, random = Math.random) {
+    const snack = data.snacks.cheesePlatter
+    if (!s.snacks || (s.snacks.cheesePlatter || 0) <= 0) return { ok: false, reason: 'empty', text: '星光拼盘库存不足啦' }
+    const roomRats = ratsInRoom(s, s.room)
+    if (!roomRats.length) {
+      return { ok: false, reason: 'no_rats_in_room', text: '这个房间里现在没有鼠鼠哦，去鼠鼠所在的房间摆出吧～' }
+    }
+    const awakeIndices = []
+    roomRats.forEach(({ index }) => {
+      if (!isRatAsleep(s, index, now, true)) awakeIndices.push(index)
+    })
+    if (!awakeIndices.length) return { ok: false, reason: 'all_sleeping', text: '大家都在睡觉，等醒了再开零食派对吧～' }
+    s.snacks.cheesePlatter--
+    if (s.snacks.cheesePlatter <= 0) delete s.snacks.cheesePlatter
+    const participants = []
+    const milestones = []
+    let tierUnlock = null
+    for (const idx of awakeIndices) {
+      const outcome = applyFeedEffects(s, idx, snack, 'snack', now, random)
+      if (awakeIndices.length >= 2) {
+        s.rats[idx].love = clamp(s.rats[idx].love + 2)
+        s.rats[idx].bond = (s.rats[idx].bond || 0) + 1
+      }
+      participants.push({
+        index: idx,
+        petName: s.rats[idx].name,
+        taste: outcome.taste,
+        newlyDiscovered: outcome.newlyDiscovered,
+        bubbleText: awakeIndices.length >= 2 && outcome.taste === 'favorite'
+          ? '大家一起开派对太幸福啦💖'
+          : outcome.bubbleText
+      })
+      for (const ms of outcome.milestones) milestones.push(ms)
+      if (outcome.tierUnlock) tierUnlock = outcome.tierUnlock
+    }
+    const finalTier = syncLoveProgress(s)
+    if (finalTier) tierUnlock = finalTier
+    behaviorEngine.startPartyFeast(s, x, depth, now, participants)
+    return {
+      ok: true,
+      x,
+      depth,
+      participants,
+      partyCheer: participants.length >= 2,
+      milestones,
+      tierUnlock
+    }
+  }
+
+  function lureWithFood(s, category, itemId, x, depth, now = s.time, random = Math.random) {
+    return behaviorEngine.triggerFoodLure(s, category, itemId, x, depth, now, random)
   }
 
   function upgradeBowl(s, kind) {
@@ -1580,15 +2545,22 @@ function createModel(injectedData, injectedBehaviorFactory) {
       starter: null,
       name: babyName ? String(babyName).trim().slice(0, 6) || defaultName : defaultName,
       gender: inherited.gender,
+      room: petRoom(s, parentA),
       generation: inherited.generation,
       parents: inherited.parents,
       traits: inherited.traits,
       behaviorGenes: inherited.behaviorGenes,
+      ...inheritTastes(parentA, parentB, inherited.traits.primary, random),
+      snackDiscovered: [],
+      dishDiscovered: [],
+      snackTimer: 0,
+      tasteRewarded: defaultTasteRewarded(),
       energy: defaultEnergyForIndex(s.rats.length),
       discovered: [],
       bond: 5
-    })
+    }, random)
     s.rats.push(baby)
+    syncLoveProgress(s)
     return baby
   }
 
@@ -1600,7 +2572,15 @@ function createModel(injectedData, injectedBehaviorFactory) {
     interactRat, tapFloor, renameRat, breed, behaviorSummary: behaviorEngine.behaviorSummary,
     behaviorWeight: behaviorEngine.behaviorWeight, isSleepingRoute: behaviorEngine.isSleepingRoute,
     baseType, itemDef, pieceName, getDurability, consumeDurability, roomPropCount, nextPropInstanceId, roomComfort,
-    pieces, pieceView, decorNames, boundPosition, fits, suggest, layoutFor, commitLayout, bowlRoom, sharedRoom
+    pieces, pieceView, decorNames, boundPosition, fits, suggest, layoutFor, commitLayout, bowlRoom, sharedRoom,
+    snackIds, ingredientIds, dishIds, signatureDishIds,
+    totalLoveInfo, syncLoveProgress, isKitchenUnlocked,
+    buySnack, buyIngredient, buyToStorage,
+    furnitureRoom, isCoreFurniture, canStorePiece, storePiece,
+    matchRecipe, cook, maxCraftable, batchCook,
+    generateTastes, inheritTastes, tasteTitle, flavorClue, flavorHint, tasteSummary,
+    feedSnack, feedDish, servePartyPlatter, lureWithFood,
+    petRoom, ratsInRoom, startRoomChange: behaviorEngine.startRoomChange
   }
 }
 

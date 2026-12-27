@@ -16,7 +16,22 @@ function createGame(ctx, images, model, raw, save) {
   let targetRoom = 0
   let selectedRatId = state.rats[state.active] ? state.rats[state.active].id : null
   let rosterPage = 0
+  let rosterTab = 'stats'
+  let rosterTasteSub = 'snack'
   let shopCategory = 'furniture'
+  let shopFoodSub = 'pack'
+  let shopSnackTier = 1
+  let warehouseTab = 'furniture'
+  let warehousePage = 0
+  let warehouseBadge = false
+  let stoveTab = 'free'
+  let stoveSlots = []
+  let stoveCooking = null
+  let batchDishId = null
+  let batchQty = 1
+  let feedTray = null
+  let scentFx = null
+  let partyFx = null
 
   let message = ''
   let messageEnd = 0
@@ -84,10 +99,29 @@ function createGame(ctx, images, model, raw, save) {
     }
   }
 
+  function showGoldenBanner(text, duration = 3800) {
+    if (!text) return
+    rareBanner = { text, end: now + duration }
+  }
+
+  function handleTierUnlock(tierUnlock) {
+    if (!tierUnlock) return
+    showGoldenBanner('永久解锁 Lv.' + tierUnlock.tier + ' 零食 · ' + tierUnlock.tierName + '！', 4200)
+  }
+
+  function handleFeedMilestones(milestones) {
+    if (!Array.isArray(milestones) || !milestones.length) return
+    const first = milestones[0]
+    const suffix = first.title ? ' · 称号「' + first.title + '」' : ''
+    showGoldenBanner(first.text + suffix, 4000)
+  }
+
   function tick() {
     const event = model.advance(state, now)
     if (!event || edit || modal === 'roster') return
     if (event.kind === 'rare') showRareBanner(event)
+    if (event.kind === 'snack_tier_unlock') handleTierUnlock(event)
+    if (event.kind === 'rat_entered_room') toast(event.petName + '自己走进' + rooms[event.room].name + '啦～', 2200)
     if (event.kind === 'prop_used') toast(model.pieceName(event.typeId) + '啃完啦，去玩具页再放一个吧')
     if (event.kind === 'explore_find') {
       toast(event.petName + (event.reward === 'gift' ? '探险叼回一枚金色便便！' : '探险找到 2 份小零食！'))
@@ -111,6 +145,8 @@ function createGame(ctx, images, model, raw, save) {
     model.enter(state, index, now)
     reaction = null
     floorFeedback = null
+    partyFx = null
+    scentFx = null
     modal = null
     messageEnd = 0
   }
@@ -188,6 +224,212 @@ function createGame(ctx, images, model, raw, save) {
       x - size / 2, y - size / 2, size, size)
   }
 
+  function drawFeedDockIcon(x, y, size) {
+    ctx.save()
+    ctx.translate(x, y)
+    const s = size / 36
+    ctx.scale(s, s)
+    oval(0, 6, 14, 7, '#efa989')
+    rect(-12, 0, 24, 9, 5, '#efa989', outline, 1.3)
+    oval(0, 1, 13, 5.5, '#fff4df')
+    oval(-4, -2, 4, 3.2, '#f3c164')
+    oval(4, -3, 3.8, 3, '#e87e74')
+    oval(0, -5, 3.6, 2.8, '#f7dd97')
+    ctx.restore()
+  }
+
+  function drawCrateDockIcon(x, y, size) {
+    ctx.save()
+    ctx.translate(x, y)
+    const s = size / 36
+    ctx.scale(s, s)
+    rect(-13, -9, 26, 20, 5, '#e2be92', outline, 1.4)
+    rect(-14, -12, 28, 6, 3, '#efd2aa', outline, 1.3)
+    line([[-12, 1], [12, 1]], '#b68a63', 1.3)
+    rect(-4, -3, 8, 5, 2, '#fff5df', outline, 1.1)
+    ctx.restore()
+  }
+
+  function drawSnackArt(id, x, y, size) {
+    ctx.save()
+    ctx.translate(x, y)
+    const s = size / 44
+    ctx.scale(s, s)
+    oval(0, 14, 15, 4.5, '#8a654f22')
+    if (id === 'sunflower') {
+      for (const [dx, dy, rot, col] of [[-7, 3, -0.5, '#4b4442'], [5, 4, 0.4, '#564d4a'], [-1, -4, 0.1, '#4b4442']]) {
+        ctx.save()
+        ctx.translate(dx, dy)
+        ctx.rotate(rot)
+        oval(0, 0, 5, 9, col)
+        line([[0, -7], [0, 7]], '#e9e2d6', 1.5)
+        ctx.restore()
+      }
+      oval(9, -3, 4.2, 6.2, '#f5deb1')
+    } else if (id === 'oats') {
+      rect(-12, -2, 24, 14, 6, '#e7c9a1', outline, 1.3)
+      for (const [dx, dy] of [[-6, -3], [0, -5], [6, -2], [-3, 1], [4, 1]]) {
+        oval(dx, dy, 4.8, 3.2, '#f3d492')
+      }
+    } else if (id === 'appleCrisp') {
+      for (const [dx, dy, rot] of [[-5, 2, -0.25], [6, -1, 0.25]]) {
+        ctx.save()
+        ctx.translate(dx, dy)
+        ctx.rotate(rot)
+        oval(0, 0, 10, 9, '#d9695b')
+        oval(0, 0, 8.2, 7.2, '#f9e6b4')
+        oval(0, 0, 2.2, 2.2, '#c89b62')
+        ctx.restore()
+      }
+    } else if (id === 'yogurtDrop') {
+      for (const [dx, dy, col] of [[-7, 5, '#fff8eb'], [7, 5, '#f9d5dc'], [0, -4, '#fff8eb']]) {
+        oval(dx, dy + 2, 6.5, 5.5, col)
+        polygon([[dx - 5, dy + 1], [dx, dy - 8], [dx + 5, dy + 1]], col, outline, 1.1)
+      }
+    } else if (id === 'eggYolk') {
+      oval(-2, 2, 12, 10, '#f4b941')
+      oval(-4, -1, 9, 7, '#fdd974')
+      oval(9, 7, 3, 2.4, '#f4b941')
+      oval(12, 3, 2.2, 1.8, '#fdd974')
+    } else if (id === 'cheeseCube') {
+      for (const [dx, dy] of [[-7, 3], [5, 4], [-1, -6]]) {
+        rect(dx - 7, dy - 6, 14, 12, 3, '#f7c954', outline, 1.2)
+        oval(dx - 2, dy, 2, 2, '#d89b2d')
+        oval(dx + 3, dy - 2, 1.4, 1.4, '#d89b2d')
+      }
+    } else if (id === 'chickenFreeze') {
+      for (const [dx, dy] of [[-7, 3], [6, 3], [0, -6]]) {
+        rect(dx - 7, dy - 6, 14, 12, 4, '#f5e4cd', outline, 1.2)
+        line([[dx - 3, dy - 1], [dx + 3, dy + 1]], '#d6ba99', 1.2)
+      }
+    } else if (id === 'strawberryFreeze') {
+      oval(0, 1, 11, 12, '#e25c5c')
+      oval(0, 2, 6, 7, '#fde5e1')
+      for (const [dx, dy] of [[-6, -3], [6, -3], [-5, 5], [5, 5]]) oval(dx, dy, 1.2, 1.4, '#f6d574')
+      polygon([[-7, -10], [0, -6], [7, -10], [0, -13]], '#7ba86e')
+    } else if (id === 'trufflePuff') {
+      oval(0, 4, 13, 9, '#e7b97c')
+      oval(0, -2, 11, 7, '#f8d89b')
+      oval(0, -5, 9, 4.5, '#f6c558')
+      oval(-3, -7, 1.6, 1.6, '#fff8d6')
+      oval(4, -6, 1.4, 1.4, '#fff8d6')
+    } else {
+      oval(0, 5, 17, 10, '#c89b6e')
+      oval(0, 4, 14.5, 8, '#e3be92')
+      rect(-9, -3, 8, 7, 2, '#f7c954', outline, 1)
+      oval(6, -2, 4.5, 4.5, '#e25c5c')
+      oval(-1, 4, 4, 3.2, '#fff5e1')
+      oval(7, 5, 3.5, 2.5, '#8c694c')
+    }
+    ctx.restore()
+  }
+
+  function drawIngredientArt(id, x, y, size) {
+    ctx.save()
+    ctx.translate(x, y)
+    const s = size / 44
+    ctx.scale(s, s)
+    oval(0, 14, 14, 4, '#8a654f20')
+    if (id === 'egg') {
+      oval(-5, 3, 7, 9, '#f8ebd2')
+      oval(6, 1, 7.5, 9.5, '#f2dcb4')
+      oval(4, -3, 2, 3, '#fff9ec')
+    } else if (id === 'lettuce') {
+      oval(-5, 2, 9, 8, '#7eb86d')
+      oval(5, 1, 9, 8, '#95cc7f')
+      oval(0, -3, 8, 7, '#b5df9c')
+    } else if (id === 'sweetPotato') {
+      oval(-2, 2, 13, 8.5, '#a84d69')
+      oval(6, 2, 6.5, 7, '#f5a94c')
+      oval(6, 2, 4.5, 5, '#ffd06b')
+    } else if (id === 'broccoli') {
+      rect(-3, 2, 6, 11, 3, '#97bd7d', outline, 1.1)
+      for (const [dx, dy, r] of [[-7, -2, 6], [7, -2, 6], [0, -7, 7]]) {
+        oval(dx, dy, r, r * 0.9, '#5d9852')
+      }
+      oval(-2, -8, 3, 2.5, '#81bc6f')
+    } else if (id === 'corn') {
+      rect(-9, -9, 18, 20, 8, '#f6cb4d', outline, 1.2)
+      for (const [dx, dy] of [[-4, -4], [3, -4], [-4, 2], [3, 2], [0, 7]]) oval(dx, dy, 2.2, 2, '#ffe78a')
+      polygon([[-10, 4], [-13, 12], [-4, 11]], '#7db06a')
+      polygon([[10, 4], [13, 12], [4, 11]], '#7db06a')
+    } else if (id === 'chicken') {
+      rect(-14, -6, 28, 18, 5, '#fff6e8', '#d5c1a9', 1)
+      oval(0, 2, 11, 7, '#f3b7ae')
+      oval(-3, 0, 6, 3.5, '#fad3cd')
+    } else if (id === 'cheese') {
+      polygon([[-12, 9], [12, 9], [10, -7], [-8, -2]], '#f8ca55', outline, 1.3)
+      oval(-2, 3, 2.5, 2.2, '#d89a2c')
+      oval(5, 1, 1.8, 1.8, '#d89a2c')
+    } else {
+      rect(-11, -7, 22, 20, 6, '#e8d4b7', outline, 1.3)
+      polygon([[-9, -7], [-12, -13], [12, -13], [9, -7]], '#dfc49f', outline, 1.2)
+      line([[-10, -7], [10, -7]], '#b97e56', 2.2)
+      oval(0, 3, 6, 4.5, '#fff7e8')
+    }
+    ctx.restore()
+  }
+
+  function drawDishArt(id, x, y, size) {
+    ctx.save()
+    ctx.translate(x, y)
+    const s = size / 44
+    ctx.scale(s, s)
+    oval(0, 14, 16, 4.5, '#8a654f22')
+    if (id === 'proteinBento') {
+      rect(-15, -9, 30, 22, 5, '#cfa071', outline, 1.4)
+      rect(-12, -6, 11, 16, 3, '#fff4df')
+      rect(1, -6, 11, 16, 3, '#fff4df')
+      oval(-6, 1, 4.5, 5, '#f2b7a5')
+      oval(6, -1, 4, 4, '#6aa35b')
+      oval(6, 6, 4, 3.5, '#f6c954')
+    } else if (id === 'sweetPotatoCake') {
+      for (const [dx, dy] of [[-5, 5], [6, 4], [0, -3]]) {
+        oval(dx, dy, 9, 6.5, '#e89b44')
+        oval(dx, dy - 1, 7, 4.5, '#f8be68')
+      }
+    } else if (id === 'goldenCheeseBake') {
+      oval(0, 4, 16, 9, '#a84d69')
+      oval(0, 2, 13, 6.5, '#f7c954')
+      oval(-4, 1, 2.5, 2, '#ffe88e')
+      oval(4, 2, 2.5, 2, '#ffe88e')
+    } else {
+      const bowlCol = id === 'chickenCustard' ? '#fff4e3' : id === 'cornCheese' ? '#d98c65' : '#d7ae82'
+      rect(-14, -1, 28, 13, 7, bowlCol, outline, 1.3)
+      oval(0, -1, 15, 6.5, '#fff8ec')
+      if (id === 'eggSalad') {
+        oval(-4, -3, 7, 4.5, '#86be71')
+        oval(4, -3, 6.5, 4.5, '#9ed088')
+        oval(0, -5, 5.5, 4, '#fffaf0')
+        oval(0, -5, 2.8, 2.2, '#f6b93d')
+      } else if (id === 'cornCheese') {
+        oval(0, -2, 11, 5, '#f7c851')
+        for (const [dx, dy] of [[-5, -3], [1, -4], [6, -2], [-2, 0]]) oval(dx, dy, 2.2, 1.8, '#ffe98c')
+      } else if (id === 'broccoliChicken') {
+        oval(-5, -4, 6, 5, '#619d55')
+        oval(5, -3, 6.5, 4.5, '#eac18d')
+      } else if (id === 'chickenCustard') {
+        oval(0, -2, 11.5, 5, '#f9d678')
+        oval(-3, -3, 3, 1.6, '#f4baa8')
+        oval(4, -2, 2.5, 1.5, '#7cb36a')
+      } else if (id === 'superVeggieSalad') {
+        oval(-6, -4, 6, 5, '#5d9852')
+        oval(5, -4, 6, 5, '#f5a94c')
+        oval(0, -6, 5, 4, '#f8d25c')
+      } else if (id === 'deluxeRatFeast') {
+        oval(-6, -3, 6, 4.5, '#8cc475')
+        oval(5, -3, 6, 4.5, '#e8b985')
+        oval(0, -6, 4.5, 3.5, '#fffaf0')
+        oval(0, -6, 2.3, 1.8, '#f6b93d')
+      } else {
+        oval(-5, -3, 5.5, 4, '#88be72')
+        oval(4, -3, 5.5, 4, '#f3b768')
+        oval(0, -5, 4.5, 3.5, '#e88b76')
+      }
+    }
+    ctx.restore()
+  }
+
   // 每个毛色占一列，每一行分别是站立、被摸、走路和进食。
   const poses = [[154, 154, 358, 410], [757, 154, 384, 410], [53, 855, 565, 255], [740, 744, 403, 400]]
   const friendPoses = [
@@ -260,7 +502,11 @@ function createGame(ctx, images, model, raw, save) {
     raised(12, top, 366, 52, 26, '#fff9eef7')
     portrait(pet.coat, 39, mid, 20)
     label(pet.name, 67, mid - 8, 15, ink, 'left')
-    label(status(pet), 67, mid + 10, 12, needsAttention(pet) ? '#af4434' : '#547258', 'left', false)
+    const petRoomIdx = model.petRoom(state, pet)
+    const subText = petRoomIdx === state.room
+      ? status(pet)
+      : ('在' + rooms[petRoomIdx].name + (needsAttention(pet) ? '·' + status(pet) : ''))
+    label(subText, 67, mid + 10, 11.5, needsAttention(pet) ? '#af4434' : '#547258', 'left', false)
     if (count) {
       oval(55, mid - 15, 9, 9, '#c65e4e')
       label(count, 55, mid - 14, 12, 'white')
@@ -299,33 +545,155 @@ function createGame(ctx, images, model, raw, save) {
 
   function controls() {
     const mid = height - bottom - 28
-    raised(85, mid - 25, 220, 50, 25)
-    line([[195, mid - 13], [195, mid + 13]], '#e4cdb8', 1.2)
-    icon(5, 119, mid - 1, 43)
-    label('商店', 161, mid + 1, 15)
-    zone(85, mid - 25, 110, 50, () => { modal = 'shop' })
-    icon(4, 229, mid - 1, 38)
-    label('布置', 269, mid + 1, 15)
-    zone(195, mid - 25, 110, 50, () => arrange())
+    if (feedTray) return drawFeedTray()
+    raised(17, mid - 25, 356, 50, 25)
+    for (const divX of [106, 195, 284]) {
+      line([[divX, mid - 13], [divX, mid + 13]], '#e4cdb8', 1.2)
+    }
+    icon(5, 42, mid - 1, 32)
+    label('商店', 76, mid + 1, 13.5)
+    zone(17, mid - 25, 89, 50, () => { modal = 'shop'; feedTray = null })
+
+    drawFeedDockIcon(130, mid - 1, 30)
+    label('投喂', 164, mid + 1, 13.5)
+    zone(106, mid - 25, 89, 50, () => openFeedTray('snack'))
+
+    drawCrateDockIcon(219, mid - 1, 28)
+    label('仓库', 253, mid + 1, 13.5)
+    if (warehouseBadge) oval(274, mid - 14, 4.5, 4.5, '#d76254')
+    zone(195, mid - 25, 89, 50, () => {
+      warehouseBadge = false
+      warehousePage = 0
+      modal = 'warehouse'
+      feedTray = null
+    })
+
+    icon(4, 308, mid - 1, 30)
+    label('布置', 342, mid + 1, 13.5)
+    zone(284, mid - 25, 89, 50, () => { feedTray = null; arrange() })
+  }
+
+  function ownedFeedIds(tab) {
+    if (tab === 'snack') {
+      return model.snackIds.filter(id => ((state.snacks && state.snacks[id]) || 0) > 0)
+    }
+    return model.dishIds.filter(id => ((state.dishes && state.dishes[id]) || 0) > 0)
+  }
+
+  function openFeedTray(tab = 'snack', preferredId = null) {
+    const ids = ownedFeedIds(tab)
+    const itemId = preferredId && ids.includes(preferredId) ? preferredId : (ids[0] || null)
+    const idx = itemId ? ids.indexOf(itemId) : 0
+    feedTray = { tab, itemId, page: Math.floor(Math.max(0, idx) / 4) }
+    modal = null
+    messageEnd = 0
+  }
+
+  function drawFeedTray() {
+    const trayH = 148
+    const ty = height - bottom - trayH
+    raised(12, ty, 366, trayH, 20, '#fff9eef7')
+    zone(12, ty, 366, trayH, () => {})
+    const tabs = [
+      { key: 'snack', name: '零食（逗鼠解馋）' },
+      { key: 'dish', name: '食物（正餐喂食）' }
+    ]
+    tabs.forEach((entry, idx) => {
+      const tx = 22 + idx * 148
+      const active = feedTray.tab === entry.key
+      rect(tx, ty + 9, 142, 26, 13, active ? '#dce9d5' : '#f5ede4', active ? '#78966f' : '#d6bdb0', 1.1)
+      label(entry.name, tx + 71, ty + 22, 11.5, active ? '#3c5a3e' : ink)
+      zone(tx, ty + 6, 142, 32, () => openFeedTray(entry.key))
+    })
+    raised(334, ty + 9, 32, 26, 13, '#efcec4')
+    for (const d of [-1, 1]) line([[345, ty + 22 - 4 * d], [355, ty + 22 + 4 * d]], ink, 1.6)
+    zone(328, ty + 4, 44, 34, () => { feedTray = null })
+
+    const ids = ownedFeedIds(feedTray.tab)
+    if (!ids.length) {
+      label(feedTray.tab === 'snack' ? '仓库里还没有零食哦' : '仓库里还没有手作食物哦', 142, ty + 78, 13.5, '#7a6357')
+      button(244, ty + 60, 118, feedTray.tab === 'snack' ? '去买零食' : '去厨房做菜', () => {
+        if (feedTray.tab === 'snack') {
+          feedTray = null
+          shopCategory = 'food'
+          shopFoodSub = 'snack'
+          modal = 'shop'
+        } else if (model.isKitchenUnlocked(state)) {
+          feedTray = null
+          if (state.room !== 1) switchRoom(1)
+          openStove()
+        } else {
+          feedTray = null
+          targetRoom = 1
+          modal = 'unlock'
+        }
+      })
+      label('也可点底部「仓库」一键挑选食物或零食来投喂', 195, ty + 124, 11, '#856c5e', 'center', false)
+      return
+    }
+    if (!feedTray.itemId || !ids.includes(feedTray.itemId)) feedTray.itemId = ids[0]
+    const pageSize = 4
+    const totalPages = Math.max(1, Math.ceil(ids.length / pageSize))
+    feedTray.page = Math.max(0, Math.min(totalPages - 1, feedTray.page || 0))
+    const visible = ids.slice(feedTray.page * pageSize, feedTray.page * pageSize + pageSize)
+    const startX = totalPages > 1 ? 36 : 22
+    const cardW = totalPages > 1 ? 76 : 82
+    const gap = 5
+    if (totalPages > 1) {
+      label('‹', 24, ty + 76, 18, ink)
+      label('›', 366, ty + 76, 18, ink)
+      zone(12, ty + 46, 24, 62, () => { feedTray.page = (feedTray.page - 1 + totalPages) % totalPages })
+      zone(354, ty + 46, 24, 62, () => { feedTray.page = (feedTray.page + 1) % totalPages })
+    }
+    visible.forEach((id, i) => {
+      const cx = startX + i * (cardW + gap)
+      const cy = ty + 42
+      const selected = feedTray.itemId === id
+      const item = feedTray.tab === 'snack' ? data.snacks[id] : data.dishes[id]
+      const stock = feedTray.tab === 'snack' ? state.snacks[id] : state.dishes[id]
+      rect(cx, cy, cardW, 68, 12, selected ? '#e4efdb' : '#f7efe5', selected ? '#63845e' : '#d8c2b2', selected ? 1.8 : 1.1)
+      if (feedTray.tab === 'snack') drawSnackArt(id, cx + cardW / 2, cy + 25, 34)
+      else drawDishArt(id, cx + cardW / 2, cy + 25, 34)
+      label(item.shortName || item.name, cx + cardW / 2, cy + 54, 11, ink)
+      rect(cx + cardW - 26, cy + 3, 23, 15, 7, '#655450cc')
+      label('×' + stock, cx + cardW - 14.5, cy + 10.5, 9.5, paper)
+      zone(cx, cy, cardW, 68, () => { feedTray.itemId = id })
+    })
+
+    const curItem = feedTray.tab === 'snack' ? data.snacks[feedTray.itemId] : data.dishes[feedTray.itemId]
+    let hint = '点鼠鼠直接喂食 · 点空地板香味逗鼠'
+    if (feedTray.tab === 'snack' && curItem && curItem.party) {
+      hint = '点空地板摆出星光拼盘，全房清醒鼠围圈共享！'
+    } else if (feedTray.tab === 'dish' && curItem) {
+      hint = curItem.name + '（饱食+' + curItem.food + ' 健康+' + curItem.health + '）· 点鼠端喂 / 点地板吸引'
+    } else if (curItem) {
+      hint = curItem.name + '（好感+' + curItem.love + '）· 点鼠手喂 / 点地板逗鼠'
+    }
+    label(hint, 195, ty + 128, 11, '#547258', 'center', false)
   }
 
   // 草稿独立于存档，退出或取消购买时直接丢弃。
-  function arrange(selected, purchase = null) {
+  function arrange(selected, purchase = null, fromStorage = null) {
     const layout = model.layoutFor(state)
     if (purchase) layout[purchase] = model.suggest(layout, purchase)
-    edit = { layout, selected: selected || rooms[state.room].furniture[0], purchase }
+    if (fromStorage) layout[fromStorage] = model.suggest(layout, fromStorage)
+    edit = { layout, selected: selected || rooms[state.room].furniture[0], purchase, fromStorage }
+    feedTray = null
     modal = null
     messageEnd = 0
   }
 
   function finishLayout() {
-    if (!model.commitLayout(state, edit.layout, edit.purchase, now)) {
+    if (!model.commitLayout(state, edit.layout, edit.purchase, now, edit.fromStorage ? { fromStorage: edit.fromStorage } : null)) {
       toast('家具位置重叠了，请挪开一点')
       return
     }
     const item = edit.purchase ? model.itemDef(edit.purchase) : null
+    const placedFromStorage = edit.fromStorage
     edit = null
-    if (item && item.bowl) {
+    if (placedFromStorage) {
+      toast('已从仓库取出并摆好' + model.pieceName(placedFromStorage))
+    } else if (item && item.bowl) {
       toast('点' + item.name + (item.bowl === 'food' ? '添加食物' : '添加清水'))
     } else if (item && item.litter) {
       toast('已摆好鼠鼠厕所，点厕所可收集便便和升级')
@@ -333,6 +701,21 @@ function createGame(ctx, images, model, raw, save) {
       toast('已摆好' + item.name + '，可继续叠加摆放')
     } else {
       toast('已摆好家具')
+    }
+  }
+
+  function openStove() {
+    if (!model.isKitchenUnlocked(state)) {
+      targetRoom = 1
+      modal = 'unlock'
+      return
+    }
+    modal = 'stove'
+    feedTray = null
+    messageEnd = 0
+    if (!batchDishId && state.recipesUnlocked && state.recipesUnlocked.length) {
+      batchDishId = state.recipesUnlocked[0]
+      batchQty = Math.max(1, Math.min(batchQty, model.maxCraftable(state, batchDishId) || 1))
     }
   }
 
@@ -551,7 +934,9 @@ function createGame(ctx, images, model, raw, save) {
     for (const drop of drops) {
       if (!drop.covered) scene.push(drop)
     }
-    state.rats.forEach((pet, index) => scene.push(petFrame(pet, index)))
+    state.rats.forEach((pet, index) => {
+      if (model.petRoom(state, pet) === state.room) scene.push(petFrame(pet, index))
+    })
     // 落脚点决定前后，弹跳只改变绘制位置。并排时盆沿盖住爪子。
     // 站在家具上的鼠鼠按家具底部排序，实际高度用于绘制、遮挡和点选。
     scene.sort((a, b) => (a.floorY || a.y) - (b.floorY || b.y) || a.order - b.order)
@@ -574,7 +959,7 @@ function createGame(ctx, images, model, raw, save) {
     const bowls = targets.filter(obj => obj.bowl || obj.litter)
     for (const bowl of bowls) {
       // 鼠鼠经过盆前时，只在盆的范围内补画半透明轮廓，保留身体其余部分的点击区域。
-      const covered = targets.some(pet => !pet.id && pet.y > bowl.y &&
+      const covered = targets.some(pet => !pet.id && !pet.onLitter && pet.y > bowl.y &&
         Math.abs(pet.x - bowl.x) < pet.width / 2 && pet.y - pet.h < bowl.y - bowl.h / 2)
       if (covered) {
         ctx.save()
@@ -589,6 +974,39 @@ function createGame(ctx, images, model, raw, save) {
       if (drop.covered && !targets.some(obj => overlapsDrop(drop, obj))) drawDrop(drop)
     }
     if (modal) return
+    if (partyFx && now < partyFx.end) {
+      const foot = project({ x: partyFx.x, depth: partyFx.depth })
+      drawSnackArt('cheesePlatter', foot.x, foot.y - 6 * foot.scale, 46 * foot.scale)
+      const pulse = (Math.sin(now / 160) + 1) * 0.5
+      ctx.save()
+      ctx.strokeStyle = 'rgba(245, 198, 92, ' + (0.35 + pulse * 0.4).toFixed(2) + ')'
+      ctx.lineWidth = 1.6
+      ctx.beginPath()
+      ctx.ellipse(foot.x, foot.y - 4 * foot.scale, (26 + pulse * 8) * foot.scale, (10 + pulse * 3) * foot.scale, 0, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.restore()
+    }
+    if (scentFx && now < scentFx.end) {
+      const progress = 1 - (scentFx.end - now) / scentFx.duration
+      const foot = project({ x: scentFx.x, depth: scentFx.depth })
+      ctx.save()
+      for (let ring = 0; ring < 2; ring++) {
+        const p = (progress + ring * 0.35) % 1
+        const alpha = Math.max(0, 0.65 * (1 - p))
+        ctx.strokeStyle = scentFx.category === 'dish'
+          ? 'rgba(236, 152, 92, ' + alpha.toFixed(2) + ')'
+          : 'rgba(236, 178, 102, ' + alpha.toFixed(2) + ')'
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.ellipse(foot.x, foot.y - 6, 12 + p * 38, 6 + p * 16, 0, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+      const floatY = foot.y - 24 - progress * 24
+      ctx.globalAlpha = Math.max(0, 1 - progress)
+      if (scentFx.category === 'dish') drawDishArt(scentFx.itemId, foot.x, floatY, 32)
+      else drawSnackArt(scentFx.itemId, foot.x, floatY, 32)
+      ctx.restore()
+    }
     if (floorFeedback && now < floorFeedback.end) {
       const { x, y, text, end } = floorFeedback
       const cy = y - 54 + (end - now) / 30
@@ -662,6 +1080,34 @@ function createGame(ctx, images, model, raw, save) {
     const scale = farScale + (1 - farScale) * fraction
     const worldX = 195 + (x - 195) / scale
     const depth = fraction / scale
+    if (feedTray && feedTray.itemId) {
+      const tab = feedTray.tab
+      const itemId = feedTray.itemId
+      if (tab === 'snack' && itemId === 'cheesePlatter') {
+        const res = model.servePartyPlatter(state, worldX, depth, now)
+        if (!res.ok) return toast(res.text)
+        partyFx = { x: worldX, depth, end: now + (data.sim.partyFeastDurationMs || 4500) }
+        if (res.tierUnlock) handleTierUnlock(res.tierUnlock)
+        if (res.milestones && res.milestones.length) handleFeedMilestones(res.milestones)
+        toast(res.partyCheer
+          ? '星光拼盘派对开始！' + res.participants.length + ' 只鼠鼠欢呼共享！'
+          : res.participants[0].petName + ' 独享了星光拼盘！', 2800)
+        const left = ownedFeedIds('snack')
+        if (!left.includes(itemId)) feedTray.itemId = left[0] || null
+        return
+      }
+      scentFx = { x: worldX, depth, category: tab, itemId, duration: 1500, end: now + 1500 }
+      const inRoom = model.ratsInRoom(state, state.room)
+      if (!inRoom.length) {
+        toast('这个房间里暂时没有鼠鼠哦～', 1900)
+        return
+      }
+      const attracted = model.lureWithFood(state, tab, itemId, worldX, depth, now)
+      toast(attracted.length
+        ? (tab === 'snack' ? '飘出零食香味，点鼠鼠亲手喂给它吧！' : '饭菜飘香，点鼠鼠端给它吃吧！')
+        : '大家都在休息或不太感兴趣呢～', 1900)
+      return
+    }
     const result = model.tapFloor(state, worldX, depth, now)
     if (result && result.text) toast(result.text, 1800)
   }
@@ -701,11 +1147,15 @@ function createGame(ctx, images, model, raw, save) {
       }
     }
     if (!edit && (piece.bowl || piece.litter)) return bowlZone(piece)
+    if (!edit && id === 'stove' && state.room === 1) {
+      zone(x - width / 2 - 2, y - h - 3, width + 4, h + 10, () => openStove(), faded)
+      return
+    }
     zone(x - width / 2 - 2, y - h - 3, width + 4, h + 10, (px, py) => startDrag(id, px, py), faded)
   }
 
   function editorControls() {
-    const { layout, selected, purchase } = edit
+    const { layout, selected, purchase, fromStorage } = edit
     const ids = Object.keys(layout)
     const valid = ids.every(id => model.fits(layout, id, layout[id]))
     const name = model.pieceName(selected)
@@ -715,10 +1165,13 @@ function createGame(ctx, images, model, raw, save) {
     label(valid ? '拖动家具，或选中后点地板摆放' : '家具挤在一起了，请挪开一点',
       195, top + 56, 14, valid ? ink : '#b53c29')
     raised(8, dock, 374, 85, 15)
-    const gap = 270 / ids.length
+    const showStoreBtn = !purchase && !fromStorage
+    const stripWidth = showStoreBtn ? 206 : 270
+    const stripCenter = showStoreBtn ? 118 : 150
+    const gap = stripWidth / ids.length
     const slot = Math.min(52, gap)
     ids.forEach((id, i) => {
-      const x = 150 + gap * (i - (ids.length - 1) / 2)
+      const x = stripCenter + gap * (i - (ids.length - 1) / 2)
       if (selected === id) rect(x - slot / 2 + 1, dock + 3, slot - 2, 35, 9, '#dce9d5', '#849c80')
       const view = model.pieceView(id, layout[id].turn)
       const { crop } = view
@@ -732,6 +1185,22 @@ function createGame(ctx, images, model, raw, save) {
       }
       zone(x - slot / 2, dock, slot, 40, () => { edit.selected = id })
     })
+    if (showStoreBtn) {
+      const stowCheck = model.canStorePiece(state, selected)
+      raised(226, dock + 4, 60, 32, 15, stowCheck.ok ? '#f6e4c8' : '#ece7df')
+      label('收纳', 256, dock + 21, 13, stowCheck.ok ? ink : '#9d8d83')
+      zone(224, dock - 2, 64, 41, () => {
+        const check = model.canStorePiece(state, selected)
+        if (!check.ok) return toast(check.reason)
+        const stored = model.storePiece(state, selected, state.room, now)
+        if (!stored.ok) return toast(stored.reason)
+        delete edit.layout[selected]
+        const remain = Object.keys(edit.layout)
+        edit.selected = remain[0] || rooms[state.room].furniture[0]
+        warehouseBadge = true
+        toast('已将 ' + stored.name + ' 收进仓库！')
+      })
+    }
     raised(291, dock + 4, 79, 32, 15, '#f3d4c5')
     ctx.beginPath()
     ctx.arc(310, dock + 20, 7, 0.15, Math.PI * 1.8)
@@ -743,10 +1212,27 @@ function createGame(ctx, images, model, raw, save) {
     zone(287, dock - 2, 87, 41, rotateSelected)
     button(20, dock + 43, 91, '取消', () => {
       if (purchase) modal = 'shop'
+      if (fromStorage) modal = 'warehouse'
       edit = null
     })
-    button(120, dock + 43, 93, '还原', () => arrange(selected, purchase))
-    const text = purchase ? '购买并摆放 ' + model.itemDef(purchase).price : '保存布局'
+    const canBuyToStorage = Boolean(purchase && !model.itemDef(purchase).bowl && !model.itemDef(purchase).litter && !model.isCoreFurniture(purchase))
+    if (canBuyToStorage) {
+      button(120, dock + 43, 93, '存仓库', () => {
+        const type = model.baseType(purchase)
+        if (model.buyToStorage(state, type)) {
+          edit = null
+          warehouseBadge = true
+          toast('已购买并存入仓库！')
+        } else {
+          toast('开心便便还不够哦')
+        }
+      }, state.coins >= model.itemDef(purchase).price)
+    } else {
+      button(120, dock + 43, 93, '还原', () => arrange(selected, purchase, fromStorage))
+    }
+    const text = purchase
+      ? '购买并摆放 ' + model.itemDef(purchase).price
+      : fromStorage ? '确认取出摆放' : '保存布局'
     button(222, dock + 43, 146, text, valid ? finishLayout : null, valid)
   }
 
@@ -821,7 +1307,8 @@ function createGame(ctx, images, model, raw, save) {
     for (const stat of priorityStats) {
       if (model.needsCare(pet, stat.key)) return stat.thought
     }
-    if (state.floors[state.room].dirt >= data.sim.maxRoomDirt) return '帮我扫一扫吧～'
+    const rIdx = model.petRoom(state, pet)
+    if (state.floors[rIdx].dirt >= data.sim.maxRoomDirt) return '帮我扫一扫吧～'
     if (pet.age < 14) return '摸摸我吧！'
     if (pet.age % 24 < 5) {
       const trait = data.traits[pet.traits && pet.traits.primary]
@@ -833,9 +1320,39 @@ function createGame(ctx, images, model, raw, save) {
   }
 
   function selectPet(index) {
+    if (feedTray && feedTray.itemId) {
+      const tab = feedTray.tab
+      const itemId = feedTray.itemId
+      const res = tab === 'snack'
+        ? model.feedSnack(state, index, itemId, now)
+        : model.feedDish(state, index, itemId, now)
+      if (!res.ok) {
+        toast(res.text, 2400)
+        return
+      }
+      const tasteIcon = res.tasteInfo ? res.tasteInfo.icon : ''
+      const tasteLabel = res.tasteInfo ? res.tasteInfo.label : ''
+      reaction = {
+        text: res.bubbleText,
+        pose: res.taste === 'dislike' ? 0 : res.taste === 'favorite' ? 1 : 3,
+        icon: res.taste === 'dislike' ? undefined : 7,
+        taste: res.taste
+      }
+      reactionEnd = now + 2200
+      partnerReaction = null
+      if (res.rareEvent) showRareBanner(res.rareEvent)
+      if (res.tierUnlock) handleTierUnlock(res.tierUnlock)
+      if (res.milestones && res.milestones.length) handleFeedMilestones(res.milestones)
+      const discoverTag = res.newlyDiscovered ? ' · 口味图鉴解锁！' : ''
+      toast(state.rats[index].name + ' ' + tasteIcon + tasteLabel + '（好感+' + res.loveGain + '）' + discoverTag, 2400)
+      const left = ownedFeedIds(tab)
+      if (!left.includes(itemId)) feedTray.itemId = left[0] || null
+      return
+    }
     reaction = model.interactRat(state, index, now)
     if (!reaction) return
     if (reaction.rareEvent) showRareBanner(reaction.rareEvent)
+    if (reaction.tierUnlock) handleTierUnlock(reaction.tierUnlock)
     reactionEnd = now + 1800
     if (reaction.partnerWake) {
       partnerReaction = reaction.partnerWake
@@ -881,24 +1398,33 @@ function createGame(ctx, images, model, raw, save) {
     } else if (eating) {
       pose = 3
       bounce = 1 + 0.035 * Math.sin(now / 85)
+    } else if (behavior === 'hand_feed_snack' || behavior === 'hand_feed_dish' || behavior === 'party_feast') {
+      const taste = motion.extra && motion.extra.taste
+      if (taste === 'dislike') {
+        pose = 0
+        tilt = 0.06 * Math.sin(now / 120)
+      } else if (taste === 'favorite' && (motion.behaviorMs || 0) > 1200) {
+        pose = 1
+        bounce = 1.03 + 0.04 * Math.sin(now / 95)
+      } else {
+        pose = 3
+        bounce = 1 + 0.04 * Math.sin(now / 85)
+      }
+    } else if (behavior === 'snack_beg') {
+      pose = 0
+      bounce = 1 + 0.03 * Math.sin(now / 130)
+    } else if (behavior === 'use_litter') {
+      pose = 0
     } else if (behavior === 'belly_sleep' || behavior === 'cuddle_pile' || behavior === 'nap_floor') {
       const phaseMs = motion.behaviorMs || 0
       pose = behavior === 'nap_floor' && phaseMs < 650 ? 'lie' : 'sleep'
       h *= idlePoses[pose][pet.coat][3] / 127
-      const breath = behavior === 'cuddle_pile'
-        ? Math.sin(phaseMs / 460)
-        : Math.sin(phaseMs / 480 + index)
-      const gentle = (reacting && reaction.sleepPet) || (partnerReacting && partnerReaction.sleepPet)
-      const pulse = gentle ? Math.sin(Math.max(0, Math.min(1, (now + 1800 - reactionEnd) / 700)) * Math.PI) * 0.055 : 0
-      bounce = 1 + 0.038 * breath + pulse
     } else if (idle === 'nap') {
       const longFurnitureNap = behavior === 'nap_furniture' || Boolean(motion.furniture)
       const sleeping = longFurnitureNap ? idleMs >= 650 : (idleMs >= 650 && idleMs < 3340)
       pose = (reacting && reaction.sleepPet) ? 'sleep' : (sleeping ? 'sleep' : 'lie')
       h *= idlePoses[pose][pet.coat][3] / 127
-      const pulse = reacting && reaction.sleepPet
-        ? Math.sin(Math.max(0, Math.min(1, (now + 1800 - reactionEnd) / 700)) * Math.PI) * 0.055 : 0
-      bounce = 1 + 0.045 * Math.sin(idleMs / 420) + pulse
+      bounce = 1 + 0.045 * Math.sin(idleMs / 225)
     } else if (behavior === 'flee_hide') {
       pose = 'lie'
       h *= idlePoses[pose][pet.coat][3] / 127
@@ -929,12 +1455,13 @@ function createGame(ctx, images, model, raw, save) {
     const y = floorY - ((motion.elevation || 0) + arc * 42) * scale
     const crop = idlePoses[pose] && idlePoses[pose][pet.coat]
     const width = crop ? h * crop[2] / crop[3] : h * (pose === 2 ? 1.8 : 0.82)
-    const order = index === state.active ? 2 : 1
+    const order = motion.onLitter ? 4 : (index === state.active ? 2 : 1)
     return {
       index, x, y, floorY, scale, arc, width, h, pose, tilt, right, bounce,
       walking, serving, reacting, partnerReacting, order, behavior,
       bubbleText: motion.bubble, partnerRole: motion.partnerRole,
-      onFurniture: !!motion.furniture
+      onFurniture: !!motion.furniture,
+      onLitter: !!motion.onLitter
     }
   }
 
@@ -1038,8 +1565,14 @@ function createGame(ctx, images, model, raw, save) {
         }
       }
       label(detail, 110, row + 37, 11.5, '#77615b', 'left', false)
-      const caption = owned ? '移动' : '购买 ' + cost
+      const inStorage = owned && state.storedFurniture && state.storedFurniture[id]
+      if (inStorage) {
+        rect(110, row + 29, 130, 16, 6, '#f5ede4')
+        label('已存仓库 · 可随时取出', 110, row + 37, 11.5, '#7a5f42', 'left', false)
+      }
+      const caption = inStorage ? '取出' : owned ? '移动' : '购买 ' + cost
       button(250, row + 8, 86, caption, () => {
+        if (inStorage) return arrange(id, null, id)
         if (cost > state.coins) return toast('开心便便还差 ' + (cost - state.coins) + ' 枚')
         if (!owned) return arrange(id, id)
         return arrange(id)
@@ -1081,8 +1614,10 @@ function createGame(ctx, images, model, raw, save) {
           return
         }
         const owned = typeId in state.owned
-        label(owned ? '已摆在本房 · 玩耍涨好感' : '永久玩具 · 玩耍涨好感与健康', 108, row + 46, 11, '#77615b', 'left', false)
-        button(248, row + 16, 88, owned ? '移动' : '购买 ' + item.price, () => {
+        const inStorage = owned && state.storedFurniture && state.storedFurniture[typeId]
+        label(inStorage ? '已存仓库 · 可随时取出摆放' : owned ? '已摆在本房 · 玩耍涨好感' : '永久玩具 · 玩耍涨好感与健康', 108, row + 46, 11, '#77615b', 'left', false)
+        button(248, row + 16, 88, inStorage ? '取出' : owned ? '移动' : '购买 ' + item.price, () => {
+          if (inStorage) return arrange(typeId, null, typeId)
           if (owned) return arrange(typeId)
           if (state.coins < item.price) return toast('开心便便还差 ' + (item.price - state.coins) + ' 枚')
           arrange(typeId, typeId)
@@ -1095,20 +1630,148 @@ function createGame(ctx, images, model, raw, save) {
   }
 
   function foodShop(y) {
+    const subTabs = [
+      { key: 'pack', name: '主粮' },
+      { key: 'snack', name: '零食' },
+      { key: 'ingredient', name: '食材' }
+    ]
+    subTabs.forEach((sub, idx) => {
+      const sx = 43 + idx * 103
+      const active = shopFoodSub === sub.key
+      rect(sx, y + 94, 98, 26, 13, active ? '#f6d8a8' : '#f5ede4', active ? '#c18f4c' : '#d6bdb0', 1.1)
+      label(sub.name, sx + 49, y + 107, 12.5, active ? '#6a461c' : ink)
+      zone(sx, y + 90, 98, 34, () => { shopFoodSub = sub.key })
+    })
+    if (shopFoodSub === 'snack') return snackShop(y)
+    if (shopFoodSub === 'ingredient') return ingredientShop(y)
+
     data.economy.foodPacks.forEach((pack, index) => {
-      const row = y + 106 + index * 86
+      const row = y + 132 + index * 86
       rect(43, row, 304, 76, 14, '#f5ede4', '#d6bdb0', 1.3)
       icon(pack.icon, 80, row + 38, 42)
       label(pack.name, 112, row + 24, 16, ink, 'left')
-      label(pack.amount + ' 份食物 · ' + pack.price + ' 枚', 112, row + 51, 13, '#77615b', 'left', false)
+      label(pack.amount + ' 份主粮 · ' + pack.price + ' 枚', 112, row + 51, 13, '#77615b', 'left', false)
       button(249, row + 20, 87, '购买', () => {
-        if (model.buyFood(state, pack.amount)) toast('买到 ' + pack.amount + ' 份食物')
+        if (model.buyFood(state, pack.amount)) toast('买到 ' + pack.amount + ' 份主粮')
         else toast('开心便便还不够')
       }, state.coins >= pack.price)
     })
-    rect(43, y + 300, 304, 62, 14, '#e9f2e1', '#b8ceb1', 1.1)
-    label('食盆里的余粮会自动消耗', 195, y + 323, 14, '#547258')
-    label('打开食盆可以把库存装进去', 195, y + 345, 13, '#547258', 'center', false)
+    rect(43, y + 320, 304, 72, 14, '#e9f2e1', '#b8ceb1', 1.1)
+    label('袋装主粮库存：' + state.foodStock + ' 份', 195, y + 344, 14, '#547258')
+    label('点食盆把主粮装进去，鼠鼠饿了会自动吃', 195, y + 370, 12, '#547258', 'center', false)
+  }
+
+  function snackShop(y) {
+    const info = model.totalLoveInfo(state)
+    rect(43, y + 128, 304, 56, 13, '#fdf4e3', '#dfc08b', 1.1)
+    label('家庭总好感 ' + info.current + '（历史最高 ' + info.peak + '）', 55, y + 144, 12, '#6d4c24', 'left')
+    if (info.warmBonus) {
+      rect(266, y + 135, 72, 18, 9, '#f7d9dc')
+      label('温馨氛围+1', 302, y + 144, 9.5, '#8c3543')
+    }
+    if (info.nextTier) {
+      const prevReq = data.snackTiers[info.tier - 1].loveRequired
+      const span = Math.max(1, info.nextTier.loveRequired - prevReq)
+      const ratio = Math.max(0, Math.min(1, (info.current - prevReq) / span))
+      meter(55, y + 157, 178, ratio, '#e7a9a6')
+      label('下档 Lv.' + info.nextTier.tier + ' 需 ' + info.nextTier.loveRequired, 240, y + 162, 10.5, '#7a6357', 'left', false)
+    } else {
+      meter(55, y + 157, 178, 1, '#e7a9a6')
+      label('全部 5 档永久解锁！', 240, y + 162, 10.5, '#547258', 'left', false)
+    }
+
+    data.snackTiers.forEach((tierDef, idx) => {
+      const tx = 43 + idx * 62
+      const unlocked = info.tier >= tierDef.tier
+      const active = shopSnackTier === tierDef.tier
+      rect(tx, y + 192, 56, 26, 12, active ? '#dce9d5' : (unlocked ? '#f5ede4' : '#ece7e1'),
+        active ? '#63845e' : '#d2bfb0', active ? 1.5 : 1)
+      label((unlocked ? '' : '🔒') + 'Lv.' + tierDef.tier, tx + 28, y + 205, 11, active ? '#3c5a3e' : (unlocked ? ink : '#9b8b82'))
+      zone(tx, y + 188, 56, 34, () => { shopSnackTier = tierDef.tier })
+    })
+
+    const tierDef = data.snackTiers[shopSnackTier - 1]
+    const tierUnlocked = info.tier >= shopSnackTier
+    label('Lv.' + tierDef.tier + ' ' + tierDef.name + (tierUnlocked ? '（永久开放）' : '（总好感达 ' + tierDef.loveRequired + ' 永久解锁）'),
+      195, y + 232, 11.5, tierUnlocked ? '#547258' : '#a45740')
+
+    const tierSnacks = model.snackIds.filter(id => data.snacks[id].tier === shopSnackTier)
+    tierSnacks.forEach((id, idx) => {
+      const snack = data.snacks[id]
+      const row = y + 246 + idx * 108
+      const stock = (state.snacks && state.snacks[id]) || 0
+      rect(43, row, 304, 98, 14, tierUnlocked ? '#f5ede4' : '#efeae4', '#d6bdb0', 1.2)
+      drawSnackArt(id, 78, row + 44, 46)
+      label(snack.name, 112, row + 20, 14.5, ink, 'left')
+      rect(276, row + 10, 60, 18, 9, '#e7efe2')
+      label('库存 ' + stock, 306, row + 19, 10, '#547258')
+      label(snack.tags.join(' · ') + ' · 好感+' + snack.love + ' 饱食+' + snack.food, 112, row + 41, 11, '#7a6357', 'left', false)
+      label(snack.desc, 112, row + 58, 10.5, '#8a7063', 'left', false)
+      if (tierUnlocked) {
+        const can1 = state.coins >= snack.price
+        const can5 = state.coins >= snack.price * 5
+        raised(112, row + 68, 104, 24, 11, can1 ? honey : '#e8e5de')
+        label('买1份 ' + snack.price + '枚', 164, row + 80, 11.5)
+        zone(112, row + 66, 104, 28, () => {
+          if (model.buySnack(state, id, 1)) toast('买到 ' + snack.name + ' ×1，已存入仓库')
+          else toast('开心便便还差 ' + (snack.price - state.coins) + ' 枚')
+        })
+        raised(224, row + 68, 112, 24, 11, can5 ? '#f5d9a8' : '#e8e5de')
+        label('买5份 ' + (snack.price * 5) + '枚', 280, row + 80, 11.5)
+        zone(224, row + 66, 112, 28, () => {
+          if (model.buySnack(state, id, 5)) toast('买到 ' + snack.name + ' ×5，已存入仓库')
+          else toast('开心便便还差 ' + (snack.price * 5 - state.coins) + ' 枚')
+        })
+      } else {
+        rect(112, row + 68, 224, 24, 11, '#e6dfd7')
+        label('总好感达 ' + tierDef.loveRequired + ' 永久解锁 · 单价 ' + snack.price + '枚', 224, row + 80, 11, '#85746a')
+      }
+    })
+    label('已解锁档位永不回退 · 去底栏「投喂」逗鼠吧！', 195, y + 478, 11, '#7a6357', 'center', false)
+  }
+
+  function ingredientShop(y) {
+    if (!model.isKitchenUnlocked(state)) {
+      rect(43, y + 146, 304, 198, 16, '#f6efe4', '#d6bdb0', 1.3)
+      drawDishArt('superVeggieSalad', 195, y + 206, 62)
+      label('解锁「厨房」即可采买新鲜食材！', 195, y + 258, 15, ink)
+      label('在厨房奶油灶台自由研发 9 道鲜食大餐', 195, y + 282, 12, '#77615b', 'center', false)
+      button(105, y + 300, 180, '前往解锁厨房（40枚）', () => {
+        targetRoom = 1
+        modal = 'unlock'
+      })
+      return
+    }
+    model.ingredientIds.forEach((id, idx) => {
+      const ing = data.ingredients[id]
+      const col = idx % 2
+      const rowIdx = Math.floor(idx / 2)
+      const cx = 43 + col * 155
+      const cy = y + 130 + rowIdx * 82
+      const stock = (state.ingredients && state.ingredients[id]) || 0
+      rect(cx, cy, 149, 75, 13, '#f5ede4', '#d6bdb0', 1.1)
+      drawIngredientArt(id, cx + 24, cy + 28, 34)
+      label(ing.name, cx + 46, cy + 16, 12.5, ink, 'left')
+      label('库存 ' + stock + ' · ' + ing.price + '枚', cx + 46, cy + 33, 10.5, '#77615b', 'left', false)
+      const can1 = state.coins >= ing.price
+      const can5 = state.coins >= ing.price * 5
+      raised(cx + 8, cy + 45, 62, 23, 10, can1 ? honey : '#e8e5de')
+      label('+1', cx + 39, cy + 56.5, 11.5)
+      zone(cx + 6, cy + 43, 66, 27, () => {
+        if (model.buyIngredient(state, id, 1)) toast('买到 ' + ing.name + ' ×1')
+        else toast('开心便便还不够')
+      })
+      raised(cx + 78, cy + 45, 63, 23, 10, can5 ? '#f5d9a8' : '#e8e5de')
+      label('×5 (' + (ing.price * 5) + ')', cx + 109.5, cy + 56.5, 10.5)
+      zone(cx + 76, cy + 43, 67, 27, () => {
+        if (model.buyIngredient(state, id, 5)) toast('买到 ' + ing.name + ' ×5')
+        else toast('开心便便还不够')
+      })
+    })
+    button(95, y + 462, 200, '前往厨房奶油灶台烹饪', () => {
+      if (state.room !== 1) switchRoom(1)
+      openStove()
+    })
   }
 
   function ratShop(y) {
@@ -1197,7 +1860,10 @@ function createGame(ctx, images, model, raw, save) {
       rect(43, row, 304, 79, 15, '#f3ede4')
       const image = images[room.image]
       ctx.drawImage(image, 50, 176, 1148, 920, 53, row + 10, 74, 59)
-      label(room.name, 162, row + 39, 17)
+      label(room.name, 172, row + 29, 17)
+      const countInRoom = locked ? 0 : model.ratsInRoom(state, index).length
+      const roomNote = locked ? '未解锁' : (countInRoom ? countInRoom + ' 只鼠鼠在这里' : '暂无鼠鼠')
+      label(roomNote, 172, row + 53, 11.5, countInRoom ? '#547258' : '#8a7366', 'center', false)
       const action = index === state.room ? '在这里' : locked ? '解锁 ' + room.price : '前往'
       button(216, row + 20, 117, action, () => switchRoom(index), index !== state.room)
     })
@@ -1232,10 +1898,10 @@ function createGame(ctx, images, model, raw, save) {
     label(pet.name + ' · ' + model.stage(pet) + '花枝鼠', 153, y + 84, 18, ink, 'left')
     label(coatInfo.name + ' · ' + model.traitLabel(pet) + ' · ' + model.bondStage(pet), 153, y + 114, 13, ink, 'left', false)
     const hints = [
-      [2, '点鼠鼠摸摸它，点左上头像查看全家。', '点地板可呼唤亲人鼠，连续急点会吓到胆小鼠。'],
-      [6, '点棕色便便打扫，点金色便便收 5 枚。', '布置家具可提升房间温馨度，加速产便哦！'],
-      [0, '商店“玩具”页买磨牙棒、纸箱和彩虹球。', '睡觉时轻摸不吵醒，连点 2 下可轻轻叫醒！'],
-      [5, '点底部“布置”或长按家具挪动和旋转。', '聪明鼠会藏粮躲猫猫，点中晃动尾巴有奖励。']
+      [2, '点鼠鼠摸摸它，点底栏「投喂」逗鼠喂零食/鲜食。', '每只鼠口味自由随机，信息栏可查看饮食喜好！'],
+      [6, '提升家庭总好感永久解锁 Lv.1~Lv.5 商店零食。', '解锁厨房点「奶油灶台」研发食谱与批量做菜！'],
+      [0, '点底栏「仓库」统一管理家具、食材、食物与零食。', '布置模式可点「收纳」把家具收进仓库随时换装。'],
+      [5, '睡觉时轻摸不吵醒，连点 2 下可轻轻叫醒！', '聪明鼠会躲猫猫，点中晃动尾巴有奖励。']
     ]
     hints.forEach(([pic, a, b], i) => {
       const row = y + 177 + i * 59
@@ -1249,10 +1915,16 @@ function createGame(ctx, images, model, raw, save) {
   function focusRat(ratId) {
     const index = state.rats.findIndex(pet => pet.id === ratId)
     if (index < 0) return
+    const pet = state.rats[index]
+    const targetIdx = model.petRoom(state, pet)
     state.active = index
-    modal = null
-    reaction = null
-    toast('正在照顾 · ' + state.rats[index].name)
+    if (targetIdx !== state.room) {
+      switchRoom(targetIdx)
+    } else {
+      modal = null
+      reaction = null
+    }
+    toast('正在' + rooms[targetIdx].name + '照顾 · ' + pet.name)
   }
 
   function rosterCard(pet, x, y, h) {
@@ -1280,39 +1952,61 @@ function createGame(ctx, images, model, raw, save) {
     const summary = model.behaviorSummary(pet)
     const activity = model.ratStatusInfo(state, petIndex, now || state.time)
     rect(36, y, 318, h, 19, '#fffefa', '#e4d3bb')
-    const statsArea = Math.max(86, h - 148)
-    const rowHeight = statsArea / 4
-    portrait(pet.coat, 73, y + 36, 24)
-    label(pet.name, 108, y + 24, 18, ink, 'left')
-    const bondText = model.bondStage(pet)
-    rect(166, y + 13, 72, 21, 10, '#f7e7d6')
-    label(bondText, 202, y + 24, 11)
-    if (pet.generation > 0) {
-      rect(244, y + 13, 30, 21, 10, '#dce8f5')
-      label('G' + (pet.generation + 1), 259, y + 24, 11, '#4c6582')
-    }
-    if (isCurrent) label('照顾中', 318, y + 24, 12, '#527051')
-    label(model.stage(pet) + ' · ' + coatInfo.name + ' · ' + model.traitLabel(pet), 108, y + 48, 13, '#84695c', 'left')
-    label(activity.label + ' · 精力 ' + activity.energy, 108, y + 67, 11.5,
-      activity.sleeping ? '#5a6f92' : '#527051', 'left', false)
-    line([[51, y + 81], [339, y + 81]], '#efe3cf', 1)
-    stats.forEach(([key, name, pic, color], i) => {
-      const cy = y + 85 + (i + 0.5) * rowHeight
-      const danger = model.needsCare(pet, key)
-      icon(pic, 64, cy, Math.min(22, rowHeight))
-      label(name, 96, cy + 1, 13)
-      meter(124, cy - 4, 166, pet[key] / 100, danger ? '#e98b77' : color)
-      label(Math.round(pet[key]), 332, cy + 1, 13, danger ? '#ad3c2a' : ink, 'right')
+    const tabs = [
+      { key: 'stats', name: '状态与印记' },
+      { key: 'tastes', name: '饮食喜好' }
+    ]
+    tabs.forEach((entry, idx) => {
+      const tx = 48 + idx * 149
+      const active = rosterTab === entry.key
+      rect(tx, y + 8, 145, 24, 12, active ? '#dce9d5' : '#f5ede4', active ? '#78966f' : '#d6bdb0', 1)
+      label(entry.name, tx + 72.5, y + 20, 12, active ? '#3c5a3e' : ink)
+      zone(tx, y + 6, 145, 28, () => { rosterTab = entry.key })
     })
 
-    const badgeTop = y + 88 + statsArea
+    if (rosterTab === 'tastes') {
+      rosterTastes(pet, y + 38, h - 38)
+      const caption = (isCurrent ? '继续照顾' : '切换到') + pet.name
+      button(75, y + h + 12, 240, caption, () => focusRat(pet.id), true)
+      return
+    }
+
+    const bodyTop = y + 36
+    const bodyH = h - 36
+    const statsArea = Math.max(76, bodyH - 134)
+    const rowHeight = statsArea / 4
+    portrait(pet.coat, 70, bodyTop + 30, 21)
+    label(pet.name, 102, bodyTop + 18, 17, ink, 'left')
+    const bondText = model.bondStage(pet)
+    rect(162, bodyTop + 8, 72, 20, 10, '#f7e7d6')
+    label(bondText, 198, bodyTop + 18, 10.5)
+    if (pet.generation > 0) {
+      rect(240, bodyTop + 8, 30, 20, 10, '#dce8f5')
+      label('G' + (pet.generation + 1), 255, bodyTop + 18, 10.5, '#4c6582')
+    }
+    if (isCurrent) label('照顾中', 320, bodyTop + 18, 11.5, '#527051')
+    const petRoomName = rooms[model.petRoom(state, pet)].name
+    label(model.stage(pet) + ' · ' + coatInfo.name + ' · ' + model.traitLabel(pet) + ' · 在' + petRoomName, 102, bodyTop + 39, 11.5, '#84695c', 'left')
+    label(activity.label + ' · 精力 ' + activity.energy, 102, bodyTop + 56, 11,
+      activity.sleeping ? '#5a6f92' : '#527051', 'left', false)
+    line([[51, bodyTop + 68], [339, bodyTop + 68]], '#efe3cf', 1)
+    stats.forEach(([key, name, pic, color], i) => {
+      const cy = bodyTop + 72 + (i + 0.5) * rowHeight
+      const danger = model.needsCare(pet, key)
+      icon(pic, 64, cy, Math.min(20, rowHeight))
+      label(name, 96, cy + 1, 12.5)
+      meter(124, cy - 4, 166, pet[key] / 100, danger ? '#e98b77' : color)
+      label(Math.round(pet[key]), 332, cy + 1, 12.5, danger ? '#ad3c2a' : ink, 'right')
+    })
+
+    const badgeTop = bodyTop + 75 + statsArea
     line([[51, badgeTop], [339, badgeTop]], '#efe3cf', 1)
     label('行为印记 · 稀有 ' + summary.discoveredRare.length + '/' + summary.totalRare +
-      ' · 性格 ' + summary.discoveredTraits.length, 52, badgeTop + 14, 11, '#7a6357', 'left')
+      ' · 性格 ' + summary.discoveredTraits.length, 52, badgeTop + 13, 10.5, '#7a6357', 'left')
     summary.rareList.forEach((def, idx) => {
       const unlocked = pet.discovered && pet.discovered.includes(def.id)
       const bx = 50 + idx * 73
-      const by = badgeTop + 26
+      const by = badgeTop + 24
       rect(bx, by, 68, 22, 11, unlocked ? '#f8e2ad' : '#f1ebe2', unlocked ? '#c79b47' : '#d8c8b6', 1)
       label(unlocked ? def.name : '???', bx + 34, by + 11, 10, unlocked ? '#6c491d' : '#9c8a7e')
       zone(bx, by - 2, 68, 26, () => toast(def.name + '：' + def.hint, 2800))
@@ -1320,6 +2014,472 @@ function createGame(ctx, images, model, raw, save) {
 
     const caption = (isCurrent ? '继续照顾' : '切换到') + pet.name
     button(75, y + h + 12, 240, caption, () => focusRat(pet.id), true)
+  }
+
+  function rosterTastes(pet, y, h) {
+    const snackSum = model.tasteSummary(pet, 'snack')
+    const dishSum = model.tasteSummary(pet, 'dish')
+    const kitchenOpen = model.isKitchenUnlocked(state)
+    const subTabs = [
+      { key: 'snack', name: '零食喜好 (' + snackSum.found + '/' + snackSum.total + ')' },
+      { key: 'dish', name: '食物喜好 (' + dishSum.found + '/' + dishSum.total + ')' }
+    ]
+    subTabs.forEach((entry, idx) => {
+      const sx = 48 + idx * 149
+      const active = rosterTasteSub === entry.key
+      const locked = entry.key === 'dish' && !kitchenOpen
+      rect(sx, y + 2, 145, 22, 11, active ? '#f6d8a8' : (locked ? '#ece7e1' : '#f5ede4'),
+        active ? '#c18f4c' : '#d6bdb0', 1)
+      label(entry.name, sx + 72.5, y + 13, 10.5, active ? '#6a461c' : (locked ? '#9d8e84' : ink))
+      zone(sx, y, 145, 26, () => {
+        if (locked) toast('解锁厨房后开启鲜食食物喜好图鉴！')
+        else rosterTasteSub = entry.key
+      })
+    })
+
+    const isSnack = rosterTasteSub === 'snack'
+    const activeSum = isSnack ? snackSum : dishSum
+    const c = activeSum.counts
+    const statLine = '已探明 💖' + c.favorite + '  💛' + c.like + '  🤍' + c.neutral + '  💦' + c.dislike
+    label(statLine, 52, y + 36, 11, '#7a6357', 'left')
+    if (activeSum.title) {
+      rect(246, y + 26, 94, 20, 10, '#fae6b8', '#c79b47', 1)
+      label(activeSum.title, 293, y + 36, 10, '#6c491d')
+    }
+
+    const ids = isSnack ? model.snackIds : model.signatureDishIds
+    const discovered = isSnack ? (pet.snackDiscovered || []) : (pet.dishDiscovered || [])
+    const tastes = isSnack ? (pet.snackTastes || {}) : (pet.dishTastes || {})
+    const cols = 5
+    const cellW = 56
+    const cellH = Math.min(54, Math.max(40, Math.floor((h - 78) / 2) - 4))
+    ids.forEach((id, idx) => {
+      const col = idx % cols
+      const rowIdx = Math.floor(idx / cols)
+      const cx = 48 + col * 60
+      const cy = y + 50 + rowIdx * (cellH + 6)
+      const found = discovered.includes(id)
+      const taste = found ? tastes[id] : null
+      const cfg = taste ? data.sim.tasteMultipliers[taste] : null
+      const item = isSnack ? data.snacks[id] : data.dishes[id]
+      rect(cx, cy, cellW, cellH, 10, found ? cfg.bg : '#f2ece4', found ? cfg.border : '#d8c9b8', 1.1)
+      if (found) {
+        label(cfg.icon, cx + cellW / 2, cy + 14, 13)
+        label(item.shortName || item.name, cx + cellW / 2, cy + cellH - 13, 9.5, cfg.text)
+        zone(cx, cy, cellW, cellH, () => toast(item.name + '：' + cfg.icon + ' ' + cfg.label + '（' + item.tags.join('·') + '）', 2400))
+      } else {
+        label('?', cx + cellW / 2, cy + cellH / 2 - 4, 16, '#a59387')
+        label('未知', cx + cellW / 2, cy + cellH - 11, 9, '#a59387', 'center', false)
+        zone(cx, cy, cellW, cellH, () => toast('喂给 ' + pet.name + ' 即可揭晓喜好！', 1800))
+      }
+    })
+
+    const clueY = y + h - 15
+    if (activeSum.clue) {
+      label(activeSum.clue, 195, clueY, 10.5, '#547258')
+    } else {
+      label('羁绊达 25（渐渐熟悉）解锁未发现最爱的风味线索', 195, clueY, 10.5, '#8c7567', 'center', false)
+    }
+  }
+
+  function knownFansText(category, itemId) {
+    const fans = []
+    for (const pet of state.rats) {
+      const disc = category === 'snack' ? pet.snackDiscovered : pet.dishDiscovered
+      const tastes = category === 'snack' ? pet.snackTastes : pet.dishTastes
+      if (disc && disc.includes(itemId) && (tastes[itemId] === 'favorite' || tastes[itemId] === 'like')) {
+        fans.push((tastes[itemId] === 'favorite' ? '💖' : '💛') + pet.name)
+      }
+    }
+    return fans.length ? fans.slice(0, 2).join(' ') : ''
+  }
+
+  function warehousePanel(y) {
+    const tabs = [
+      { key: 'furniture', name: '家具' },
+      { key: 'ingredient', name: '食材' },
+      { key: 'food', name: '食物' },
+      { key: 'snack', name: '零食' },
+      { key: 'misc', name: '杂项' }
+    ]
+    tabs.forEach((tab, idx) => {
+      const tx = 40 + idx * 63
+      const active = warehouseTab === tab.key
+      rect(tx, y + 58, 58, 28, 13, active ? '#dce9d5' : '#f5ede4', active ? '#78966f' : '#d6bdb0', 1.1)
+      label(tab.name, tx + 29, y + 72, 12.5, active ? '#3c5a3e' : ink)
+      zone(tx, y + 54, 58, 36, () => { warehouseTab = tab.key; warehousePage = 0 })
+    })
+
+    if (warehouseTab === 'furniture') {
+      const list = Object.keys(state.storedFurniture || {}).filter(id => state.storedFurniture[id] > 0 && items[id])
+      if (!list.length) {
+        rect(43, y + 116, 304, 150, 15, '#f6efe4', '#d6bdb0', 1.2)
+        label('仓库里暂无未摆放的家具', 195, y + 174, 15, '#7a6357')
+        label('在「布置」模式选中家具点「收纳」即可暂存', 195, y + 204, 12, '#8c7567', 'center', false)
+        label('或在商店买家具时选择「存仓库」', 195, y + 226, 12, '#8c7567', 'center', false)
+        return
+      }
+      const pageSize = 5
+      const totalPages = Math.max(1, Math.ceil(list.length / pageSize))
+      warehousePage = Math.max(0, Math.min(totalPages - 1, warehousePage))
+      const slice = list.slice(warehousePage * pageSize, warehousePage * pageSize + pageSize)
+      slice.forEach((id, idx) => {
+        const def = items[id]
+        const row = y + 98 + idx * 66
+        const targetIdx = model.furnitureRoom(id)
+        const roomTag = targetIdx >= 0 ? rooms[targetIdx].name + '专属' : '通用家具'
+        rect(43, row, 304, 58, 14, '#f5ede4', '#d6bdb0', 1.2)
+        const piece = model.pieces[id]
+        if (piece && piece.crop) {
+          const [, , w, h] = piece.crop
+          const scale = Math.min(48 / w, 40 / h)
+          sprite(id, 74, row + 29 + h * scale / 2, w * scale)
+        } else {
+          sprite(id, 74, row + 44, 40)
+        }
+        label(def.name, 108, row + 20, 14.5, ink, 'left')
+        const sub = roomTag + (def.comfort ? ' · 温馨+' + def.comfort : '')
+        label(sub, 108, row + 41, 11.5, '#77615b', 'left', false)
+        const sameRoom = targetIdx < 0 || targetIdx === state.room
+        button(244, row + 11, 92, sameRoom ? '放置' : '去' + rooms[targetIdx].name + '放', () => {
+          if (!sameRoom) {
+            if (targetIdx >= state.unlocked) return toast('请先解锁' + rooms[targetIdx].name)
+            switchRoom(targetIdx)
+          }
+          arrange(id, null, id)
+        })
+      })
+      if (totalPages > 1) drawWarehousePager(y + 440, totalPages)
+      return
+    }
+
+    if (warehouseTab === 'ingredient') {
+      const list = model.ingredientIds.filter(id => ((state.ingredients && state.ingredients[id]) || 0) > 0)
+      if (!list.length) {
+        rect(43, y + 116, 304, 150, 15, '#f6efe4', '#d6bdb0', 1.2)
+        label('仓库里还没有食材', 195, y + 174, 15, '#7a6357')
+        label(model.isKitchenUnlocked(state)
+          ? '去商店「食物 → 食材」采买鲜食原料吧'
+          : '解锁厨房后即可采买食材下厨做菜', 195, y + 204, 12, '#8c7567', 'center', false)
+      } else {
+        list.forEach((id, idx) => {
+          const ing = data.ingredients[id]
+          const col = idx % 2
+          const rowIdx = Math.floor(idx / 2)
+          const cx = 43 + col * 155
+          const cy = y + 98 + rowIdx * 82
+          const stock = state.ingredients[id]
+          rect(cx, cy, 149, 74, 13, '#f5ede4', '#d6bdb0', 1.1)
+          drawIngredientArt(id, cx + 26, cy + 34, 38)
+          label(ing.name, cx + 52, cy + 20, 13, ink, 'left')
+          label(ing.tags.join('·') + ' · ' + ing.price + '枚', cx + 52, cy + 39, 10, '#7a6357', 'left', false)
+          label('剩余 ' + stock + ' 份', cx + 52, cy + 57, 11.5, '#547258', 'left')
+        })
+      }
+      button(43, y + 442, 146, '去买食材', () => {
+        shopCategory = 'food'
+        shopFoodSub = 'ingredient'
+        modal = 'shop'
+      })
+      button(201, y + 442, 146, model.isKitchenUnlocked(state) ? '去厨房烹饪' : '解锁厨房(40枚)', () => {
+        if (model.isKitchenUnlocked(state)) {
+          if (state.room !== 1) switchRoom(1)
+          openStove()
+        } else {
+          targetRoom = 1
+          modal = 'unlock'
+        }
+      })
+      return
+    }
+
+    if (warehouseTab === 'food') {
+      rect(43, y + 96, 304, 52, 13, '#e9f2e1', '#b8ceb1', 1.1)
+      icon(0, 74, y + 122, 34)
+      label('袋装主粮 · 剩余 ' + state.foodStock + ' 份', 100, y + 114, 13.5, '#415d44', 'left')
+      label('放进食盆自动喂饱鼠鼠', 100, y + 133, 11, '#5d775f', 'left', false)
+      button(250, y + 104, 88, '前往食盆', () => {
+        const loc = model.bowlRoom(state, 'foodBowl')
+        if (loc < 0) {
+          shopCategory = 'furniture'
+          modal = 'shop'
+          toast('先在商店购买并摆放食盆吧')
+          return
+        }
+        if (loc !== state.room) switchRoom(loc)
+        modal = 'foodBowl'
+      })
+
+      const list = model.dishIds.filter(id => ((state.dishes && state.dishes[id]) || 0) > 0)
+      if (!list.length) {
+        rect(43, y + 162, 304, 150, 14, '#f6efe4', '#d6bdb0', 1.2)
+        label('还没有烹饪好的鲜食料理', 195, y + 216, 14.5, '#7a6357')
+        button(105, y + 244, 180, model.isKitchenUnlocked(state) ? '去奶油灶台做菜' : '解锁厨房开启烹饪', () => {
+          if (model.isKitchenUnlocked(state)) {
+            if (state.room !== 1) switchRoom(1)
+            openStove()
+          } else {
+            targetRoom = 1
+            modal = 'unlock'
+          }
+        })
+        return
+      }
+      const pageSize = 4
+      const totalPages = Math.max(1, Math.ceil(list.length / pageSize))
+      warehousePage = Math.max(0, Math.min(totalPages - 1, warehousePage))
+      const slice = list.slice(warehousePage * pageSize, warehousePage * pageSize + pageSize)
+      slice.forEach((id, idx) => {
+        const dish = data.dishes[id]
+        const row = y + 158 + idx * 70
+        const fans = knownFansText('dish', id)
+        rect(43, row, 304, 62, 13, '#f5ede4', '#d6bdb0', 1.1)
+        drawDishArt(id, 74, row + 30, 42)
+        label(dish.name + ' ×' + state.dishes[id], 104, row + 19, 13.5, ink, 'left')
+        label('饱食+' + dish.food + ' 健康+' + dish.health + (fans ? ' · ' + fans : ''), 104, row + 42, 10.5, '#77615b', 'left', false)
+        button(250, row + 13, 88, '端去喂鼠', () => openFeedTray('dish', id))
+      })
+      if (totalPages > 1) drawWarehousePager(y + 444, totalPages)
+      return
+    }
+
+    if (warehouseTab === 'snack') {
+      const list = model.snackIds.filter(id => ((state.snacks && state.snacks[id]) || 0) > 0)
+      if (!list.length) {
+        rect(43, y + 116, 304, 154, 15, '#f6efe4', '#d6bdb0', 1.2)
+        label('仓库里还没有商店零食', 195, y + 174, 15, '#7a6357')
+        button(115, y + 206, 160, '去商店买零食', () => {
+          shopCategory = 'food'
+          shopFoodSub = 'snack'
+          modal = 'shop'
+        })
+        return
+      }
+      const pageSize = 5
+      const totalPages = Math.max(1, Math.ceil(list.length / pageSize))
+      warehousePage = Math.max(0, Math.min(totalPages - 1, warehousePage))
+      const slice = list.slice(warehousePage * pageSize, warehousePage * pageSize + pageSize)
+      slice.forEach((id, idx) => {
+        const snack = data.snacks[id]
+        const row = y + 98 + idx * 66
+        const fans = knownFansText('snack', id)
+        rect(43, row, 304, 58, 13, '#f5ede4', '#d6bdb0', 1.1)
+        drawSnackArt(id, 74, row + 28, 40)
+        label('Lv.' + snack.tier + ' ' + snack.name + ' ×' + state.snacks[id], 104, row + 19, 13.5, ink, 'left')
+        label(snack.tags.join('·') + (fans ? ' · ' + fans : ''), 104, row + 40, 10.5, '#77615b', 'left', false)
+        button(250, row + 11, 88, '去逗鼠喂', () => openFeedTray('snack', id))
+      })
+      if (totalPages > 1) drawWarehousePager(y + 440, totalPages)
+      return
+    }
+
+    const miscKeys = Object.keys(state.miscStock || {}).filter(id => state.miscStock[id] > 0 && items[id])
+    if (!miscKeys.length) {
+      rect(43, y + 100, 304, 104, 14, '#f6efe4', '#d6bdb0', 1.1)
+      label('暂无暂存的磨牙棒或纸箱窝', 195, y + 142, 14, '#7a6357')
+      label('可在布置模式收纳磨牙耗材，或购买时存仓库', 195, y + 168, 11.5, '#8c7567', 'center', false)
+    } else {
+      miscKeys.forEach((typeId, idx) => {
+        const def = items[typeId]
+        const row = y + 100 + idx * 68
+        rect(43, row, 304, 60, 14, '#f5ede4', '#d6bdb0', 1.2)
+        sprite(typeId, 74, row + 45, typeId === 'cardboardBox' ? 44 : 40)
+        label(def.name + ' ×' + state.miscStock[typeId], 108, row + 21, 14, ink, 'left')
+        label('可用 ' + def.durability + ' 次 · 可放任意房间', 108, row + 42, 11, '#77615b', 'left', false)
+        const roomFull = model.roomPropCount(state) >= data.sim.maxRoomProps
+        button(244, row + 12, 92, roomFull ? '本房已满' : '取出摆放', () => {
+          if (roomFull) return toast('本房最多同时摆放 ' + data.sim.maxRoomProps + ' 个磨牙道具')
+          const nextId = model.nextPropInstanceId(state, typeId)
+          arrange(nextId, null, nextId)
+        }, !roomFull)
+      })
+    }
+
+    const rareCount = new Set(state.rats.flatMap(pet => (pet.discovered || []).filter(id => data.behaviors[id] && data.behaviors[id].layer === 'rare'))).size
+    const recipeCount = (state.recipesUnlocked || []).length
+    const loveInfo = model.totalLoveInfo(state)
+    rect(43, y + 258, 304, 152, 15, '#e9f2e1', '#b8ceb1', 1.2)
+    label('小家总账房 · 资产摘要', 195, y + 282, 14.5, '#415d44')
+    label('开心便便余额：' + state.coins + ' 枚', 62, y + 312, 12.5, ink, 'left', false)
+    label('食谱研发进度：' + recipeCount + ' / ' + model.signatureDishIds.length + ' 道招牌菜', 62, y + 336, 12.5, ink, 'left', false)
+    label('零食最高解锁：Lv.' + loveInfo.tier + '（历史最高总好感 ' + loveInfo.peak + '）', 62, y + 360, 12.5, ink, 'left', false)
+    label('已发现稀有行为种类：' + rareCount + ' / 4', 62, y + 384, 12.5, ink, 'left', false)
+  }
+
+  function drawWarehousePager(py, totalPages) {
+    label((warehousePage + 1) + ' / ' + totalPages, 195, py + 14, 13, ink)
+    button(72, py - 4, 86, '上一页', () => { warehousePage = (warehousePage - 1 + totalPages) % totalPages })
+    button(232, py - 4, 86, '下一页', () => { warehousePage = (warehousePage + 1) % totalPages })
+  }
+
+  function stovePanel(y) {
+    const tabs = [
+      { key: 'free', name: '自由研发' },
+      { key: 'batch', name: '食谱批量制作 (' + (state.recipesUnlocked || []).length + '/9)' }
+    ]
+    tabs.forEach((entry, idx) => {
+      const tx = 43 + idx * 154
+      const active = stoveTab === entry.key
+      rect(tx, y + 58, 150, 28, 14, active ? '#f6d8a8' : '#f5ede4', active ? '#c18f4c' : '#d6bdb0', 1.1)
+      label(entry.name, tx + 75, y + 72, 12, active ? '#6a461c' : ink)
+      zone(tx, y + 54, 150, 36, () => {
+        stoveTab = entry.key
+        if (entry.key === 'batch' && !batchDishId && state.recipesUnlocked && state.recipesUnlocked.length) {
+          batchDishId = state.recipesUnlocked[0]
+          batchQty = Math.max(1, Math.min(batchQty, model.maxCraftable(state, batchDishId) || 1))
+        }
+      })
+    })
+    if (stoveTab === 'batch') return stoveBatchView(y)
+
+    const slotLabels = ['必填食材 1', '必填食材 2', '选填食材 3']
+    for (let i = 0; i < 3; i++) {
+      const sx = 54 + i * 96
+      const sy = y + 98
+      const ingId = stoveSlots[i]
+      rect(sx, sy, 86, 74, 14, ingId ? '#fdf5e4' : '#f2ece4', ingId ? '#c89b5d' : '#d2c2b2', 1.2)
+      if (ingId) {
+        drawIngredientArt(ingId, sx + 43, sy + 30, 38)
+        label(data.ingredients[ingId].shortName, sx + 43, sy + 60, 11.5, ink)
+        zone(sx, sy, 86, 74, () => {
+          if (!stoveCooking) stoveSlots.splice(i, 1)
+        })
+      } else {
+        label('+', sx + 43, sy + 28, 22, '#a89688')
+        label(slotLabels[i], sx + 43, sy + 58, 10, '#968477', 'center', false)
+      }
+    }
+
+    const cookingNow = stoveCooking && now < stoveCooking.end
+    if (cookingNow) {
+      const progress = 1 - (stoveCooking.end - now) / (data.sim.cookDurationMs || 1200)
+      rect(43, y + 182, 304, 48, 14, '#fff1d4', '#d4a356', 1.2)
+      for (let sIdx = 0; sIdx < 3; sIdx++) {
+        const sx = 128 + sIdx * 66 + Math.sin(now / 150 + sIdx) * 4
+        const sy = y + 206 - ((progress * 26 + sIdx * 8) % 24)
+        oval(sx, sy, 6, 4, 'rgba(255,255,255,0.85)')
+      }
+      label('奶油灶台咕嘟咕嘟烹煮中…', 195, y + 206, 13.5, '#7a4e1c')
+    } else {
+      const canFire = stoveSlots.length >= 2
+      button(43, y + 186, 198, canFire ? '开火烹饪（' + stoveSlots.length + '种食材）' : '请先放入 2~3 种食材', canFire ? () => {
+        stoveCooking = { slots: stoveSlots.slice(), end: now + (data.sim.cookDurationMs || 1200) }
+      } : null, canFire)
+      button(250, y + 186, 97, '清空', () => { stoveSlots = [] }, stoveSlots.length > 0)
+    }
+
+    label('点击仓库食材放入灶台（不限顺序 · 零失败保底）', 195, y + 244, 11, '#7a6357', 'center', false)
+
+    const usedCount = {}
+    for (const id of stoveSlots) usedCount[id] = (usedCount[id] || 0) + 1
+    model.ingredientIds.forEach((id, idx) => {
+      const ing = data.ingredients[id]
+      const col = idx % 4
+      const rowIdx = Math.floor(idx / 4)
+      const cx = 43 + col * 77
+      const cy = y + 258 + rowIdx * 90
+      const totalStock = (state.ingredients && state.ingredients[id]) || 0
+      const avail = Math.max(0, totalStock - (usedCount[id] || 0))
+      const canPick = avail > 0 && stoveSlots.length < 3 && !cookingNow && !stoveSlots.includes(id)
+      rect(cx, cy, 72, 82, 12, avail > 0 ? '#f5ede4' : '#efeae4', canPick ? '#c8b19c' : '#dfd5cb', 1.1)
+      drawIngredientArt(id, cx + 36, cy + 28, 34)
+      label(ing.shortName, cx + 36, cy + 54, 11, avail > 0 ? ink : '#a09085')
+      label('余 ' + avail, cx + 36, cy + 70, 10, avail > 0 ? '#547258' : '#a99a90', 'center', false)
+      zone(cx, cy, 72, 82, () => {
+        if (cookingNow) return
+        if (stoveSlots.includes(id)) return toast('每道菜使用不同食材搭配哦')
+        if (avail <= 0) return toast(ing.name + '库存不足，去商店「食物 → 食材」采买吧')
+        if (stoveSlots.length >= 3) return toast('最多放入 3 种食材，点上方槽位可取下')
+        stoveSlots.push(id)
+      })
+    })
+
+    button(105, y + 444, 180, '去商店补充食材', () => {
+      shopCategory = 'food'
+      shopFoodSub = 'ingredient'
+      modal = 'shop'
+    })
+  }
+
+  function stoveBatchView(y) {
+    const unlocked = state.recipesUnlocked || []
+    model.signatureDishIds.forEach((dishId, idx) => {
+      const dish = data.dishes[dishId]
+      const col = idx % 3
+      const rowIdx = Math.floor(idx / 3)
+      const cx = 43 + col * 103
+      const cy = y + 96 + rowIdx * 66
+      const isOpen = unlocked.includes(dishId)
+      const selected = batchDishId === dishId
+      const stock = (state.dishes && state.dishes[dishId]) || 0
+      rect(cx, cy, 98, 60, 12, selected ? '#e4efdb' : (isOpen ? '#f5ede4' : '#efeae4'),
+        selected ? '#63845e' : '#d6bdb0', selected ? 1.8 : 1)
+      if (isOpen) {
+        drawDishArt(dishId, cx + 24, cy + 28, 32)
+        label(dish.shortName, cx + 44, cy + 22, 10.5, ink, 'left')
+        label('存 ' + stock, cx + 44, cy + 41, 10, '#547258', 'left', false)
+        zone(cx, cy, 98, 60, () => {
+          batchDishId = dishId
+          const maxC = model.maxCraftable(state, dishId)
+          batchQty = maxC > 0 ? Math.min(Math.max(1, batchQty), maxC) : 1
+        })
+      } else {
+        label('???', cx + 49, cy + 22, 13, '#9d8e84')
+        label(dish.recipe.length + '种食材', cx + 49, cy + 42, 10, '#a6968c', 'center', false)
+        zone(cx, cy, 98, 60, () => toast('在「自由研发」用 ' + dish.recipe.length + ' 种食材研发解锁！'))
+      }
+    })
+
+    if (!batchDishId || !unlocked.includes(batchDishId)) {
+      rect(43, y + 302, 304, 152, 14, '#f6efe4', '#d6bdb0', 1.1)
+      label(unlocked.length ? '点击上方已解锁食谱即可批量制作' : '先在「自由研发」做出第 1 道招牌菜吧！', 195, y + 364, 13.5, '#7a6357')
+      label('研发 3 / 6 / 9 道菜还有额外开心便便奖励', 195, y + 394, 11.5, '#547258', 'center', false)
+      return
+    }
+
+    const dish = data.dishes[batchDishId]
+    const maxC = model.maxCraftable(state, batchDishId)
+    if (maxC > 0 && batchQty > maxC) batchQty = maxC
+    if (batchQty < 1) batchQty = 1
+    rect(43, y + 298, 304, 184, 15, '#fdf7ea', '#d8c2a5', 1.2)
+    drawDishArt(batchDishId, 76, y + 332, 42)
+    label(dish.name, 106, y + 318, 15, ink, 'left')
+    label('饱食+' + dish.food + ' 健康+' + dish.health + ' 好感+' + dish.love, 106, y + 338, 11, '#547258', 'left', false)
+    const recipeText = dish.recipe.map(id => data.ingredients[id].shortName + '(' + ((state.ingredients && state.ingredients[id]) || 0) + ')').join(' + ')
+    label('配方：' + recipeText, 55, y + 364, 11.5, '#7a6357', 'left', false)
+    label('当前最多可做 ' + maxC + ' 份', 336, y + 364, 11.5, maxC > 0 ? '#547258' : '#b53c29', 'right')
+
+    raised(55, y + 382, 34, 28, 12, '#f2e5d5')
+    label('−', 72, y + 396, 16)
+    zone(53, y + 380, 38, 32, () => { batchQty = Math.max(1, batchQty - 1) })
+    label(batchQty + ' 份', 114, y + 396, 14)
+    raised(138, y + 382, 34, 28, 12, '#f2e5d5')
+    label('+', 155, y + 396, 16)
+    zone(136, y + 380, 38, 32, () => { batchQty = Math.min(Math.max(1, maxC), batchQty + 1) })
+
+    const quickBtns = [
+      { text: '×1', val: 1 },
+      { text: '×5', val: Math.min(5, Math.max(1, maxC)) },
+      { text: 'MAX', val: Math.max(1, maxC) }
+    ]
+    quickBtns.forEach((btn, idx) => {
+      const bx = 184 + idx * 52
+      raised(bx, y + 382, 46, 28, 12, '#f5d9a8')
+      label(btn.text, bx + 23, y + 396, 11.5)
+      zone(bx, y + 380, 46, 32, () => { batchQty = btn.val })
+    })
+
+    button(55, y + 424, 280, maxC > 0 ? '批量制作 ' + dish.name + ' ×' + batchQty : '食材不足，先去买菜', maxC > 0 ? () => {
+      const res = model.batchCook(state, batchDishId, batchQty, now)
+      if (!res.ok) return toast(res.text)
+      toast('批量制作完成！获得 ' + res.dish.name + ' ×' + res.count, 2600)
+      const nextMax = model.maxCraftable(state, batchDishId)
+      batchQty = nextMax > 0 ? Math.min(batchQty, nextMax) : 1
+    } : () => {
+      shopCategory = 'food'
+      shopFoodSub = 'ingredient'
+      modal = 'shop'
+    }, maxC > 0)
   }
 
   function roster() {
@@ -1373,8 +2533,25 @@ function createGame(ctx, images, model, raw, save) {
     zone(0, 0, 390, height, () => { modal = null })
     if (modal === 'roster') return roster()
 
-    const titles = { shop: rooms[state.room].name + '小铺', info: '照顾指南', rooms: '我的小家', unlock: '解锁' + rooms[targetRoom].name }
-    const h = { shop: 514, foodBowl: 254, waterBowl: 254, litterBox: 254, info: 463, rooms: 356, unlock: 370 }[modal]
+    const titles = {
+      shop: rooms[state.room].name + '小铺',
+      warehouse: '小家仓库',
+      stove: '奶油灶台 · 烹饪工坊',
+      info: '照顾指南',
+      rooms: '我的小家',
+      unlock: '解锁' + rooms[targetRoom].name
+    }
+    const h = {
+      shop: 514,
+      warehouse: 500,
+      stove: 500,
+      foodBowl: 254,
+      waterBowl: 254,
+      litterBox: 254,
+      info: 463,
+      rooms: 356,
+      unlock: 370
+    }[modal]
     const y = Math.max(top, (height + top - bottom - h) / 2)
 
     zone(26, y, 338, h, () => {})
@@ -1385,6 +2562,8 @@ function createGame(ctx, images, model, raw, save) {
     if (modal === 'info') info(y)
     if (modal === 'rooms') roomList(y)
     if (modal === 'shop') shop(y)
+    if (modal === 'warehouse') warehousePanel(y)
+    if (modal === 'stove') stovePanel(y)
     if (items[modal] && items[modal].bowl) bowlPanel(y, modal)
     if (modal === 'litterBox') litterPanel(y)
     if (modal === 'unlock') unlock(y)
@@ -1508,6 +2687,24 @@ function createGame(ctx, images, model, raw, save) {
       pendingPress = null
       arrange(press.id)
       startDrag(press.id, press.x, press.y)
+    }
+    if (stoveCooking && now >= stoveCooking.end) {
+      const slots = stoveCooking.slots
+      stoveCooking = null
+      const res = model.cook(state, slots, now)
+      if (res.ok) {
+        stoveSlots = []
+        if (res.newRecipe) {
+          warehouseBadge = true
+          batchDishId = res.dish.id
+          const msText = res.recipeMilestone ? ' · 食谱奖励 +' + res.recipeMilestone.coins : ''
+          showGoldenBanner('解锁新食谱：' + res.dish.name + '！' + msText, 4000)
+        }
+        toast('出锅啦！获得 ' + res.dish.name + ' ×1，已存入仓库', 2600)
+        persist()
+      } else {
+        toast(res.text)
+      }
     }
     tick()
     if (now - lastSave > 5000) persist()

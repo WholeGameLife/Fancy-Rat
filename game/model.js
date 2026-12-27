@@ -1,73 +1,73 @@
 'use strict'
 
-function createModel() {
-  const rooms = [
-    { name: '客厅', image: 'living', price: 0, decor: ['tree', 'stool'], furniture: ['sofa', 'plant', 'tea', 'foodBowl', 'waterBowl'] },
-    { name: '厨房', image: 'kitchen', price: 40, decor: ['sink', 'basket'], furniture: ['stove', 'apple', 'flowers', 'foodBowl', 'waterBowl'] },
-    { name: '卧室', image: 'bedroom', price: 75, decor: ['nightstand', 'bookcase'], furniture: ['bed', 'lamp', 'pillow', 'foodBowl', 'waterBowl'] }
-  ]
-  const items = {
-    sofa:    { name: '青叶沙发', icon: 4, attraction: 4, durability: 12 },
-    plant:   { name: '圆叶盆栽', icon: 10, price: 12, attraction: 6, durability: 6 },
-    tea:     { name: '午后茶几', icon: 11, price: 20, attraction: 3, durability: 14 },
-    stove:   { name: '奶油灶台', icon: 4, attraction: 2, durability: 15 },
-    apple:   { name: '苹果篮子', icon: 12, price: 15, attraction: 8, durability: 6 },
-    flowers: { name: '春日花瓶', icon: 15, price: 24, attraction: 3, durability: 10 },
-    bed:     { name: '拼布小床', icon: 4, attraction: 5, durability: 12 },
-    lamp:    { name: '小花夜灯', icon: 13, price: 22, attraction: 2, durability: 10 },
-    pillow:  { name: '星星软垫', icon: 14, price: 18, attraction: 7, durability: 8 },
-    foodBowl:  { name: '食盆', bowl: 'food', icon: 0, price: 8, attraction: 0, durability: 20 },
-    waterBowl: { name: '水盆', bowl: 'water', icon: 1, price: 8, attraction: 0, durability: 20 },
-    ball:    { name: '彩虹球', icon: 9, price: 16, durability: 1 }
-  }
-  // x 使用 390 宽的游戏坐标，depth 表示从墙脚到地板前缘的相对距离。
-  const pieces = {
-    sofa:       { crop: [10, 116, 425, 235], width: 184, x: 177, depth: 0.22 },
-    tree:       { crop: [475, 10, 308, 400], width: 102, x: 56, depth: 0.09 },
-    stool:      { crop: [916, 65, 255, 326], width: 51, x: 309, depth: 0.28 },
-    stove:      { crop: [78, 419, 268, 395], width: 90, x: 78, depth: 0.17 },
-    sink:       { crop: [418, 445, 411, 360], width: 184, x: 221, depth: 0.17 },
-    basket:     { crop: [903, 430, 263, 376], width: 57, x: 352, depth: 0.31 },
-    bed:        { crop: [12, 906, 400, 317], width: 190, x: 105, depth: 0.24 },
-    nightstand: { crop: [500, 862, 248, 361], width: 66, x: 234, depth: 0.17 },
-    bookcase:   { crop: [899, 837, 275, 387], width: 97, x: 333, depth: 0.08 },
-    plant:      { width: 102, x: 334, depth: 0.32 },
-    tea:        { width: 116, x: 84, depth: 0.4 },
-    apple:      { width: 76, x: 51, depth: 0.34 },
-    flowers:    { width: 74, x: 330, depth: 0.36 },
-    lamp:       { width: 100, x: 325, depth: 0.37 },
-    pillow:     { width: 90, x: 65, depth: 0.41 },
-    foodBowl:   { width: 44, x: 65, depth: 0.91 },
-    waterBowl:  { width: 44, x: 310, depth: 0.91 }
-  }
-  const decorNames = {
-    tree: '落地绿植', stool: '阅读边几', sink: '薄荷水槽', basket: '蔬菜筐',
-    nightstand: '床头柜', bookcase: '木书架'
+function createModel(injectedData, injectedBehaviorFactory) {
+  const data = injectedData || (typeof GAME_DATA !== 'undefined' ? GAME_DATA : require('./data.js'))
+  const behaviorFactory = injectedBehaviorFactory ||
+    (typeof createBehaviorEngine !== 'undefined' ? createBehaviorEngine : require('./behaviors.js'))
+
+  const rooms = data.rooms
+  const items = {}
+  const pieces = {}
+  const views = {}
+  const decorNames = {}
+  const cushions = {}
+  const oldPositions = {}
+
+  for (const [id, def] of Object.entries(data.furniture)) {
+    if (def.category === 'decor') {
+      decorNames[id] = def.name
+    } else {
+      items[id] = {
+        name: def.name,
+        icon: def.icon,
+        price: def.price,
+        attraction: def.attraction,
+        durability: def.durability,
+        bowl: def.bowl,
+        category: def.category,
+        chewRole: def.chewRole,
+        comfort: def.comfort || 0,
+        shared: Boolean(def.shared),
+        repeatable: Boolean(def.repeatable),
+        consumable: Boolean(def.consumable),
+        placeholderArt: Boolean(def.placeholderArt),
+        tags: def.tags
+      }
+    }
+    if (def.placement) {
+      pieces[id] = {
+        crop: def.placement.crop,
+        width: def.placement.width,
+        x: def.placement.x,
+        depth: def.placement.depth
+      }
+      if (def.placement.oldPos) oldPositions[id] = def.placement.oldPos
+    }
+    if (def.views) views[id] = def.views
+    if (def.cushions) cushions[id] = def.cushions
   }
 
-  // 侧面和背面图集的裁切框。宽度按各视图的实际轮廓与正面素材对齐。
-  const views = {
-    sofa:       { side: [136, 43, 240, 209],   sideWidth: 126, back: [78, 52, 338, 212] },
-    tree:       { side: [515, 10, 203, 240],   sideWidth: 106, back: [497, 10, 254, 263] },
-    stool:      { side: [914, 25, 178, 225],   sideWidth: 51,  back: [903, 30, 209, 242] },
-    stove:      { side: [152, 259, 192, 256],  sideWidth: 98,  back: [137, 277, 213, 292] },
-    sink:       { side: [506, 261, 220, 253],  sideWidth: 141, back: [467, 288, 316, 274] },
-    basket:     { side: [906, 260, 168, 250],  sideWidth: 56,  back: [901, 284, 209, 280] },
-    bed:        { side: [81, 532, 317, 232],   sideWidth: 208, back: [89, 600, 312, 225] },
-    nightstand: { side: [533, 525, 180, 238],  sideWidth: 71,  back: [526, 579, 202, 251] },
-    bookcase:   { side: [910, 518, 183, 245],  sideWidth: 92,  back: [875, 574, 248, 258] },
-    plant:      { side: [155, 776, 171, 199],  sideWidth: 74,  back: [142, 834, 190, 183], backWidth: 85 },
-    tea:        { side: [499, 813, 230, 141],  sideWidth: 92,  back: [503, 861, 245, 146], backWidth: 92 },
-    apple:      { side: [904, 788, 172, 180],  sideWidth: 49,  back: [914, 841, 182, 174], backWidth: 52 },
-    lamp:       { side: [164, 985, 138, 248],  sideWidth: 48,  back: [183, 1028, 117, 208], backWidth: 48 },
-    pillow:     { side: [511, 1016, 185, 197], sideWidth: 52,  back: [536, 1066, 178, 153], backWidth: 63 },
-    flowers:    { side: [889, 984, 180, 245],  sideWidth: 44,  back: [920, 1030, 162, 205], backWidth: 46 }
+  function baseType(id) {
+    if (typeof id !== 'string') return ''
+    const sep = id.indexOf('#')
+    return sep >= 0 ? id.slice(0, sep) : id
+  }
+
+  function itemDef(id) {
+    return items[baseType(id)]
+  }
+
+  function pieceName(id) {
+    const type = baseType(id)
+    if (items[type]) return items[type].name
+    return decorNames[type] || type
   }
 
   // 0 正面、1 朝左、2 背面、3 朝右。两侧共用一张图，朝右时水平翻转。
   function pieceView(id, turn) {
-    const piece = pieces[id]
-    const view = views[id]
+    const type = baseType(id)
+    const piece = pieces[type]
+    const view = views[type]
     turn = Number.isInteger(turn) ? ((turn % 4) + 4) % 4 : 0
     if (!view) return { width: piece.width, turn, angle: turn * Math.PI / 2 }
     if (turn === 1 || turn === 3) {
@@ -77,16 +77,81 @@ function createModel() {
     return { sheet: 'pieces', crop: piece.crop, width: piece.width, turn, angle: 0 }
   }
 
-  // 每种盆全家共用一个，位置随购买时确认的房间布局保存。
-  function bowlRoom(state, id) {
-    if (!(id in state.owned)) return -1
-    return state.floors.findIndex(floor => floor.layout && floor.layout[id])
+  // 全家共用一个的道具（食盆、水盆、彩虹球），位置随确认的房间布局保存。
+  function sharedRoom(state, id) {
+    const type = baseType(id)
+    if (!(type in state.owned)) return -1
+    return state.floors.findIndex(floor => floor.layout && floor.layout[type])
+  }
+
+  const bowlRoom = sharedRoom
+
+  function roomPropCount(state, typeId = null, index = state.room) {
+    const props = (state.floors[index] && state.floors[index].props) || {}
+    const keys = Object.keys(props)
+    if (!typeId) return keys.length
+    return keys.filter(id => baseType(id) === typeId).length
+  }
+
+  function nextPropInstanceId(state, typeId) {
+    return typeId + '#' + (state.nextPropId || 1)
+  }
+
+  function getDurability(state, id, roomIndex = state.room) {
+    const floor = state.floors[roomIndex]
+    if (floor && floor.props && id in floor.props) return floor.props[id]
+    if (id in state.owned) return state.owned[id]
+    return 0
+  }
+
+  function consumeDurability(state, id, roomIndex = state.room, time = state.time) {
+    const floor = state.floors[roomIndex]
+    if (floor && floor.props && id in floor.props) {
+      floor.props[id] = Math.max(0, floor.props[id] - 1)
+      const remaining = floor.props[id]
+      if (remaining === 0) {
+        delete floor.props[id]
+        if (floor.layout) delete floor.layout[id]
+        state.rats.forEach((pet, index) => {
+          const route = journeys.get(pet)
+          if (route && route.targetId === id) clearJourney(state, index, time, 600)
+        })
+      }
+      return remaining
+    }
+    if (id in state.owned) {
+      state.owned[id] = Math.max(0, state.owned[id] - 1)
+      return state.owned[id]
+    }
+    return 0
+  }
+
+  function roomComfort(state, roomIndex = state.room) {
+    const room = rooms[roomIndex]
+    let total = 0
+    for (const id of room.furniture) {
+      const def = items[id]
+      if (def && def.comfort && state.owned[id] > 0) total += def.comfort
+    }
+    const giftReduce = Math.min(
+      data.sim.maxComfortGiftReduce,
+      Math.floor(total / data.sim.comfortGiftStep) * data.sim.comfortGiftReduce
+    )
+    return { total, giftReduce }
   }
 
   function roomPieces(state, index = state.room) {
     const room = rooms[index]
-    return room.decor.concat(room.furniture.filter(id =>
-      items[id].bowl ? bowlRoom(state, id) === index : id in state.owned))
+    const list = room.decor.concat(room.furniture.filter(id =>
+      items[id].shared ? sharedRoom(state, id) === index : id in state.owned))
+    for (const id of data.economy.toyShopItems) {
+      if (items[id] && items[id].shared && !list.includes(id) && sharedRoom(state, id) === index) {
+        list.push(id)
+      }
+    }
+    const props = (state.floors[index] && state.floors[index].props) || {}
+    for (const instanceId of Object.keys(props)) list.push(instanceId)
+    return list
   }
 
   function boundPosition(id, x, depth, turn = 0) {
@@ -107,7 +172,7 @@ function createModel() {
   }
 
   function suggest(layout, id, preferred) {
-    const piece = pieces[id]
+    const piece = pieces[baseType(id)]
     const initial = preferred || boundPosition(id, piece.x, piece.depth)
     if (fits(layout, id, initial)) return initial
     let nearest = initial
@@ -139,27 +204,21 @@ function createModel() {
     return layout
   }
 
-  // 整套沿用旧默认摆法的房间可切换到新布局。玩家挪过的家具和盆优先保留原位。
-  const oldPositions = {
-    tree: [47, 0], stool: [210, 0.02], sofa: [119, 0.02], plant: [330, 0.14], tea: [85, 0.45],
-    sink: [272, 0], basket: [360, 0.05], stove: [111, 0], apple: [47, 0.24], flowers: [338, 0.35],
-    nightstand: [172, 0], bookcase: [236, 0], bed: [77, 0.03], lamp: [331, 0.11], pillow: [65, 0.45]
-  }
-
   function restoreLayout(state, index) {
     const floor = state.floors[index]
     if (!floor.layout) return
     const ids = roomPieces(state, index)
     const useDefaults = ids.every(id => {
       const pos = floor.layout[id]
-      const old = oldPositions[id]
+      const old = oldPositions[baseType(id)]
       return !old || !pos || (!pos.turn && pos.x === old[0] && pos.depth === old[1])
     })
     const layout = {}
-    const priority = id => !oldPositions[id] ? 0 : items[id] ? 1 : 2
+    const priority = id => !oldPositions[baseType(id)] ? 0 : itemDef(id) ? 1 : 2
     ids.sort((a, b) => priority(a) - priority(b))
     for (const id of ids) {
-      const pos = useDefaults && oldPositions[id] ? pieces[id] : floor.layout[id]
+      const type = baseType(id)
+      const pos = useDefaults && oldPositions[type] ? pieces[type] : floor.layout[id]
       if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.depth)) continue
       layout[id] = suggest(layout, id, boundPosition(id, pos.x, pos.depth, pos.turn))
     }
@@ -168,8 +227,18 @@ function createModel() {
 
   function commitLayout(state, layout, purchase, time = state.time) {
     const ids = roomPieces(state)
+    const purchaseType = purchase ? baseType(purchase) : null
+    const purchaseDef = purchaseType ? items[purchaseType] : null
     if (purchase) {
-      if (purchase in state.owned || !rooms[state.room].furniture.includes(purchase)) return false
+      if (!purchaseDef) return false
+      if (purchaseDef.repeatable) {
+        const existingProps = (state.floors[state.room] && state.floors[state.room].props) || {}
+        if (purchase in existingProps || roomPropCount(state) >= data.sim.maxRoomProps || state.coins < purchaseDef.price) return false
+      } else if (purchaseDef.shared) {
+        if (purchase in state.owned || state.coins < purchaseDef.price) return false
+      } else {
+        if (purchase in state.owned || !rooms[state.room].furniture.includes(purchase)) return false
+      }
       ids.push(purchase)
     }
     const checked = {}
@@ -180,7 +249,19 @@ function createModel() {
       if (!fits(checked, id, point)) return false
       checked[id] = point
     }
-    if (purchase && !payForItem(state, purchase)) return false
+    if (purchase) {
+      if (purchaseDef.repeatable) {
+        if (state.coins < purchaseDef.price) return false
+        state.coins -= purchaseDef.price
+        const floor = state.floors[state.room]
+        if (!floor.props) floor.props = {}
+        floor.props[purchase] = purchaseDef.durability
+        const seq = Number(purchase.split('#')[1])
+        state.nextPropId = Math.max((state.nextPropId || 1) + 1, Number.isSafeInteger(seq) ? seq + 1 : 1)
+      } else if (!payForItem(state, purchase)) {
+        return false
+      }
+    }
     state.floors[state.room].layout = checked
     state.rats.forEach((pet, index) => {
       const route = journeys.get(pet)
@@ -188,65 +269,203 @@ function createModel() {
         const { id, pos } = route.rest
         const next = checked[id]
         if (!next || next.x !== pos.x || next.depth !== pos.depth || next.turn !== pos.turn) {
-          journeys.delete(pet)
+          if (time < route.arrival) {
+            clearJourney(state, index, time, 600)
+          } else {
+            route.rest.end = Math.min(route.rest.end, Math.max(time, route.arrival + 1000) + 1000)
+          }
+        }
+        return
+      }
+      if (route && route.targetId && !route.kind) {
+        const next = checked[route.targetId]
+        const targetPos = route.targetPos
+        if (!next || (targetPos && (next.x !== targetPos.x || next.depth !== targetPos.depth || next.turn !== targetPos.turn))) {
+          clearJourney(state, index, time, 600)
         }
         return
       }
       if (!route || !route.kind) return
       const pos = checked[route.kind + 'Bowl']
       if (pos.x === route.bowl.x && pos.depth === route.bowl.depth) return
-      walk(state, index, time, route.used ? null : route.kind, pos, route.seat)
+      if (route.used) clearJourney(state, index, time, 500)
+      else walk(state, index, time, route.kind, pos, route.seat)
     })
     return true
   }
 
-  const stats = [
-    ['food', '饱食', 0, '#edc68b'], ['water', '饮水', 1, '#9fc6d5'],
-    ['love', '好感', 7, '#e7a9a6'], ['health', '健康', -1, '#a3c3a0']
-  ]
-  const bowlCaps = [0, 12, 24, 40]
-  const bowlSeats = [0, 2, 3, 4]
-  const bowlCosts = [0, 30, 60, 100]
+  const statMap = {}
+  for (const stat of data.stats) statMap[stat.key] = stat
+  const stats = data.stats.map(stat => [stat.key, stat.name, stat.icon, stat.color])
+  const bowlCaps = data.economy.bowls.caps
+  const bowlSeats = data.economy.bowls.seats
+  const bowlCosts = data.economy.bowls.upgradeCosts
   const clamp = value => Math.max(0, Math.min(100, value))
 
-  const profiles = [
-    { name: '奶糖', coat: '奶白', trait: '胆小', tint: '#f7decb' },
-    { name: '金豆', coat: '金黄', trait: '勇敢', tint: '#ffe5a8' },
-    { name: '墨墨', coat: '黑白', trait: '聪明', tint: '#dbe5f1' },
-    { name: '可可', coat: '暹罗', trait: '亲人', tint: '#f5d4d3' }
-  ]
-  const adoptionCost = 20
-
-  function newRat(kind) {
+  const profiles = data.starters.map(starter => {
+    const coatInfo = data.coats[starter.coat]
+    const traitInfo = data.traits[starter.traits.primary]
     return {
-      kind, age: 0, food: 72, water: 82, love: 55, health: 95,
-      giftTimer: 0, petTimer: 0, foodTimer: 0, waterTimer: 0
+      starterId: starter.starterId,
+      name: starter.name,
+      coat: coatInfo.name,
+      coatIndex: starter.coat,
+      trait: traitInfo.name,
+      traitId: starter.traits.primary,
+      tint: coatInfo.tint
     }
+  })
+  const adoptionCost = data.economy.adoptionCost
+
+  function cloneGenes(starter) {
+    return {
+      traits: {
+        primary: starter.traits.primary,
+        secondary: starter.traits.secondary || null,
+        recessive: starter.traits.recessive || null
+      },
+      behaviorGenes: {
+        habits: (starter.behaviorGenes.habits || []).slice(),
+        rareAptitudes: (starter.behaviorGenes.rareAptitudes || []).slice()
+      }
+    }
+  }
+
+  function newRat(starterIndex, id = 'rat_1', overrides = null) {
+    const starter = data.starters[starterIndex] || data.starters[0]
+    const genes = cloneGenes(starter)
+    const base = {
+      id,
+      kind: starter.coat,
+      coat: starter.coat,
+      starter: starter.starterId,
+      name: starter.name,
+      gender: starter.gender,
+      generation: 0,
+      parents: null,
+      traits: genes.traits,
+      behaviorGenes: genes.behaviorGenes,
+      discovered: [],
+      bond: 0,
+      age: 0,
+      food: 72,
+      water: 82,
+      love: 55,
+      health: 95,
+      giftTimer: 0,
+      petTimer: 0,
+      foodTimer: 0,
+      waterTimer: 0
+    }
+    if (!overrides) return base
+    const merged = Object.assign(base, overrides)
+    merged.kind = merged.coat
+    return merged
   }
 
   function fresh(now) {
     return {
-      version: 3, time: now, room: 0, unlocked: 1, coins: 30, outside: 0,
-      rats: [newRat(0)], active: 0,
-      floors: rooms.map(() => ({ dirt: 0, rewards: 0 })), owned: { sofa: 12 },
-      foodStock: 0, bowls: { food: { level: 1, amount: 0 }, water: { level: 1, amount: 0 } }
+      version: 4,
+      time: now,
+      room: 0,
+      unlocked: 1,
+      coins: 30,
+      outside: 0,
+      nextRatId: 2,
+      nextPropId: 1,
+      rats: [newRat(0, 'rat_1')],
+      active: 0,
+      floors: rooms.map(() => ({ dirt: 0, rewards: 0, dirtSpots: [], rewardSpots: [], props: {} })),
+      owned: { sofa: items.sofa.durability },
+      foodStock: 0,
+      bowls: { food: { level: 1, amount: 0 }, water: { level: 1, amount: 0 } }
     }
   }
 
-  function adopt(state, kind) {
-    if (!Number.isInteger(kind) || !profiles[kind] || state.coins < adoptionCost ||
-        state.rats.some(pet => pet.kind === kind)) return false
+  function adopt(state, starterIndex) {
+    if (!Number.isInteger(starterIndex) || !data.starters[starterIndex] ||
+        state.coins < adoptionCost || state.rats.length >= data.sim.maxRats ||
+        state.rats.some(pet => pet.starter === starterIndex)) return false
     state.coins -= adoptionCost
-    state.rats.push(newRat(kind))
+    const id = 'rat_' + state.nextRatId++
+    state.rats.push(newRat(starterIndex, id))
     state.active = state.rats.length - 1
     return true
   }
 
+  function validTraitId(id) {
+    return typeof id === 'string' && Boolean(data.traits[id])
+  }
+
   function validRat(pet) {
-    return pet && Number.isInteger(pet.kind) && profiles[pet.kind] &&
-      ['age', 'petTimer', 'giftTimer', 'foodTimer', 'waterTimer'].every(key => Number.isSafeInteger(pet[key]) && pet[key] >= 0) &&
-      stats.every(([key]) => Number.isFinite(pet[key]) && clamp(pet[key]) === pet[key]) &&
+    return pet &&
+      typeof pet.id === 'string' && pet.id.length > 0 &&
+      typeof pet.name === 'string' && pet.name.length > 0 &&
+      Number.isInteger(pet.coat) && Boolean(data.coats[pet.coat]) &&
+      pet.kind === pet.coat &&
+      (pet.starter === null || (Number.isInteger(pet.starter) && Boolean(data.starters[pet.starter]))) &&
+      (pet.gender === 'F' || pet.gender === 'M') &&
+      Number.isSafeInteger(pet.generation) && pet.generation >= 0 &&
+      (pet.parents === null || (Array.isArray(pet.parents) && pet.parents.length === 2)) &&
+      pet.traits && validTraitId(pet.traits.primary) &&
+      (pet.traits.secondary === null || validTraitId(pet.traits.secondary)) &&
+      (pet.traits.recessive === null || validTraitId(pet.traits.recessive)) &&
+      pet.behaviorGenes &&
+      Array.isArray(pet.behaviorGenes.habits) &&
+      pet.behaviorGenes.habits.every(id => Boolean(data.behaviors[id])) &&
+      Array.isArray(pet.behaviorGenes.rareAptitudes) &&
+      pet.behaviorGenes.rareAptitudes.every(id => Boolean(data.behaviors[id])) &&
+      Array.isArray(pet.discovered) &&
+      pet.discovered.every(id => Boolean(data.behaviors[id])) &&
+      ['age', 'bond', 'petTimer', 'giftTimer', 'foodTimer', 'waterTimer'].every(
+        key => Number.isSafeInteger(pet[key]) && pet[key] >= 0) &&
+      data.stats.every(stat => Number.isFinite(pet[stat.key]) && clamp(pet[stat.key]) === pet[stat.key]) &&
       !('caged' in pet) && !('play' in pet)
+  }
+
+  function upgradeRatToV4(pet, index) {
+    const starterIndex = Number.isInteger(pet.kind) && data.starters[pet.kind] ? pet.kind : 0
+    const starter = data.starters[starterIndex]
+    const genes = cloneGenes(starter)
+    pet.id = typeof pet.id === 'string' && pet.id ? pet.id : 'rat_' + (index + 1)
+    pet.coat = Number.isInteger(pet.coat) && data.coats[pet.coat] ? pet.coat : starter.coat
+    pet.kind = pet.coat
+    if (pet.starter === undefined) pet.starter = starter.starterId
+    if (typeof pet.name !== 'string' || !pet.name) pet.name = starter.name
+    if (pet.gender !== 'F' && pet.gender !== 'M') pet.gender = starter.gender
+    if (!Number.isSafeInteger(pet.generation) || pet.generation < 0) pet.generation = 0
+    if (pet.parents === undefined) pet.parents = null
+    if (!Number.isSafeInteger(pet.bond) || pet.bond < 0) {
+      pet.bond = Math.max(0, Math.round(((pet.love || 50) - 50) * 0.5))
+    }
+    if (!pet.traits || !validTraitId(pet.traits.primary)) pet.traits = genes.traits
+    if (!pet.behaviorGenes || !Array.isArray(pet.behaviorGenes.habits) || !Array.isArray(pet.behaviorGenes.rareAptitudes)) {
+      pet.behaviorGenes = genes.behaviorGenes
+    }
+    if (!Array.isArray(pet.discovered)) pet.discovered = []
+    if (pet.foodTimer === undefined) pet.foodTimer = 0
+    if (pet.waterTimer === undefined) pet.waterTimer = 0
+  }
+
+  function validSpot(spot) {
+    return spot && Number.isFinite(spot.x) && spot.x >= 10 && spot.x <= 380 &&
+      Number.isFinite(spot.depth) && spot.depth >= 0.02 && spot.depth <= 0.99
+  }
+
+  function normalizeFloorDrops(floor) {
+    const defaults = [
+      { x: 112, depth: 0.72 }, { x: 245, depth: 0.64 }, { x: 318, depth: 0.78 },
+      { x: 76, depth: 0.56 }, { x: 190, depth: 0.82 }, { x: 286, depth: 0.52 }
+    ]
+    floor.dirtSpots = Array.isArray(floor.dirtSpots) ? floor.dirtSpots.filter(validSpot).slice(0, floor.dirt) : []
+    floor.rewardSpots = Array.isArray(floor.rewardSpots) ? floor.rewardSpots.filter(validSpot).slice(0, floor.rewards) : []
+    let fallbackIndex = 0
+    while (floor.dirtSpots.length < floor.dirt) {
+      floor.dirtSpots.push({ ...defaults[fallbackIndex++ % defaults.length] })
+    }
+    while (floor.rewardSpots.length < floor.rewards) {
+      floor.rewardSpots.push({ ...defaults[(fallbackIndex++ + 3) % defaults.length] })
+    }
   }
 
   function restore(raw, now) {
@@ -255,7 +474,10 @@ function createModel() {
       const saved = JSON.parse(raw)
       // 沿用原存储键，把旧版单鼠属性移入奶糖的档案，房间与家具留在家庭存档中。
       if (saved.version === 1) {
-        const first = newRat(0)
+        const first = {
+          kind: 0, age: 0, food: 72, water: 82, love: 55, health: 95,
+          giftTimer: 0, petTimer: 0, foodTimer: 0, waterTimer: 0
+        }
         for (const key of Object.keys(first)) {
           if (key === 'kind') continue
           if (key in saved) first[key] = saved[key]
@@ -267,7 +489,10 @@ function createModel() {
       }
       if (saved.version === 2) {
         if (!Array.isArray(saved.rats)) {
-          const first = newRat(0)
+          const first = {
+            kind: 0, age: 0, food: 72, water: 82, love: 55, health: 95,
+            giftTimer: 0, petTimer: 0, foodTimer: 0, waterTimer: 0
+          }
           for (const key of Object.keys(first)) {
             if (key === 'kind') continue
             if (key in saved) first[key] = saved[key]
@@ -281,24 +506,56 @@ function createModel() {
         saved.foodStock = 0
         saved.bowls = { food: { level: 1, amount: 0 }, water: { level: 1, amount: 0 } }
       }
-      if (Array.isArray(saved.rats)) {
-        for (const pet of saved.rats) {
-          if (pet.foodTimer === undefined) pet.foodTimer = 0
-          if (pet.waterTimer === undefined) pet.waterTimer = 0
+      if (saved.version === 3 && Array.isArray(saved.rats)) {
+        saved.rats.forEach((pet, index) => upgradeRatToV4(pet, index))
+        saved.nextRatId = saved.rats.length + 1
+        saved.nextPropId = 1
+        saved.version = 4
+      }
+      if (saved.version === 4) {
+        if (saved.nextPropId === undefined) saved.nextPropId = 1
+        if (Array.isArray(saved.floors)) {
+          let maxPropSeq = 0
+          for (const floor of saved.floors) {
+            if (floor && floor.props === undefined) floor.props = {}
+            if (floor && Number.isInteger(floor.dirt) && Number.isInteger(floor.rewards)) {
+              normalizeFloorDrops(floor)
+            }
+            if (floor && floor.props && typeof floor.props === 'object') {
+              for (const propId of Object.keys(floor.props)) {
+                const seq = Number(propId.split('#')[1])
+                if (Number.isSafeInteger(seq) && seq > maxPropSeq) maxPropSeq = seq
+              }
+            }
+          }
+          if (Number.isSafeInteger(saved.nextPropId) && saved.nextPropId <= maxPropSeq) {
+            saved.nextPropId = maxPropSeq + 1
+          }
         }
       }
-      const current = saved.version === 3 && Number.isFinite(saved.time) &&
-        ['coins', 'room', 'unlocked', 'outside', 'active', 'foodStock'].every(
+      const current = saved.version === 4 && Number.isFinite(saved.time) &&
+        ['coins', 'room', 'unlocked', 'outside', 'active', 'foodStock', 'nextRatId', 'nextPropId'].every(
           key => Number.isSafeInteger(saved[key]) && saved[key] >= 0) &&
-        Array.isArray(saved.rats) && saved.active < saved.rats.length && saved.rats.every(validRat) &&
+        Array.isArray(saved.rats) && saved.rats.length > 0 && saved.rats.length <= data.sim.maxRats &&
+        saved.active < saved.rats.length && saved.rats.every(validRat) &&
         saved.rats.every(pet => !('caged' in pet) && !('play' in pet)) &&
         saved.bowls && ['food', 'water'].every(key => saved.bowls[key] &&
           Number.isInteger(saved.bowls[key].level) && saved.bowls[key].level >= 1 && saved.bowls[key].level < bowlCaps.length &&
           Number.isInteger(saved.bowls[key].amount) && saved.bowls[key].amount >= 0 && saved.bowls[key].amount <= bowlCaps[saved.bowls[key].level]) &&
-        new Set(saved.rats.map(pet => pet.kind)).size === saved.rats.length &&
+        new Set(saved.rats.map(pet => pet.id)).size === saved.rats.length &&
         saved.room < saved.unlocked && saved.unlocked <= rooms.length &&
         Array.isArray(saved.floors) && saved.floors.length === rooms.length && saved.floors.every(f =>
-          Number.isInteger(f.dirt) && f.dirt >= 0 && f.dirt <= 3 && Number.isInteger(f.rewards) && f.rewards >= 0 && f.rewards <= 3) &&
+          Number.isInteger(f.dirt) && f.dirt >= 0 && f.dirt <= data.sim.maxRoomDirt &&
+          Number.isInteger(f.rewards) && f.rewards >= 0 && f.rewards <= data.sim.maxRoomRewards &&
+          Array.isArray(f.dirtSpots) && f.dirtSpots.length === f.dirt && f.dirtSpots.every(validSpot) &&
+          Array.isArray(f.rewardSpots) && f.rewardSpots.length === f.rewards && f.rewardSpots.every(validSpot) &&
+          f.props && typeof f.props === 'object' && !Array.isArray(f.props) &&
+          Object.keys(f.props).length <= data.sim.maxRoomProps &&
+          Object.keys(f.props).every(propId => {
+            const def = itemDef(propId)
+            return propId.includes('#') && def && def.repeatable && Number.isInteger(f.props[propId]) &&
+              f.props[propId] > 0 && f.props[propId] <= def.durability
+          })) &&
         Object.keys(saved.owned).every(id => items[id] && Number.isInteger(saved.owned[id]) && saved.owned[id] >= 0 && saved.owned[id] <= items[id].durability) &&
         rooms.slice(0, saved.unlocked).every(room => room.furniture[0] in saved.owned)
       if (current) {
@@ -312,66 +569,269 @@ function createModel() {
   }
 
   function needsCare(pet, key) {
-    return pet[key] < (key === 'health' ? 30 : 40)
+    const stat = statMap[key]
+    return pet[key] < (stat ? stat.careThreshold : 40)
   }
 
   function happy(s, pet = s.rats[s.active]) {
-    return s.floors[s.room].dirt < 3 && !stats.some(([key]) => needsCare(pet, key))
+    return s.floors[s.room].dirt < data.sim.maxRoomDirt && !data.stats.some(stat => needsCare(pet, stat.key))
   }
 
-  function gift(s, pet) {
+  function dropSpotForRat(s, index, time, random = Math.random) {
     const floor = s.floors[s.room]
-    if (!happy(s, pet) || pet.giftTimer || floor.rewards >= 3) return false
-    floor.rewards++
-    pet.giftTimer = 15
+    const layout = layoutFor(s)
+    const motion = ratMotion(s, index, time)
+    const behind = motion.right ? -16 : 16
+    const baseX = motion.x + behind + (random() - 0.5) * 8
+    const baseDepth = (motion.furniture ? Math.min(0.92, motion.depth + 0.14) : motion.depth) + (random() - 0.5) * 0.03
+    const existing = (floor.dirtSpots || []).concat(floor.rewardSpots || [])
+    const bowls = ['foodBowl', 'waterBowl'].map(id => layout[id]).filter(Boolean)
+    const offsets = [
+      [0, 0], [behind, 0.03], [-behind, 0.03],
+      [0, 0.08], [behind * 1.5, 0.07], [-behind * 1.5, 0.07],
+      [0, -0.07], [behind * 2, 0], [-behind * 2, 0]
+    ]
+    let bowlFree = null
+    for (const [ox, od] of offsets) {
+      const cx = Math.max(32, Math.min(358, baseX + ox))
+      const cd = Math.max(0.14, Math.min(0.94, baseDepth + od))
+      const hitsBowl = bowls.some(pos => Math.hypot(cx - pos.x, (cd - pos.depth) * 390) < 36)
+      if (hitsBowl) continue
+      const spot = { x: Math.round(cx * 10) / 10, depth: Math.round(cd * 1000) / 1000 }
+      if (!bowlFree) bowlFree = spot
+      const hitsDrop = existing.some(other => Math.hypot(cx - other.x, (cd - other.depth) * 390) < 26)
+      if (!hitsDrop) return spot
+    }
+    return bowlFree || {
+      x: Math.round(Math.max(32, Math.min(358, baseX)) * 10) / 10,
+      depth: Math.round(Math.max(0.14, Math.min(0.94, baseDepth)) * 1000) / 1000
+    }
+  }
+
+  function addDrop(s, kind, index, time = s.time, random = Math.random) {
+    const floor = s.floors[s.room]
+    const isReward = kind === 'reward'
+    const limit = isReward ? data.sim.maxRoomRewards : data.sim.maxRoomDirt
+    if ((isReward ? floor.rewards : floor.dirt) >= limit) return false
+    const ratIndex = Number.isInteger(index) && s.rats[index] ? index : s.active
+    const spot = dropSpotForRat(s, ratIndex, time, random)
+    if (isReward) {
+      if (!Array.isArray(floor.rewardSpots)) floor.rewardSpots = []
+      floor.rewards++
+      floor.rewardSpots.push(spot)
+    } else {
+      if (!Array.isArray(floor.dirtSpots)) floor.dirtSpots = []
+      floor.dirt++
+      floor.dirtSpots.push(spot)
+    }
+    return true
+  }
+
+  function gift(s, pet, time = s.time, index = null, random = Math.random) {
+    const floor = s.floors[s.room]
+    if (!happy(s, pet) || pet.giftTimer || floor.rewards >= data.sim.maxRoomRewards) return false
+    const ratIndex = Number.isInteger(index) ? index : s.rats.indexOf(pet)
+    if (!addDrop(s, 'reward', ratIndex >= 0 ? ratIndex : s.active, time, random)) return false
+    pet.giftTimer = data.sim.giftCooldown
     return true
   }
 
 
-  function nibble(s, random) {
-    const candidates = rooms[s.room].furniture.filter(id => s.owned[id] > 0)
+  function offlineNibble(s, random, offlineLosses) {
+    const floor = s.floors[s.room]
+    const props = (floor && floor.props) || {}
+    const decoys = Object.keys(props).filter(id => props[id] > 0 && itemDef(id) && itemDef(id).attraction > 0)
+    if (decoys.length) {
+      let roll = random() * decoys.reduce((sum, id) => sum + itemDef(id).attraction, 0)
+      for (const id of decoys) {
+        roll -= itemDef(id).attraction
+        if (roll < 0) {
+          const def = data.furniture[baseType(id)]
+          const remaining = consumeDurability(s, id)
+          if (def && def.chewBonus && s.rats.length) {
+            const pet = s.rats[Math.floor(random() * s.rats.length)]
+            pet.health = clamp(pet.health + (def.chewBonus.health || 0))
+            pet.love = clamp(pet.love + (def.chewBonus.love || 0))
+          }
+          return remaining === 0 ? { kind: 'prop_used', id, typeId: baseType(id) } : null
+        }
+      }
+    }
+    const maxLoss = data.sim.offlineMaxFurnitureLoss
+    const candidates = rooms[s.room].furniture.filter(id =>
+      s.owned[id] > 0 && items[id].chewRole === 'furniture' && items[id].attraction > 0 &&
+      (offlineLosses[id] || 0) < maxLoss)
+    if (!candidates.length) return null
     let n = random() * candidates.reduce((sum, id) => sum + items[id].attraction, 0)
     for (const id of candidates) {
       n -= items[id].attraction
       if (n < 0) {
         s.owned[id]--
-        return id
+        offlineLosses[id] = (offlineLosses[id] || 0) + 1
+        return { kind: 'bite', id }
       }
     }
+    return null
   }
 
   // 路线只在运行时使用。用地板深度而非屏幕像素，切换屏幕尺寸时仍对准盆。
   const journeys = new WeakMap()
-  const napSchedule = new WeakMap()
+  const roams = new WeakMap()
   const supplies = ['food', 'water']
-  const needDecaySeconds = 30
-  const mealThreshold = 82
-  const mealCooldown = 60
-  const portionRestore = 20
+  const needDecaySeconds = data.sim.needDecaySeconds
+  const mealThreshold = data.sim.mealThreshold
+  const mealCooldown = data.sim.mealCooldown
+  const portionRestore = data.sim.portionRestore
 
   const idleActions = ['groom', 'nap', 'sniff', 'groom', 'stand', 'nap', 'sniff']
 
-  function home(s, index, time) {
+  function roamZone(s, index) {
     const count = s.rats.length
-    const center = 195 + (index - (count - 1) / 2) * (count === 2 ? 148 : count === 3 ? 106 : 80)
-    const localTime = time + index * 4700
-    const phase = localTime % 16000 / 1000
-    const progress = Math.min(1, (phase % 8) / 4)
-    const stride = Math.sin(Math.PI * progress) * (phase < 8 ? 1 : -1)
-    const offset = (count === 1 ? 110 : 32) * stride
-    const depth = count === 1 ? 0.58 : [0.69, 0.49, 0.75, 0.55][index]
+    const pet = s.rats[index]
+    const mod = behaviorEngine.getModifiers(pet)
+    const spread = count === 2 ? 148 : count === 3 ? 106 : Math.min(80, 290 / Math.max(1, count - 1))
+    let center = 195 + (index - (count - 1) / 2) * spread
+    if (mod.edgeBias > 0) {
+      const edgeTarget = index % 2 === 0 ? 72 : 318
+      center = center + (edgeTarget - center) * mod.edgeBias
+    }
+    const baseDepths = [0.69, 0.49, 0.75, 0.55]
+    const baseDepth = count === 1 ? 0.58 : baseDepths[index % baseDepths.length]
+    const rangeX = (count === 1 ? 110 : 54) * mod.roamRadiusScale
+    const rangeDepth = count === 1 ? 0.18 : 0.12
+    return { center, baseDepth, rangeX, rangeDepth }
+  }
+
+  function roamTarget(s, index, step) {
+    const { center, baseDepth, rangeX, rangeDepth } = roamZone(s, index)
+    const seed = step * 1.6180339 + index * 2.3999632
+    const dir = step % 2 === 0 ? 1 : -1
+    const factorX = dir * (0.45 + 0.55 * Math.abs(Math.sin(seed * 3.1)))
+    const factorD = Math.sin(seed * 2.3)
     return {
-      x: center + offset, depth: depth + stride * (count === 1 ? 0.18 : 0.09),
-      walking: progress < 1, right: (phase < 8) === (progress < 0.5),
-      idle: progress === 1 ? idleActions[(Math.floor(localTime / 8000) + index * 2) % idleActions.length] : null,
-      idleMs: localTime % 8000 - 4000
+      x: Math.max(28, Math.min(362, center + rangeX * factorX)),
+      depth: Math.max(0.15, Math.min(0.92, baseDepth + rangeDepth * factorD))
     }
   }
 
-  // 各朝向的落点以家具底部中心为原点，单位与家具绘制宽度一致。
-  const cushions = {
-    sofa: [[-9, 40], [-22, 56], null, [22, 56]],
-    bed: [[0, 60], [-15, 64], [0, 109], [15, 64]]
+  function initRoam(s, index, time) {
+    const spot = roamTarget(s, index, 0)
+    const next = roamTarget(s, index, 1)
+    const dist = Math.hypot(next.x - spot.x, (next.depth - spot.depth) * 390)
+    const walkMs = Math.max(1600, Math.min(4400, Math.round(dist / 68 * 1000)))
+    const stagger = (index * 1300) % 3200
+    const roam = {
+      room: s.room,
+      mode: stagger > 0 ? 'idle' : 'walk',
+      fromX: spot.x,
+      fromDepth: spot.depth,
+      toX: stagger > 0 ? spot.x : next.x,
+      toDepth: stagger > 0 ? spot.depth : next.depth,
+      right: next.x >= spot.x,
+      start: time,
+      end: time + (stagger > 0 ? stagger : walkMs),
+      idleAction: stagger > 0 ? idleActions[(index * 2) % idleActions.length] : null,
+      step: stagger > 0 ? 0 : 1
+    }
+    roams.set(s.rats[index], roam)
+    return roam
+  }
+
+  function anchorRoam(s, index, time, pos, pauseMs = 800) {
+    const pet = s.rats[index]
+    if (!pet) return
+    const prev = roams.get(pet)
+    const x = Math.max(26, Math.min(364, pos.x))
+    const depth = Math.max(0.06, Math.min(0.95, pos.depth))
+    roams.set(pet, {
+      room: s.room,
+      mode: 'idle',
+      fromX: x,
+      fromDepth: depth,
+      toX: x,
+      toDepth: depth,
+      right: Boolean(pos.right),
+      start: time,
+      end: time + Math.max(200, pauseMs),
+      idleAction: 'stand',
+      step: prev ? prev.step : 0
+    })
+  }
+
+  function clearJourney(s, index, time, pauseMs = 800) {
+    const pet = s.rats[index]
+    if (!pet) return
+    const route = journeys.get(pet)
+    if (route && route.room === s.room) {
+      const pos = ratMotion(s, index, time)
+      anchorRoam(s, index, time, pos, pauseMs)
+    }
+    journeys.delete(pet)
+  }
+
+  function home(s, index, time) {
+    const pet = s.rats[index]
+    let roam = roams.get(pet)
+    if (!roam || roam.room !== s.room || time < roam.start - 5000 || time - roam.end > 30000) {
+      roam = initRoam(s, index, time)
+    }
+    while (time >= roam.end) {
+      const cursor = roam.end
+      if (roam.mode === 'walk') {
+        roam = {
+          room: s.room,
+          mode: 'idle',
+          fromX: roam.toX,
+          fromDepth: roam.toDepth,
+          toX: roam.toX,
+          toDepth: roam.toDepth,
+          right: roam.right,
+          start: cursor,
+          end: cursor + 4000,
+          idleAction: idleActions[(roam.step + index * 2) % idleActions.length],
+          step: roam.step
+        }
+      } else {
+        const nextStep = roam.step + 1
+        const target = roamTarget(s, index, nextStep)
+        const dist = Math.hypot(target.x - roam.toX, (target.depth - roam.toDepth) * 390)
+        const walkMs = Math.max(1400, Math.min(4800, Math.round(dist / 68 * 1000)))
+        roam = {
+          room: s.room,
+          mode: 'walk',
+          fromX: roam.toX,
+          fromDepth: roam.toDepth,
+          toX: target.x,
+          toDepth: target.depth,
+          right: target.x >= roam.toX,
+          start: cursor,
+          end: cursor + walkMs,
+          idleAction: null,
+          step: nextStep
+        }
+      }
+      roams.set(pet, roam)
+    }
+    if (roam.mode === 'walk') {
+      const rawT = Math.max(0, Math.min(1, (time - roam.start) / Math.max(1, roam.end - roam.start)))
+      const progress = 0.5 - 0.5 * Math.cos(Math.PI * rawT)
+      return {
+        x: roam.fromX + (roam.toX - roam.fromX) * progress,
+        depth: roam.fromDepth + (roam.toDepth - roam.fromDepth) * progress,
+        walking: rawT < 1,
+        right: roam.right,
+        idle: null,
+        idleMs: 0
+      }
+    }
+    return {
+      x: roam.toX,
+      depth: roam.toDepth,
+      walking: false,
+      right: roam.right,
+      idle: roam.idleAction,
+      idleMs: Math.max(0, time - roam.start)
+    }
   }
 
   function restMotion(route, time) {
@@ -388,6 +848,8 @@ function createModel() {
       right: goingUp ? rest.x > to.x : rest.x < to.x,
       tilt: arc * (goingUp ? 0.48 - 0.65 * t : 0.65 * t - 0.48),
       furniture: rest.id, elevation: rest.height * t, arc, jumping,
+      behavior: route.behavior || 'nap_furniture',
+      bubble: !jumping && elapsed < 3600 ? route.bubbleText : null,
       idle: jumping ? null : 'nap', idleMs: (elapsed - 1000) / 2
     }
   }
@@ -397,13 +859,15 @@ function createModel() {
     if (!route || route.room !== s.room) return home(s, index, time)
     const { from, start, arrival, kind, rest } = route
     if (rest && time >= arrival) return restMotion(route, time)
-    const to = kind || rest ? route.to : home(s, index, arrival)
-    const t = Math.max(0, Math.min(1, (time - start) / (arrival - start)))
+    if (route.behavior && !kind && !rest) return behaviorEngine.behaviorMotion(route, time)
+    const to = route.to
+    const t = Math.max(0, Math.min(1, (time - start) / Math.max(1, arrival - start)))
     return {
       x: from.x + (to.x - from.x) * t,
       depth: from.depth + (to.depth - from.depth) * t,
       walking: t < 1, right: t < 1 ? to.x > from.x : to.right,
-      serving: t === 1 ? kind : null
+      serving: t === 1 ? kind : null,
+      behavior: route.behavior || null
     }
   }
 
@@ -439,48 +903,41 @@ function createModel() {
   function walk(s, index, time, kind, bowl, seat) {
     const to = kind ? seatPosition(bowl, kind, seat) : home(s, index, time)
     const route = walkTo(s, index, time, to)
-    return Object.assign(route, { kind, bowl, seat })
+    return Object.assign(route, { kind, bowl, seat, behavior: kind === 'food' ? 'eat' : kind === 'water' ? 'drink' : null })
+  }
+
+  function petMealThreshold(pet) {
+    return mealThreshold + behaviorEngine.getModifiers(pet).mealThresholdOffset
   }
 
   function wantsMeal(s, pet, layout) {
+    const threshold = petMealThreshold(pet)
     return supplies.some(kind => layout[kind + 'Bowl'] && s.bowls[kind].amount &&
-      !pet[kind + 'Timer'] && pet[kind] <= mealThreshold)
+      !pet[kind + 'Timer'] && pet[kind] <= threshold)
   }
 
-  function planNap(s, time, layout) {
-    const id = rooms[s.room].furniture[0]
-    const pos = layout[id]
-    if (!pos || !s.owned[id] || !cushions[id]) return
-    const spot = cushions[id][pos.turn]
-    if (!spot) return
-    let schedule = napSchedule.get(s)
-    if (!schedule) {
-      schedule = { next: time + 3000, index: 0 }
-      napSchedule.set(s, schedule)
-    }
-    if (time < schedule.next) return
-    for (let i = 0; i < s.rats.length; i++) {
-      const index = (schedule.index + i) % s.rats.length
-      const pet = s.rats[index]
-      if (journeys.has(pet) || wantsMeal(s, pet, layout)) continue
-      const x = pos.x + spot[0]
-      let side = x > 195 ? -1 : 1
-      if (pos.turn === 1 && x >= 84) side = -1
-      if (pos.turn === 3 && x <= 306) side = 1
-      const base = { x: x + side * 48, depth: Math.min(1, pos.depth + 0.09) }
-      const route = walkTo(s, index, time, base)
-      route.rest = { id, pos, x, height: spot[1], end: route.arrival + 10000 }
-      schedule.next = route.rest.end + 14000
-      schedule.index = index + 1
-      break
-    }
-  }
+  const behaviorEngine = behaviorFactory(data, {
+    clamp,
+    happy,
+    homeMotion: home,
+    ratMotion,
+    walkTo,
+    journeys,
+    clearJourney,
+    addDrop,
+    pieceView,
+    needsCare,
+    baseType,
+    getDurability,
+    consumeDurability
+  })
 
   function advanceMeals(s, time, layout) {
     // 在途鼠鼠预留一份，到达并取用后仍占座到动画结束。
     const occupied = { food: new Set(), water: new Set() }
     const available = { food: s.bowls.food.amount, water: s.bowls.water.amount }
     const leaving = new Set()
+    const interruptible = new Set()
     s.rats.forEach((pet, index) => {
       const route = journeys.get(pet)
       if (!route) return
@@ -494,13 +951,19 @@ function createModel() {
         if (time >= rest.end || (interrupted && time < arrival)) leaving.add(index)
         return
       }
+      if (route.behavior && !kind) {
+        if (route.layer !== 'rare' && wantsMeal(s, pet, layout)) {
+          interruptible.add(index)
+        }
+        return
+      }
       if (!kind) {
-        if (time >= arrival) journeys.delete(pet)
+        if (time >= arrival) clearJourney(s, index, time, 600)
         return
       }
       const pos = layout[kind + 'Bowl']
       if (!pos || (!route.used && !available[kind]) || (route.used && time >= arrival + 2000)) {
-        walk(s, index, time, null)
+        clearJourney(s, index, time, 600)
         return
       }
       occupied[kind].add(seat)
@@ -521,7 +984,7 @@ function createModel() {
     for (const kind of supplies) {
       if (!layout[kind + 'Bowl'] || !available[kind]) continue
       s.rats.forEach((pet, index) => {
-        if ((!journeys.has(pet) || leaving.has(index)) && !pet[kind + 'Timer'] && pet[kind] <= mealThreshold) {
+        if ((!journeys.has(pet) || leaving.has(index) || interruptible.has(index)) && !pet[kind + 'Timer'] && pet[kind] <= petMealThreshold(pet)) {
           requests.push({ index, kind, value: pet[kind] })
         }
       })
@@ -531,16 +994,17 @@ function createModel() {
     for (const { index, kind } of requests) {
       const seats = occupied[kind]
       if (!available[kind] || seats.size >= bowlSeats[s.bowls[kind].level]) continue
-      if (journeys.has(s.rats[index]) && !leaving.has(index)) continue
+      if (journeys.has(s.rats[index]) && !leaving.has(index) && !interruptible.has(index)) continue
       leaving.delete(index)
+      interruptible.delete(index)
       let seat = 0
       while (seats.has(seat)) seat++
       groups[kind].push(walk(s, index, time, kind, layout[kind + 'Bowl'], seat))
       seats.add(seat)
       available[kind]--
     }
-    // 从落地点直接去盆边，没分到座位才回到活动区。
-    for (const index of leaving) walk(s, index, time, null)
+    // 从落地点直接去盆边，没分到座位就在原地停顿后继续自由漫步。
+    for (const index of leaving) clearJourney(s, index, time, 600)
     // 同批出发的鼠鼠一起开饭，避免近处的鼠鼠在同伴到达前就离开。
     for (const routes of Object.values(groups)) {
       if (routes.length < 2) continue
@@ -556,11 +1020,11 @@ function createModel() {
     pet.foodTimer = Math.max(0, pet.foodTimer - 1)
     pet.waterTimer = Math.max(0, pet.waterTimer - 1)
     if (pet.age % needDecaySeconds === 0) {
-      pet.food = clamp(pet.food - 1)
-      pet.water = clamp(pet.water - 1.2)
+      pet.food = clamp(pet.food - data.sim.foodDecay)
+      pet.water = clamp(pet.water - data.sim.waterDecay)
     }
-    if (pet.age % 5 === 0) {
-      if (pet.food < 20 || pet.water < 20 || s.floors[s.room].dirt >= 3) {
+    if (pet.age % data.sim.healthTickSeconds === 0) {
+      if (pet.food < 20 || pet.water < 20 || s.floors[s.room].dirt >= data.sim.maxRoomDirt) {
         pet.health = Math.max(1, pet.health - 1)
         pet.love = clamp(pet.love - 0.4)
       } else if (pet.food >= 40 && pet.water >= 40) {
@@ -574,49 +1038,83 @@ function createModel() {
     const elapsed = Math.floor((now - s.time) / 1000)
     if (elapsed < 0) {
       s.time = now
-      napSchedule.delete(s)
-      s.rats.forEach(pet => journeys.delete(pet))
+      s.rats.forEach(pet => { journeys.delete(pet); roams.delete(pet) })
     }
     if (elapsed <= 0) return
-    const seconds = Math.min(elapsed, 600)
+    const seconds = Math.min(elapsed, data.sim.maxOfflineSeconds)
     const start = s.time
     s.time += elapsed * 1000
     const floor = s.floors[s.room]
     const layout = layoutFor(s)
-    const roaming = true
+    const online = seconds <= 5
+    const offlineLosses = {}
+    let depletedProps = 0
     let event
     for (let i = 0; i < seconds; i++) {
       const time = start + (i + 1) * 1000
       advanceMeals(s, time, layout)
-      planNap(s, time, layout)
+      const behaviorEvent = behaviorEngine.advanceBehaviors(s, time, layout, random, online)
+      if (behaviorEvent) event = behaviorEvent
       for (const pet of s.rats) advanceRat(s, pet)
-      if (roaming) {
-        s.outside++
-        if (s.outside % 35 === 0 && floor.dirt < 3) {
-          floor.dirt++
-          event = { kind: 'dirt' }
-        }
-        if (s.outside % 48 === 0) {
-          const id = nibble(s, random)
-          if (id) event = { kind: 'bite', id }
+      s.outside++
+      if (s.outside % data.sim.dirtInterval === 0 && floor.dirt < data.sim.maxRoomDirt) {
+        const floorRats = []
+        s.rats.forEach((_, idx) => {
+          if (!ratMotion(s, idx, time).furniture) floorRats.push(idx)
+        })
+        const pool = floorRats.length ? floorRats : s.rats.map((_, idx) => idx)
+        const pooper = pool[Math.floor(random() * pool.length)]
+        addDrop(s, 'dirt', pooper, time, random)
+        event = { kind: 'dirt' }
+      }
+      if (s.outside % data.sim.nibbleInterval === 0) {
+        if (online) {
+          const started = behaviorEngine.triggerNibble(s, time, layout, random)
+          if (started) event = started
+        } else {
+          const fallback = offlineNibble(s, random, offlineLosses)
+          if (fallback) {
+            if (fallback.kind === 'prop_used') depletedProps++
+            event = fallback
+          }
         }
       }
-      for (const pet of s.rats) {
-        if (pet.age % 25 === 0 && gift(s, pet)) event = { kind: 'gift' }
-      }
+      const giftInterval = Math.max(10, data.sim.giftInterval - roomComfort(s).giftReduce)
+      s.rats.forEach((pet, idx) => {
+        if (pet.age % giftInterval === 0 && gift(s, pet, time, idx, random)) event = { kind: 'gift' }
+      })
     }
-    if (elapsed > seconds) s.rats.forEach(pet => journeys.delete(pet))
-    return seconds > 30 ? { kind: 'return', seconds } : event
+    if (elapsed > seconds) s.rats.forEach(pet => { journeys.delete(pet); roams.delete(pet) })
+    return seconds > 30 ? { kind: 'return', seconds, depletedProps } : event
   }
 
-  function care(s, action) {
+  function interactRat(s, index, now = s.time, random = Math.random) {
+    if (!s.rats[index]) return null
+    s.active = index
+    const pet = s.rats[index]
+    const layout = layoutFor(s)
+    const effect = behaviorEngine.onPetInteract(s, index, now, layout, random)
+    effect.gift = gift(s, pet, now, index, random)
+    return effect
+  }
+
+  function tapFloor(s, x, depth, now = s.time, random = Math.random) {
+    return behaviorEngine.onFloorTap(s, x, depth, now, layoutFor(s), random)
+  }
+
+  function care(s, action, spotIndex = null, now = s.time) {
     const floor = s.floors[s.room]
     const pet = s.rats[s.active]
     if (action === 'collect') {
       if (!floor.rewards) return
       floor.rewards--
-      s.coins += 5
-      return { text: '开心便便 +5', icon: 6 }
+      if (Array.isArray(floor.rewardSpots) && floor.rewardSpots.length) {
+        const removeAt = Number.isInteger(spotIndex) && spotIndex >= 0 && spotIndex < floor.rewardSpots.length
+          ? spotIndex : floor.rewardSpots.length - 1
+        floor.rewardSpots.splice(removeAt, 1)
+      }
+      s.coins += data.sim.rewardCoins
+      return { text: '开心便便 +' + data.sim.rewardCoins, icon: 6 }
     }
     let effect
     if (action === 'addFood' || action === 'addWater') {
@@ -633,23 +1131,21 @@ function createModel() {
       bowl.amount += amount
       effect = { text: food ? '添加了 ' + amount + ' 份食物' : '水盆已加满清水', icon: item.icon }
     } else if (action === 'pet') {
-      if (pet.petTimer) return { text: '吱吱，再摸一下～', pose: 1, icon: 7 }
-      pet.petTimer = 4
-      pet.love = clamp(pet.love + 8)
-      effect = { text: '吱吱～ 好舒服', pose: 1, icon: 7 }
+      return interactRat(s, s.active, s.time)
     } else if (action === 'clean') {
       if (!floor.dirt) return { text: '地板亮晶晶！' }
       floor.dirt = 0
+      floor.dirtSpots = []
       for (const rat of s.rats) rat.health = clamp(rat.health + 5)
       effect = { text: '打扫干净啦！', icon: 3 }
     } else return
     if (pet.food >= 40 && pet.water >= 40) pet.health = clamp(pet.health + 2)
-    effect.gift = gift(s, pet)
+    effect.gift = gift(s, pet, now, s.active)
     return effect
   }
 
 
-  function enter(s, index) {
+  function enter(s, index, now = s.time, random = Math.random) {
     const room = rooms[index]
     if (!room || index > s.unlocked) return false
     if (index === s.unlocked) {
@@ -660,23 +1156,27 @@ function createModel() {
       s.owned[base] = items[base].durability
     }
     if (s.room !== index) {
-      s.rats.forEach(pet => journeys.delete(pet))
-      napSchedule.delete(s)
+      s.rats.forEach(pet => { journeys.delete(pet); roams.delete(pet) })
     }
     s.room = index
+    behaviorEngine.onRoomSwitch(s, now, layoutFor(s), random)
     return true
   }
 
   function price(s, id) {
-    const item = items[id]
+    const item = itemDef(id)
+    if (!item) return 0
+    if (item.repeatable) return item.price
     if (!(id in s.owned)) return item.price
     if (s.owned[id] === item.durability) return 0
     return Math.ceil((item.durability - s.owned[id]) / 2)
   }
 
   function buy(s, id) {
+    const def = items[id]
+    if (!def) return false
     if (id !== 'ball' && !rooms[s.room].furniture.includes(id)) return false
-    if (items[id].bowl && !(id in s.owned)) return false
+    if (def.shared && !(id in s.owned)) return false
     return payForItem(s, id)
   }
 
@@ -689,7 +1189,8 @@ function createModel() {
   }
 
   function buyFood(s, amount = 12) {
-    const cost = Math.ceil(amount / 4)
+    const pack = data.economy.foodPacks.find(entry => entry.amount === amount)
+    const cost = pack ? pack.price : Math.ceil(amount / 4)
     if (s.coins < cost) return false
     s.coins -= cost
     s.foodStock += amount
@@ -708,15 +1209,77 @@ function createModel() {
   }
 
   function stage(s) {
-    if (s.age >= 1800) return '成年'
-    if (s.age >= 300) return '少年'
-    return '幼年'
+    const stages = data.sim.stages
+    for (let i = stages.length - 1; i >= 0; i--) {
+      if (s.age >= stages[i].minAge) return stages[i].name
+    }
+    return stages[0].name
+  }
+
+  function growth(pet) {
+    const stages = data.sim.stages
+    for (let i = stages.length - 1; i >= 0; i--) {
+      if (pet.age >= stages[i].minAge) return stages[i].growth
+    }
+    return stages[0].growth
+  }
+
+  function bondStage(pet) {
+    const stages = data.sim.bondStages
+    const bond = pet.bond || 0
+    for (let i = stages.length - 1; i >= 0; i--) {
+      if (bond >= stages[i].minBond) return stages[i].name
+    }
+    return stages[0].name
+  }
+
+  function traitLabel(pet) {
+    const primary = data.traits[pet.traits && pet.traits.primary]
+    const secondary = pet.traits && pet.traits.secondary ? data.traits[pet.traits.secondary] : null
+    if (!primary) return '温顺'
+    return secondary ? primary.name + ' · ' + secondary.name : primary.name
+  }
+
+  function renameRat(s, index, nextName) {
+    const pet = s.rats[index]
+    if (!pet || typeof nextName !== 'string') return false
+    const trimmed = nextName.trim().slice(0, 6)
+    if (!trimmed) return false
+    pet.name = trimmed
+    return true
+  }
+
+  function breed(s, parentAId, parentBId, random = Math.random, babyName = null) {
+    if (s.rats.length >= data.sim.maxRats) return null
+    const parentA = s.rats.find(pet => pet.id === parentAId)
+    const parentB = s.rats.find(pet => pet.id === parentBId)
+    if (!parentA || !parentB || parentA === parentB) return null
+    const inherited = behaviorEngine.inheritGenes(parentA, parentB, random)
+    const id = 'rat_' + s.nextRatId++
+    const defaultName = '小' + data.coats[inherited.coat].name[0] + s.nextRatId
+    const baby = newRat(0, id, {
+      coat: inherited.coat,
+      starter: null,
+      name: babyName ? String(babyName).trim().slice(0, 6) || defaultName : defaultName,
+      gender: inherited.gender,
+      generation: inherited.generation,
+      parents: inherited.parents,
+      traits: inherited.traits,
+      behaviorGenes: inherited.behaviorGenes,
+      discovered: [],
+      bond: 5
+    })
+    s.rats.push(baby)
+    return baby
   }
 
   return {
-    rooms, items, stats, profiles, adoptionCost, adopt, needsCare, bowlCaps, bowlSeats, bowlCosts, buyFood, upgradeBowl,
-    restore, happy, advance, ratMotion, care, enter, price, buy, stage,
-    pieces, pieceView, decorNames, boundPosition, fits, suggest, layoutFor, commitLayout, bowlRoom
+    data, rooms, items, stats, profiles, adoptionCost, adopt, needsCare, bowlCaps, bowlSeats, bowlCosts, buyFood, upgradeBowl,
+    restore, happy, advance, ratMotion, care, enter, price, buy, stage, growth, bondStage, traitLabel,
+    interactRat, tapFloor, renameRat, breed, behaviorSummary: behaviorEngine.behaviorSummary,
+    behaviorWeight: behaviorEngine.behaviorWeight,
+    baseType, itemDef, pieceName, getDurability, consumeDurability, roomPropCount, nextPropInstanceId, roomComfort,
+    pieces, pieceView, decorNames, boundPosition, fits, suggest, layoutFor, commitLayout, bowlRoom, sharedRoom
   }
 }
 

@@ -2,7 +2,8 @@
 
 function createGame(ctx, images, model, raw, save) {
   const state = model.restore(raw, Date.now())
-  const { items, rooms, stats, profiles } = model
+  const { items, rooms, stats, profiles, data } = model
+  const priorityStats = data.stats.slice().sort((first, second) => first.priority - second.priority)
   const ink = '#5c4a48'
   const outline = '#957a6d'
   const paper = '#fff9ee'
@@ -13,15 +14,16 @@ function createGame(ctx, images, model, raw, save) {
   let lastSave = 0
   let modal = null
   let targetRoom = 0
-  let selectedKind = 0
+  let selectedRatId = state.rats[state.active] ? state.rats[state.active].id : null
+  let rosterPage = 0
   let shopCategory = 'furniture'
 
   let message = ''
   let messageEnd = 0
+  let rareBanner = null
   let reaction = null
   let reactionEnd = 0
   let floorFeedback = null
-  const rewardSlots = rooms.map(() => [0, 1, 2])
   let zones = []
   let edit = null
   let drag = null
@@ -72,13 +74,31 @@ function createGame(ctx, images, model, raw, save) {
     messageEnd = now + duration
   }
 
+  function showRareBanner(event) {
+    if (!event) return
+    rareBanner = {
+      text: '发现稀有行为 · ' + event.petName + '「' + event.behaviorName + '」 +' + event.coins,
+      end: now + 3800
+    }
+  }
+
   function tick() {
     const event = model.advance(state, now)
     if (!event || edit || modal === 'roster') return
-    if (event.kind === 'bite') toast('咔嚓！' + items[event.id].name + ' 耐久 −1')
+    if (event.kind === 'rare') showRareBanner(event)
+    if (event.kind === 'nibble_start') toast(model.pieceName(event.id) + '正在被啃，快点鼠鼠拦住它！')
+    if (event.kind === 'prop_used') toast(model.pieceName(event.typeId) + '啃完啦，去玩具页再放一个吧')
+    if (event.kind === 'explore_find') {
+      toast(event.petName + (event.reward === 'gift' ? '探险叼回一枚金色便便！' : '探险找到 2 份小零食！'))
+    }
+    if (event.kind === 'bite') toast('咔嚓！' + model.pieceName(event.id) + ' 耐久 −1')
     if (event.kind === 'dirt') toast('点棕色便便打扫房间')
     if (event.kind === 'gift') toast('点金色便便，收下礼物吧！')
-    if (event.kind === 'return') toast('欢迎回来！已结算 ' + event.seconds + ' 秒')
+    if (event.kind === 'return') {
+      toast(event.depletedProps
+        ? '欢迎回来！结算 ' + event.seconds + ' 秒，磨牙耗材挡下了啃咬'
+        : '欢迎回来！已结算 ' + event.seconds + ' 秒')
+    }
   }
 
   function switchRoom(index) {
@@ -87,7 +107,7 @@ function createGame(ctx, images, model, raw, save) {
       targetRoom = index
       return
     }
-    model.enter(state, index)
+    model.enter(state, index, now)
     reaction = null
     floorFeedback = null
     modal = null
@@ -199,13 +219,14 @@ function createGame(ctx, images, model, raw, save) {
     ctx.restore()
   }
 
-  function portrait(kind, x, y, r) {
-    oval(x, y, r, r, profiles[kind].tint)
+  function portrait(coat, x, y, r) {
+    const coatInfo = data.coats[coat] || data.coats[0]
+    oval(x, y, r, r, coatInfo.tint)
     ctx.save()
     ctx.beginPath()
     ctx.arc(x, y, r, 0, Math.PI * 2)
     ctx.clip()
-    rat(0, x + r * 0.32, y + r * 1.66, r * 2.48, false, 1, kind)
+    rat(0, x + r * 0.32, y + r * 1.66, r * 2.48, false, 1, coat)
     ctx.restore()
   }
 
@@ -216,15 +237,15 @@ function createGame(ctx, images, model, raw, save) {
   }
 
   function openRoster() {
-    selectedKind = current().kind
+    selectedRatId = current().id
+    rosterPage = Math.floor(state.active / 4)
     modal = 'roster'
     messageEnd = 0
   }
 
-  const needLabels = { food: '肚子饿', water: '口渴了', love: '想摸摸', health: '不舒服' }
   function status(pet) {
-    const key = ['health', 'water', 'food', 'love'].find(key => model.needsCare(pet, key))
-    return key ? needLabels[key] : '自由活动'
+    const alertStat = priorityStats.find(stat => model.needsCare(pet, stat.key))
+    return alertStat ? alertStat.alertLabel : '自由活动'
   }
 
   function header() {
@@ -232,26 +253,31 @@ function createGame(ctx, images, model, raw, save) {
     const mid = top + 26
     const count = state.rats.filter(needsAttention).length
     raised(12, top, 366, 52, 26, '#fff9eef7')
-    portrait(pet.kind, 39, mid, 20)
-    label(profiles[pet.kind].name, 69, mid - 8, 15, ink, 'left')
-    label(status(pet), 69, mid + 10, 12, needsAttention(pet) ? '#af4434' : '#547258', 'left', false)
+    portrait(pet.coat, 39, mid, 20)
+    label(pet.name, 67, mid - 8, 15, ink, 'left')
+    label(status(pet), 67, mid + 10, 12, needsAttention(pet) ? '#af4434' : '#547258', 'left', false)
     if (count) {
       oval(55, mid - 15, 9, 9, '#c65e4e')
       label(count, 55, mid - 14, 12, 'white')
     }
+    zone(12, top, 118, 52, openRoster)
 
-    rect(135, mid - 18, 116, 36, 18, '#f7dfcd')
-    label(rooms[state.room].name, 193, mid, 16)
+    rect(132, mid - 18, 110, 36, 18, '#f7dfcd')
+    label(rooms[state.room].name, 187, mid, 16)
     for (const dir of [-1, 1]) {
-      const x = 193 + dir * 43
+      const x = 187 + dir * 41
       line([[x - dir * 2, mid - 5], [x + dir * 3, mid], [x - dir * 2, mid + 5]], ink, 1.8)
-      zone(x - 19, top, 38, 52, () => switchRoom((state.room + dir + rooms.length) % rooms.length))
+      zone(x - 17, top, 34, 52, () => switchRoom((state.room + dir + rooms.length) % rooms.length))
     }
-    zone(169, top, 48, 52, () => { modal = 'rooms' })
+    zone(164, top, 46, 52, () => { modal = 'rooms' })
 
-    icon(6, 273, mid - 2, 37)
-    label(state.coins, 309, mid, String(state.coins).length > 4 ? 12 : 15)
-    zone(255, top, 79, 52, () => { modal = 'shop' })
+    icon(6, 265, mid - 2, 34)
+    label(state.coins, 302, mid, String(state.coins).length > 4 ? 12 : 15)
+    zone(248, top, 86, 52, () => { modal = 'shop' })
+
+    oval(352, mid, 14, 14, '#f2e5d5')
+    label('?', 352, mid + 1, 14, ink)
+    zone(336, top, 42, 52, () => { modal = 'info'; messageEnd = 0 })
   }
 
   function needsAttention(pet) {
@@ -266,9 +292,9 @@ function createGame(ctx, images, model, raw, save) {
     icon(5, 119, mid - 1, 43)
     label('商店', 161, mid + 1, 15)
     zone(85, mid - 25, 110, 50, () => { modal = 'shop' })
-    icon(2, 227, mid - 1, 43)
-    label('鼠鼠信息', 269, mid + 1, 15)
-    zone(195, mid - 25, 110, 50, () => { modal = 'roster' })
+    icon(4, 229, mid - 1, 38)
+    label('布置', 269, mid + 1, 15)
+    zone(195, mid - 25, 110, 50, () => arrange())
   }
 
   // 草稿独立于存档，退出或取消购买时直接丢弃。
@@ -285,9 +311,15 @@ function createGame(ctx, images, model, raw, save) {
       toast('家具位置重叠了，请挪开一点')
       return
     }
-    const item = items[edit.purchase]
+    const item = edit.purchase ? model.itemDef(edit.purchase) : null
     edit = null
-    toast(item && item.bowl ? '点' + item.name + (item.bowl === 'food' ? '添加食物' : '添加清水') : '已摆好家具')
+    if (item && item.bowl) {
+      toast('点' + item.name + (item.bowl === 'food' ? '添加食物' : '添加清水'))
+    } else if (item && item.repeatable) {
+      toast('已摆好' + item.name + '，可继续叠加摆放')
+    } else {
+      toast('已摆好家具')
+    }
   }
 
   // 存档和行走路线用地面坐标。投影后，靠墙的一排比前沿窄，排距也更小。
@@ -340,7 +372,7 @@ function createGame(ctx, images, model, raw, save) {
       pendingPress = null
       return
     }
-    if (drag) place(x - drag.dx, y - drag.dy)
+    if (drag) place(x, y)
   }
 
   function release(cancelled = false) {
@@ -378,11 +410,58 @@ function createGame(ctx, images, model, raw, save) {
     ctx.restore()
   }
 
+  function drawChewStick(x, y, width, turn) {
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(width / 56, width / 56)
+    if (turn === 1 || turn === 3) ctx.scale(turn === 3 ? -0.92 : 0.92, 1)
+    const angles = turn === 2 ? [-0.22, 0.04, 0.25] : [-0.26, -0.02, 0.22]
+    const colors = ['#d7ab7e', '#e7c69e', '#cca073']
+    angles.forEach((angle, idx) => {
+      ctx.save()
+      ctx.translate(0, -12 + idx * 1.5)
+      ctx.rotate(angle)
+      rect(-24, -4, 48, 8, 4, colors[idx], outline, 1.3)
+      ctx.restore()
+    })
+    rect(-4, -18, 8, 15, 3, '#b9d4bd', outline, 1.2)
+    ctx.restore()
+  }
+
+  function drawCardboardBox(x, y, width, turn) {
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(width / 76, width / 76)
+    rect(-33, -44, 66, 44, 6, '#e5c299', outline, 1.4)
+    polygon([[-33, -44], [-25, -56], [25, -56], [33, -44]], '#eed3b0', outline, 1.3)
+    line([[-25, -56], [25, -56]], outline, 1.2)
+    if (turn !== 2) {
+      const holeX = turn === 1 ? -11 : turn === 3 ? 11 : 0
+      ctx.beginPath()
+      ctx.arc(holeX, -15, 13, Math.PI, 0)
+      ctx.lineTo(holeX + 13, 0)
+      ctx.lineTo(holeX - 13, 0)
+      ctx.closePath()
+      ctx.fillStyle = '#8b6852'
+      ctx.fill()
+      ctx.strokeStyle = outline
+      ctx.lineWidth = 1.3
+      ctx.stroke()
+    } else {
+      line([[-20, -24], [20, -24]], '#caa278', 2.4)
+    }
+    ctx.restore()
+  }
+
   function sprite(id, x, y, width, view = model.pieceView(id, 0)) {
-    if (items[id] && items[id].bowl) return drawBowl(items[id].bowl, x, y, width, view.turn)
+    const type = model.baseType(id)
+    const def = items[type]
+    if (def && def.bowl) return drawBowl(def.bowl, x, y, width, view.turn)
+    if (type === 'chewStick') return drawChewStick(x, y, width, view.turn)
+    if (type === 'cardboardBox') return drawCardboardBox(x, y, width, view.turn)
     const { sheet, crop, flip } = view
     if (!crop) {
-      icon(items[id].icon, x, y - width * 0.39, width)
+      icon(def.icon, x, y - width * 0.39, width)
       return
     }
     const h = width * crop[3] / crop[2]
@@ -401,8 +480,11 @@ function createGame(ctx, images, model, raw, save) {
       const foot = project(pos)
       const width = view.width * foot.scale
       const crop = view.crop
-      const bowl = items[id] && items[id].bowl
-      const h = crop ? width * crop[3] / crop[2] : width * (bowl ? 0.67 : 0.8)
+      const type = model.baseType(id)
+      const def = items[type]
+      const bowl = def && def.bowl
+      const ratio = bowl ? 0.67 : type === 'chewStick' ? 0.52 : type === 'cardboardBox' ? 0.76 : 0.8
+      const h = crop ? width * crop[3] / crop[2] : width * ratio
       return { id, view, ...foot, width, h, bowl, order: bowl ? 3 : 0 }
     })
     if (edit) {
@@ -411,9 +493,10 @@ function createGame(ctx, images, model, raw, save) {
       for (const piece of scene) drawPiece(piece, false)
       return
     }
+    zone(0, floorLine, 390, dock - floorLine, tapRoomFloor)
     const drops = floorDrops(scene)
     for (const drop of drops) {
-      if (!drop.covered) drawDrop(drop)
+      if (!drop.covered) scene.push(drop)
     }
     state.rats.forEach((pet, index) => scene.push(petFrame(pet, index)))
     // 落脚点决定前后，弹跳只改变绘制位置。并排时盆沿盖住爪子。
@@ -422,7 +505,9 @@ function createGame(ctx, images, model, raw, save) {
     const overlays = []
     const targets = []
     for (const obj of scene) {
-      if (!obj.id) {
+      if (obj.drop) {
+        drawDrop(obj)
+      } else if (!obj.id) {
         drawPet(obj, overlays)
         targets.push(obj)
       } else {
@@ -517,6 +602,16 @@ function createGame(ctx, images, model, raw, save) {
     ctx.restore()
   }
 
+  function tapRoomFloor(x, y) {
+    if (modal || edit) return
+    const fraction = Math.max(0, Math.min(1, (y - floorLine) / Math.max(1, floorSpan)))
+    const scale = farScale + (1 - farScale) * fraction
+    const worldX = 195 + (x - 195) / scale
+    const depth = fraction / scale
+    const result = model.tapFloor(state, worldX, depth, now)
+    if (result && result.text) toast(result.text, 1800)
+  }
+
   function drawPiece(piece, faded) {
     const { id, x, y, width, h, view } = piece
     const selected = edit && id === edit.selected
@@ -530,14 +625,17 @@ function createGame(ctx, images, model, raw, save) {
     oval(x - base * 0.04, y - radius * 0.45, base * 0.49, radius, '#80523e1c')
     oval(x, y - 2, base * 0.42, radius * 0.54, '#633f3726')
     sprite(id, x, y, width, view)
-    const item = items[id]
+    const item = model.itemDef(id)
     if (faded) ctx.restore()
-    if (!edit && !faded && item && state.owned[id] < item.durability) {
-      const remaining = state.owned[id] / item.durability
-      meter(x - 23, y, 46, remaining, remaining < 0.3 ? '#dd6241' : '#eaa73e')
-      if (!remaining) {
-        rect(x - 26, y - 22, 52, 20, 10, '#a13529')
-        label('待修理', x, y - 12, 12, paper)
+    if (!edit && !faded && item) {
+      const currentDurability = model.getDurability(state, id)
+      if (currentDurability < item.durability) {
+        const remaining = currentDurability / item.durability
+        meter(x - 23, y, 46, remaining, remaining < 0.3 ? '#dd6241' : '#eaa73e')
+        if (!remaining && !item.consumable) {
+          rect(x - 26, y - 22, 52, 20, 10, '#a13529')
+          label('待修理', x, y - 12, 12, paper)
+        }
       }
     }
     if (!edit && piece.bowl) return bowlZone(piece)
@@ -548,7 +646,7 @@ function createGame(ctx, images, model, raw, save) {
     const { layout, selected, purchase } = edit
     const ids = Object.keys(layout)
     const valid = ids.every(id => model.fits(layout, id, layout[id]))
-    const name = items[selected] ? items[selected].name : model.decorNames[selected]
+    const name = model.pieceName(selected)
     raised(57, top + 6, 276, 72, 18)
     const direction = ['正面', '朝左', '背面', '朝右'][layout[selected].turn]
     label(rooms[state.room].name + '布置 · ' + name + ' · ' + direction, 195, top + 29, 17)
@@ -562,8 +660,14 @@ function createGame(ctx, images, model, raw, save) {
       if (selected === id) rect(x - slot / 2 + 1, dock + 3, slot - 2, 35, 9, '#dce9d5', '#849c80')
       const view = model.pieceView(id, layout[id].turn)
       const { crop } = view
-      const scale = crop ? Math.min(Math.min(42, slot - 3) / crop[2], 30 / crop[3]) : 1
-      sprite(id, x, dock + (crop ? 20 + crop[3] * scale / 2 : 34), crop ? crop[2] * scale : 38, view)
+      const maxW = Math.min(42, Math.max(14, slot - 4))
+      if (crop) {
+        const scale = Math.min(maxW / crop[2], 30 / crop[3])
+        sprite(id, x, dock + 20 + crop[3] * scale / 2, crop[2] * scale, view)
+      } else {
+        const w = Math.min(34, maxW)
+        sprite(id, x, dock + 20 + w * 0.36, w, view)
+      }
       zone(x - slot / 2, dock, slot, 40, () => { edit.selected = id })
     })
     raised(291, dock + 4, 79, 32, 15, '#f3d4c5')
@@ -580,64 +684,61 @@ function createGame(ctx, images, model, raw, save) {
       edit = null
     })
     button(120, dock + 43, 93, '还原', () => arrange(selected, purchase))
-    const text = purchase ? '购买并摆放 ' + items[purchase].price : '保存布局'
+    const text = purchase ? '购买并摆放 ' + model.itemDef(purchase).price : '保存布局'
     button(222, dock + 43, 146, text, valid ? finishLayout : null, valid)
   }
 
   function overlapsDrop(drop, obj) {
-    return Math.abs(drop.x - obj.x) < obj.width / 2 + 28 &&
-      drop.y > obj.y - obj.h - 32 && drop.y < obj.y + 32
+    return Math.abs(drop.x - obj.x) < obj.width / 2 + 16 &&
+      drop.y > obj.y - obj.h - 14 && drop.y < obj.y + 14
+  }
+
+  function coveredByPiece(drop, piece) {
+    return piece.y >= drop.y - 4 &&
+      Math.abs(drop.x - piece.x) < piece.width / 2 + 8 &&
+      drop.y > piece.y - piece.h - 6
   }
 
   function floorDrops(pieces) {
-    const { dirt, rewards } = state.floors[state.room]
+    const floor = state.floors[state.room]
+    const { dirt, rewards } = floor
     if (!dirt && !rewards) return []
-    // 两种便便各占三个固定位置，收集其中一种时另一种留在原地。
-    const spots = []
-    const covered = []
-    // 前沿与两侧交错取点，避开底部按钮。坐标为横向位置和距布置栏的高度。
-    const candidates = [
-      [102, -4], [234, 14], [352, -18], [44, -22], [171, 26], [292, 0],
-      [177, 84], [233, 68], [35, 42], [355, 44], [116, 54], [294, 58],
-      [42, 110], [285, 113], [350, 110], [100, 117], [230, 121]
-    ]
-    for (const [x, offset] of candidates) {
-      const point = { x, y: dock - offset }
-      const obstacles = pieces.filter(piece => overlapsDrop(point, piece))
-      if (obstacles.some(piece => piece.bowl)) continue
-      if (obstacles.length) covered.push({ ...point, covered: true })
-      else spots.push(point)
-      if (spots.length === 6) break
+    const drops = []
+    const addList = (list, gold) => {
+      ;(list || []).forEach((spot, index) => {
+        const foot = project(spot)
+        const drop = {
+          drop: true,
+          gold,
+          spotIndex: index,
+          x: foot.x,
+          y: foot.y,
+          scale: foot.scale,
+          order: -1
+        }
+        drop.covered = pieces.some(piece => coveredByPiece(drop, piece))
+        drops.push(drop)
+      })
     }
-    spots.push(...covered)
-    const drops = [spots[0], spots[4], spots[2]].slice(0, dirt)
-    const goldSpots = [spots[1], spots[5], spots[3]]
-    for (const slot of rewardSlots[state.room].slice(0, rewards)) {
-      drops.push({ ...goldSpots[slot], slot })
-    }
+    addList(floor.dirtSpots, false)
+    addList(floor.rewardSpots, true)
     return drops
   }
 
-  function drawDrop({ x, y, slot }) {
-    const gold = slot !== undefined
-    oval(x, y + 10, 14, 4, '#76471738')
+  function drawDrop({ x, y, scale, gold, spotIndex }) {
+    const s = scale || 1
+    oval(x, y + 2 * s, 13 * s, 4 * s, '#76471738')
     if (gold) {
-      icon(6, x, y - 2 + Math.sin(now / 240 + x) * 2, 42)
+      icon(6, x, y - 10 * s + Math.sin(now / 240 + x) * 2, 38 * s)
     } else {
-      oval(x - 4, y + 3, 8, 6, '#71452f')
-      oval(x + 5, y + 3, 7, 6, '#925e40')
-      oval(x, y - 3, 8, 6, '#aa704d')
-      oval(x - 2, y - 5, 3, 1.5, '#e4b48b')
+      oval(x - 4 * s, y - 4 * s, 7.5 * s, 5.5 * s, '#71452f')
+      oval(x + 4.5 * s, y - 4 * s, 6.5 * s, 5.5 * s, '#925e40')
+      oval(x, y - 9.5 * s, 7.5 * s, 5.5 * s, '#aa704d')
+      oval(x - 2 * s, y - 11.5 * s, 2.8 * s, 1.4 * s, '#e4b48b')
     }
-    zone(x - 24, y - 24, 48, 48, () => {
-      const result = model.care(state, gold ? 'collect' : 'clean')
+    zone(x - 24, y - 30, 48, 44, () => {
+      const result = model.care(state, gold ? 'collect' : 'clean', gold ? spotIndex : null, now)
       if (!result) return
-      if (gold) {
-        // 点掉的落点排到末尾，其他奖励保持原位。
-        const order = rewardSlots[state.room]
-        order.splice(order.indexOf(slot), 1)
-        order.push(slot)
-      }
       floorFeedback = { x, y, text: gold ? '+5' : '打扫干净啦', end: now + 900 }
       messageEnd = 0
     })
@@ -655,35 +756,42 @@ function createGame(ctx, images, model, raw, save) {
   }
 
   function thought(pet) {
-    if (pet.food < 40) return '肚子咕咕叫了…'
-    if (pet.water < 40) return '想喝水啦'
-    if (state.floors[state.room].dirt === 3) return '帮我扫一扫吧～'
-    if (pet.love < 40) return '可以摸摸我吗？'
+    for (const stat of priorityStats) {
+      if (model.needsCare(pet, stat.key)) return stat.thought
+    }
+    if (state.floors[state.room].dirt >= data.sim.maxRoomDirt) return '帮我扫一扫吧～'
     if (pet.age < 14) return '摸摸我吧！'
-    if (pet.age % 24 < 5) return '吱吱～'
+    if (pet.age % 24 < 5) {
+      const trait = data.traits[pet.traits && pet.traits.primary]
+      if (trait && trait.idleLines && trait.idleLines.length) {
+        return trait.idleLines[Math.floor(pet.age / 24) % trait.idleLines.length]
+      }
+      return '吱吱～'
+    }
   }
 
   function selectPet(index) {
-    state.active = index
-    reaction = model.care(state, 'pet')
+    reaction = model.interactRat(state, index, now)
+    if (!reaction) return
+    if (reaction.rareEvent) showRareBanner(reaction.rareEvent)
     reactionEnd = now + 1800
     messageEnd = 0
+    if (reaction.tip) toast(reaction.tip, 2800)
   }
 
   function petFrame(pet, index) {
     const motion = model.ratMotion(state, index, now)
     const reacting = index === state.active && reaction && now < reactionEnd
-    const { walking, right, serving, idle, idleMs } = motion
+    const { walking, right, serving, idle, idleMs, behavior } = motion
     const { x, y: floorY, scale } = project(motion)
     const drinking = serving === 'water'
     const eating = serving === 'food'
-    const growth = pet.age < 300 ? 1 : pet.age < 1800 ? 1.08 : 1.15
+    const growth = model.growth(pet)
     let h = 48 * growth * scale
     let pose = 0
     let tilt = 0
     let bounce = 1 + Math.sin(now / 420 + index) * 0.018
     const arc = motion.arc || 0
-    const y = floorY - ((motion.elevation || 0) + arc * 42) * scale
     if (motion.jumping) {
       pose = 2
       h *= 0.55
@@ -700,6 +808,16 @@ function createGame(ctx, images, model, raw, save) {
     } else if (eating) {
       pose = 3
       bounce = 1 + 0.035 * Math.sin(now / 85)
+    } else if (behavior === 'belly_sleep' || behavior === 'cuddle_pile') {
+      pose = 'sleep'
+      h *= idlePoses[pose][pet.coat][3] / 127
+    } else if (behavior === 'flee_hide') {
+      pose = 'lie'
+      h *= idlePoses[pose][pet.coat][3] / 127
+    } else if (behavior === 'boggle' || behavior === 'tail_wag' || behavior === 'follow_tap') {
+      pose = 1
+    } else if (behavior === 'stash_food') {
+      pose = 3
     } else if (reacting && reaction.pose) {
       pose = reaction.pose
     } else if (idle === 'groom' && idleMs >= 240 && idleMs < 3640) {
@@ -714,7 +832,7 @@ function createGame(ctx, images, model, raw, save) {
     } else if (idle === 'nap') {
       const sleeping = idleMs >= 650 && idleMs < 3340
       pose = sleeping ? 'sleep' : 'lie'
-      h *= idlePoses[pose][pet.kind][3] / 127
+      h *= idlePoses[pose][pet.coat][3] / 127
       bounce = 1 + 0.045 * Math.sin(idleMs / 225)
     } else if (idle === 'sniff' && idleMs > 400 && idleMs < 3350) {
       const sniff = (idleMs - 400) % 1450
@@ -724,20 +842,25 @@ function createGame(ctx, images, model, raw, save) {
         tilt = 0.035 * Math.sin(sniff / 52)
       }
     }
-    const crop = idlePoses[pose] && idlePoses[pose][pet.kind]
+    const y = floorY - ((motion.elevation || 0) + arc * 42) * scale
+    const crop = idlePoses[pose] && idlePoses[pose][pet.coat]
     const width = crop ? h * crop[2] / crop[3] : h * (pose === 2 ? 1.8 : 0.82)
     const order = index === state.active ? 2 : 1
-    return { index, x, y, floorY, scale, arc, width, h, pose, tilt, right, bounce, walking, serving, reacting, order,
-      onFurniture: !!motion.furniture }
+    return {
+      index, x, y, floorY, scale, arc, width, h, pose, tilt, right, bounce,
+      walking, serving, reacting, order, behavior,
+      bubbleText: motion.bubble, partnerRole: motion.partnerRole,
+      onFurniture: !!motion.furniture
+    }
   }
 
   function drawPet(frame, overlays) {
-    const { index, x, y, width, h, pose, right, bounce, walking, serving, reacting } = frame
+    const { index, x, y, width, h, pose, right, bounce, walking, serving, reacting, behavior, bubbleText } = frame
     const pet = state.rats[index]
     const lift = walking ? Math.abs(Math.sin(now / 90 + index)) * 3 : 0
     oval(x, y + (frame.arc * 42 - 3) * frame.scale, width * (0.43 - frame.arc * 0.18),
       (frame.onFurniture ? 4 : 7) * frame.scale, '#6e4c622c')
-    rat(pose, x, y - lift, h, right, bounce, pet.kind, frame.tilt)
+    rat(pose, x, y - lift, h, right, bounce, pet.coat, frame.tilt)
     if (serving === 'water') {
       const mouth = x + (right ? 1 : -1) * h * 0.86
       const dropY = y - h * bounce * 0.38
@@ -753,7 +876,14 @@ function createGame(ctx, images, model, raw, save) {
       overlays.push(() => icon(reaction.icon, x + (x > 330 ? -32 : 32), y - h * 0.72 - rise, 26))
     }
     if (walking) return
-    let hint = !frame.onFurniture && !serving && pose !== 'sleep' && index === state.active ? thought(pet) : null
+    let hint = null
+    if (behavior === 'nibble') {
+      hint = '咔嚓…点我拦住！'
+    } else if (bubbleText && (!frame.partnerRole || frame.partnerRole === 'initiator')) {
+      hint = bubbleText
+    } else if (!frame.onFurniture && !serving && pose !== 'sleep' && index === state.active) {
+      hint = thought(pet)
+    }
     if (reacting) hint = reaction.text
     if (hint) overlays.push(() => bubble(hint, x, y - h - 32))
   }
@@ -766,16 +896,18 @@ function createGame(ctx, images, model, raw, save) {
 
   function shop(y) {
     const room = rooms[state.room]
-    const tabs = [['furniture', '家具'], ['food', '食物'], ['rats', '花枝鼠']]
-    tabs.forEach(([key, text], index) => {
-      const x = 43 + index * 90
-      rect(x, y + 52, 84, 32, 16, shopCategory === key ? '#dce9d5' : '#f5ede4',
-        shopCategory === key ? '#78966f' : '#d6bdb0', 1.1)
-      label(text, x + 42, y + 69, 14)
-      zone(x, y + 48, 84, 40, () => { shopCategory = key })
+    icon(6, 56, y + 34, 24)
+    label(state.coins, 72, y + 35, 14, ink, 'left')
+    const tabs = data.economy.shopTabs
+    tabs.forEach((tab, index) => {
+      const x = 42 + index * 78
+      const active = shopCategory === tab.key
+      rect(x, y + 54, 72, 30, 15, active ? '#dce9d5' : '#f5ede4',
+        active ? '#78966f' : '#d6bdb0', 1.1)
+      label(tab.name, x + 36, y + 70, 13)
+      zone(x, y + 50, 72, 38, () => { shopCategory = tab.key })
     })
-    icon(6, 322, y + 68, 25)
-    label(state.coins, 344, y + 70, 15, ink, 'left')
+    if (shopCategory === 'toy') return toyShop(y)
     if (shopCategory === 'food') return foodShop(y)
     if (shopCategory === 'rats') return ratShop(y)
     room.furniture.forEach((id, i) => {
@@ -790,20 +922,25 @@ function createGame(ctx, images, model, raw, save) {
         const scale = Math.min(56 / w, 46 / h)
         sprite(id, 78, row + 29 + h * scale / 2, w * scale)
       } else sprite(id, 78, row + 48, 49)
-      label(item.name, 110, row + 18, 16, ink, 'left')
-      let detail = '吸引 ' + item.attraction + ' · 耐久 ' + (owned ? state.owned[id] + '/' : '') + item.durability
+      label(item.name, 110, row + 18, 15, ink, 'left')
+      if (item.comfort) {
+        const tagX = 110 + item.name.length * 15 + 8
+        rect(tagX, row + 9, 46, 18, 9, '#e4efdb')
+        label('温馨+' + item.comfort, tagX + 23, row + 18, 10.5, '#547258')
+      }
+      let detail = '吸引' + item.attraction + ' · 耐久' + (owned ? state.owned[id] + '/' : '') + item.durability
       if (item.bowl) {
         const bowl = state.bowls[item.bowl]
-        const seats = '同时 ' + model.bowlSeats[bowl.level] + ' 只'
-        detail = seats + ' · ' + (owned ? '剩余 ' + bowl.amount + '/' + model.bowlCaps[bowl.level] : '限购 1 个')
+        const seats = '同时' + model.bowlSeats[bowl.level] + '只'
+        detail = seats + ' · ' + (owned ? '余' + bowl.amount + '/' + model.bowlCaps[bowl.level] : '限购1个')
         const location = model.bowlRoom(state, id)
         if (location >= 0 && location !== state.room) {
-          label('已摆在' + rooms[location].name, 110, row + 40, 12, '#77615b', 'left', false)
+          label('已摆在' + rooms[location].name, 110, row + 40, 11.5, '#77615b', 'left', false)
           button(250, row + 11, 86, '前往', () => switchRoom(location))
           return
         }
       }
-      label(detail, 110, row + 40, 12, '#77615b', 'left', false)
+      label(detail, 110, row + 40, 11.5, '#77615b', 'left', false)
       const caption = cost ? (owned ? '修理 ' : '购买 ') + cost : '移动'
       button(250, row + 11, 86, caption, () => {
         if (cost > state.coins) return toast('开心便便还差 ' + (cost - state.coins) + ' 枚')
@@ -815,21 +952,66 @@ function createGame(ctx, images, model, raw, save) {
         }
       }, cost <= state.coins)
     })
-    button(117, y + 430, 156, '去其他房间', () => { modal = 'rooms' })
+    const comfort = model.roomComfort(state)
+    const comfortText = comfort.giftReduce
+      ? '温馨度 ' + comfort.total + ' · 产便加速 ' + comfort.giftReduce + 's'
+      : '温馨度 ' + comfort.total + ' · 满 ' + data.sim.comfortGiftStep + ' 加速产便'
+    label(comfortText, 48, y + 448, 12, '#547258', 'left', false)
+    button(236, y + 430, 111, '去其他房间', () => { modal = 'rooms' })
+  }
+
+  function toyShop(y) {
+    const totalProps = model.roomPropCount(state)
+    const roomFull = totalProps >= data.sim.maxRoomProps
+    data.economy.toyShopItems.forEach((typeId, index) => {
+      const item = items[typeId]
+      const row = y + 102 + index * 78
+      rect(43, row, 304, 68, 14, '#f5ede4', '#d6bdb0', 1.3)
+      sprite(typeId, 78, row + (typeId === 'ball' ? 49 : 51), typeId === 'cardboardBox' ? 48 : 44)
+      label(item.name, 108, row + 21, 15, ink, 'left')
+      if (item.repeatable) {
+        const placed = model.roomPropCount(state, typeId)
+        const extra = item.tags && item.tags.includes('cover') ? '掩体' : '耐久' + item.durability
+        label('吸引' + item.attraction + ' · ' + extra + ' · 已放' + placed, 108, row + 46, 11, '#77615b', 'left', false)
+        const canBuy = !roomFull && state.coins >= item.price
+        button(248, row + 16, 88, roomFull ? '本房已满' : '购买 ' + item.price, () => {
+          if (roomFull) return toast('本房间最多同时摆放 ' + data.sim.maxRoomProps + ' 个磨牙道具')
+          if (state.coins < item.price) return toast('开心便便还差 ' + (item.price - state.coins) + ' 枚')
+          const nextId = model.nextPropInstanceId(state, typeId)
+          arrange(nextId, nextId)
+        }, canBuy)
+      } else {
+        const location = model.sharedRoom(state, typeId)
+        if (location >= 0 && location !== state.room) {
+          label('已摆在' + rooms[location].name, 108, row + 46, 11, '#77615b', 'left', false)
+          button(248, row + 16, 88, '前往', () => switchRoom(location))
+          return
+        }
+        const owned = typeId in state.owned
+        label(owned ? '已摆在本房 · 玩后护家具' : '永久玩具 · 玩后护家具', 108, row + 46, 11, '#77615b', 'left', false)
+        button(248, row + 16, 88, owned ? '移动' : '购买 ' + item.price, () => {
+          if (owned) return arrange(typeId)
+          if (state.coins < item.price) return toast('开心便便还差 ' + (item.price - state.coins) + ' 枚')
+          arrange(typeId, typeId)
+        }, owned || state.coins >= item.price)
+      }
+    })
+    rect(43, y + 346, 304, 72, 14, '#e9f2e1', '#b8ceb1', 1.1)
+    label('磨牙棒和纸箱可在同房间/多房间重复摆放', 195, y + 371, 13, '#547258')
+    label('本房已放 ' + totalProps + '/' + data.sim.maxRoomProps + ' 个 · 有效保护家具并涨健康', 195, y + 396, 12, '#547258', 'center', false)
   }
 
   function foodShop(y) {
-    const packs = [[12, 3, '小袋粮'], [40, 10, '家庭装']]
-    packs.forEach(([amount, price, name], index) => {
+    data.economy.foodPacks.forEach((pack, index) => {
       const row = y + 106 + index * 86
       rect(43, row, 304, 76, 14, '#f5ede4', '#d6bdb0', 1.3)
-      icon(0, 80, row + 38, 42)
-      label(name, 112, row + 24, 16, ink, 'left')
-      label(amount + ' 份食物 · ' + price + ' 枚', 112, row + 51, 13, '#77615b', 'left', false)
+      icon(pack.icon, 80, row + 38, 42)
+      label(pack.name, 112, row + 24, 16, ink, 'left')
+      label(pack.amount + ' 份食物 · ' + pack.price + ' 枚', 112, row + 51, 13, '#77615b', 'left', false)
       button(249, row + 20, 87, '购买', () => {
-        if (model.buyFood(state, amount)) toast('买到 ' + amount + ' 份食物')
+        if (model.buyFood(state, pack.amount)) toast('买到 ' + pack.amount + ' 份食物')
         else toast('开心便便还不够')
-      }, state.coins >= price)
+      }, state.coins >= pack.price)
     })
     rect(43, y + 300, 304, 62, 14, '#e9f2e1', '#b8ceb1', 1.1)
     label('食盆里的余粮会自动消耗', 195, y + 323, 14, '#547258')
@@ -837,16 +1019,20 @@ function createGame(ctx, images, model, raw, save) {
   }
 
   function ratShop(y) {
-    profiles.forEach((profile, kind) => {
-      const row = y + 98 + kind * 64
-      const pet = state.rats.find(rat => rat.kind === kind)
+    profiles.forEach((profile, starterIndex) => {
+      const row = y + 98 + starterIndex * 64
+      const pet = state.rats.find(rat => rat.starter === starterIndex)
       rect(43, row, 304, 58, 14, pet ? '#e9f2e1' : '#f5ede4', '#d6bdb0', 1.3)
-      portrait(kind, 78, row + 29, 22)
+      portrait(profile.coatIndex, 78, row + 29, 22)
       label(profile.name, 110, row + 19, 16, ink, 'left')
       label(profile.coat + ' · ' + profile.trait, 110, row + 41, 12, '#77615b', 'left', false)
-      button(245, row + 11, 91, pet ? '照顾中' : '领养', pet ? () => showPet(kind) : () => {
+      button(245, row + 11, 91, pet ? '照顾中' : '领养 ' + model.adoptionCost, pet ? () => focusRat(pet.id) : () => {
         if (state.coins < model.adoptionCost) return toast('开心便便还差 ' + (model.adoptionCost - state.coins) + ' 枚')
-        showPet(kind)
+        if (model.adopt(state, starterIndex)) {
+          modal = null
+          reaction = null
+          toast('欢迎回家，' + profile.name)
+        }
       }, pet || state.coins >= model.adoptionCost)
     })
   }
@@ -869,7 +1055,7 @@ function createGame(ctx, images, model, raw, save) {
     const full = bowl.amount === capacity
     const refill = full ? '已加满' : food ? '添加食物' : '加满清水'
     button(49, y + 191, 174, refill, () => {
-      const result = model.care(state, food ? 'addFood' : 'addWater')
+      const result = model.care(state, food ? 'addFood' : 'addWater', null, now)
       if (result.icon !== undefined) modal = null
       toast(result.text)
     }, !full && (!food || state.foodStock > 0))
@@ -916,99 +1102,111 @@ function createGame(ctx, images, model, raw, save) {
   }
 
   function info(y) {
-    rat(1, 87, y + 138, 80, false)
-    label(profiles[current().kind].name + ' · ' + model.stage(current()) + '花枝鼠', 153, y + 84, 18, ink, 'left')
-    const profile = profiles[current().kind]
-    label(profile.coat + ' · ' + profile.trait, 153, y + 114, 14, ink, 'left', false)
+    const pet = current()
+    const coatInfo = data.coats[pet.coat] || data.coats[0]
+    rat(1, 87, y + 138, 80, false, 1, pet.coat)
+    label(pet.name + ' · ' + model.stage(pet) + '花枝鼠', 153, y + 84, 18, ink, 'left')
+    label(coatInfo.name + ' · ' + model.traitLabel(pet) + ' · ' + model.bondStage(pet), 153, y + 114, 13, ink, 'left', false)
     const hints = [
-      [2, '点鼠鼠摸摸它，点左上头像查看全家。', '头像上的红色数字表示待照顾数量。'],
-      [6, '点棕色便便，打扫整个房间。', '点金色便便收集奖励，每个值 5 枚。'],
-      [0, '在商店购买食盆、水盆和食物。', '点食盆添加库存，点水盆加清水。'],
-      [5, '拖动家具布置房间，在商店修理家具。', '点房间名选房间，鼠鼠会跟着你。']
+      [2, '点鼠鼠摸摸它，点左上头像查看全家。', '点地板可呼唤亲人鼠，连续急点会吓到胆小鼠。'],
+      [6, '点棕色便便打扫，点金色便便收 5 枚。', '看到鼠鼠咔嚓啃家具时，5 秒内点它可拦住！'],
+      [0, '商店“玩具”页买磨牙棒和纸箱保护家具。', '很开心时连摸鼠鼠，会触发磨牙鼓眼或摇尾巴！'],
+      [5, '点底部“布置”或长按家具挪动和旋转。', '聪明鼠会藏粮躲猫猫，点中晃动尾巴有奖励。']
     ]
     hints.forEach(([pic, a, b], i) => {
       const row = y + 177 + i * 59
-      icon(pic, 67, row + 6, 37)
-      label(a, 94, row - 5, 13, ink, 'left')
-      label(b, 94, row + 17, 13, ink, 'left', false)
+      icon(pic, 65, row + 6, 36)
+      label(a, 91, row - 5, 12, ink, 'left')
+      label(b, 91, row + 17, 12, ink, 'left', false)
     })
     label(saved ? '自动存档 · 离线最多结算 10 分钟' : '设备存储不可用，本次进度无法保存', 195, y + 428, 13)
   }
 
-  function showPet(kind) {
-    const index = state.rats.findIndex(pet => pet.kind === kind)
-    if (index >= 0) state.active = index
-    else if (!model.adopt(state, kind)) return
+  function focusRat(ratId) {
+    const index = state.rats.findIndex(pet => pet.id === ratId)
+    if (index < 0) return
+    state.active = index
     modal = null
     reaction = null
-    toast((index < 0 ? '欢迎回家，' : '正在照顾 · ') + profiles[kind].name)
+    toast('正在照顾 · ' + state.rats[index].name)
   }
 
-  function rosterCard(kind, x, y, h) {
-    const profile = profiles[kind]
-    const pet = state.rats.find(pet => pet.kind === kind)
-    const selected = selectedKind === kind
-    const alert = pet && needsAttention(pet)
-    rect(x, y, 155, h, 15, selected ? '#e4efdb' : pet ? '#fff5df' : '#f5eee4',
+  function rosterCard(pet, x, y, h) {
+    const selected = selectedRatId === pet.id
+    const alert = needsAttention(pet)
+    rect(x, y, 155, h, 15, selected ? '#e4efdb' : '#fff5df',
       selected ? '#63845e' : '#dfcdb8', selected ? 2 : 1)
-    portrait(kind, x + 33, y + h / 2, Math.min(24, h / 2 - 4))
-    label(profile.name, x + 65, y + h / 2 - 10, 16, ink, 'left')
-    label(pet ? status(pet) : '可领养', x + 65, y + h / 2 + 11, 13,
-      alert ? '#ae4136' : pet ? '#507051' : '#8b7569', 'left')
+    portrait(pet.coat, x + 33, y + h / 2, Math.min(24, h / 2 - 4))
+    label(pet.name, x + 65, y + h / 2 - 10, 15, ink, 'left')
+    label(alert ? status(pet) : model.traitLabel(pet), x + 65, y + h / 2 + 11, 12,
+      alert ? '#ae4136' : '#507051', 'left')
     if (pet === current()) icon(7, x + 135, y + 18, 24)
     if (alert) {
       oval(x + 133, y + h / 2 + 11, 8, 8, '#d76254')
       label('!', x + 133, y + h / 2 + 12, 12, 'white')
     }
-    zone(x, y, 155, h, () => { selectedKind = kind })
+    zone(x, y, 155, h, () => { selectedRatId = pet.id })
   }
 
   function rosterDetails(y, h) {
-    const profile = profiles[selectedKind]
-    const pet = state.rats.find(pet => pet.kind === selectedKind)
+    const pet = state.rats.find(entry => entry.id === selectedRatId) || current()
     const isCurrent = pet === current()
+    const coatInfo = data.coats[pet.coat] || data.coats[0]
+    const summary = model.behaviorSummary(pet)
     rect(36, y, 318, h, 19, '#fffefa', '#e4d3bb')
-    const rowHeight = (h - 88) / 4
-    if (pet) {
-      portrait(selectedKind, 75, y + 38, 25)
-      label(profile.name, 111, y + 26, 19, ink, 'left')
-      rect(166, y + 15, 58, 22, 11, '#f7e7d6')
-      label('自由活动', 195, y + 27, 12)
-      if (isCurrent) label('照顾中', 308, y + 26, 13, '#527051')
-      label(model.stage(pet) + '  ·  ' + profile.coat + '  ·  ' + profile.trait, 111, y + 51, 14, '#84695c', 'left')
-      line([[53, y + 73], [337, y + 73]], '#efe3cf', 1)
-      stats.forEach(([key, name, pic, color], i) => {
-        const cy = y + 79 + (i + 0.5) * rowHeight
-        const danger = model.needsCare(pet, key)
-        icon(pic, 66, cy, Math.min(25, rowHeight))
-        label(name, 99, cy + 1, 14)
-        meter(127, cy - 4, 163, pet[key] / 100, danger ? '#e98b77' : color)
-        label(Math.round(pet[key]), 332, cy + 1, 14, danger ? '#ad3c2a' : ink, 'right')
-      })
-    } else {
-      const mid = y + h / 2
-      const size = Math.min(110, h - 105)
-      oval(195, mid - 38 + size / 2, 52, 6, '#f4e8d9')
-      rat(0, 195, mid - 35 + size / 2, size, false, 1, selectedKind)
-      label(profile.name + '  ·  ' + profile.coat + '  ·  ' + profile.trait, 195, mid + size / 2 - 9, 17)
-      icon(6, 118, mid + size / 2 + 22, 28)
-      label('领养 ' + model.adoptionCost + ' 枚，现有 ' + state.coins + ' 枚', 212, mid + size / 2 + 23, 14)
+    const statsArea = Math.max(92, h - 134)
+    const rowHeight = statsArea / 4
+    portrait(pet.coat, 73, y + 36, 24)
+    label(pet.name, 108, y + 24, 18, ink, 'left')
+    const bondText = model.bondStage(pet)
+    rect(166, y + 13, 72, 21, 10, '#f7e7d6')
+    label(bondText, 202, y + 24, 11)
+    if (pet.generation > 0) {
+      rect(244, y + 13, 30, 21, 10, '#dce8f5')
+      label('G' + (pet.generation + 1), 259, y + 24, 11, '#4c6582')
     }
-    const enough = state.coins >= model.adoptionCost
-    const adoptText = enough ? '领养' + profile.name + ' · ' + model.adoptionCost + ' 枚' : '还差 ' + (model.adoptionCost - state.coins) + ' 枚'
-    const caption = pet ? (isCurrent ? '继续照顾' : '切换到') + profile.name : adoptText
-    const canSelect = !!pet || enough
-    button(75, y + h + 13, 240, caption, canSelect ? () => showPet(selectedKind) : null, canSelect)
+    if (isCurrent) label('照顾中', 318, y + 24, 12, '#527051')
+    label(model.stage(pet) + ' · ' + coatInfo.name + ' · ' + model.traitLabel(pet), 108, y + 48, 13, '#84695c', 'left')
+    line([[51, y + 68], [339, y + 68]], '#efe3cf', 1)
+    stats.forEach(([key, name, pic, color], i) => {
+      const cy = y + 73 + (i + 0.5) * rowHeight
+      const danger = model.needsCare(pet, key)
+      icon(pic, 64, cy, Math.min(22, rowHeight))
+      label(name, 96, cy + 1, 13)
+      meter(124, cy - 4, 166, pet[key] / 100, danger ? '#e98b77' : color)
+      label(Math.round(pet[key]), 332, cy + 1, 13, danger ? '#ad3c2a' : ink, 'right')
+    })
+
+    const badgeTop = y + 76 + statsArea
+    line([[51, badgeTop], [339, badgeTop]], '#efe3cf', 1)
+    label('行为印记 · 稀有 ' + summary.discoveredRare.length + '/' + summary.totalRare +
+      ' · 性格 ' + summary.discoveredTraits.length, 52, badgeTop + 14, 11, '#7a6357', 'left')
+    summary.rareList.forEach((def, idx) => {
+      const unlocked = pet.discovered && pet.discovered.includes(def.id)
+      const bx = 50 + idx * 73
+      const by = badgeTop + 26
+      rect(bx, by, 68, 22, 11, unlocked ? '#f8e2ad' : '#f1ebe2', unlocked ? '#c79b47' : '#d8c8b6', 1)
+      label(unlocked ? def.name : '???', bx + 34, by + 11, 10, unlocked ? '#6c491d' : '#9c8a7e')
+      zone(bx, by - 2, 68, 26, () => toast(def.name + '：' + def.hint, 2800))
+    })
+
+    const caption = (isCurrent ? '继续照顾' : '切换到') + pet.name
+    button(75, y + h + 12, 240, caption, () => focusRat(pet.id), true)
   }
 
   function roster() {
     const h = Math.min(574, height - top - bottom - 25)
     const y = top + 22 + (height - top - bottom - 22 - h) / 2
     const count = state.rats.filter(needsAttention).length
-    const kinds = state.rats.map(pet => pet.kind)
-    if (!kinds.includes(selectedKind)) selectedKind = state.active >= 0 ? state.rats[state.active].kind : kinds[0]
-    const rows = Math.max(1, Math.ceil(kinds.length / 2))
-    const cardHeight = Math.min(76, Math.max(50, (h - 344) / Math.max(3, rows + 1)))
+    if (!state.rats.some(pet => pet.id === selectedRatId)) {
+      selectedRatId = current().id
+    }
+    const pageSize = 4
+    const totalPages = Math.max(1, Math.ceil(state.rats.length / pageSize))
+    rosterPage = Math.max(0, Math.min(totalPages - 1, rosterPage))
+    const visibleRats = state.rats.slice(rosterPage * pageSize, rosterPage * pageSize + pageSize)
+    const rows = Math.max(1, Math.ceil(visibleRats.length / 2))
+    const cardHeight = Math.min(68, Math.max(48, (h - 376) / Math.max(2, rows)))
     const detailTop = y + 96 + rows * (cardHeight + 8)
     zone(18, y - 22, 354, h + 22, () => {})
     raised(18, y, 354, h, 25)
@@ -1019,12 +1217,19 @@ function createGame(ctx, images, model, raw, save) {
     rect(94, y - 11, 202, 49, 23, '#f8d387')
     label('鼠鼠信息', 195, y + 14, 21, '#69492e')
     closeButton(343, y + 23)
-    label('在养 ' + state.rats.length + ' / ' + profiles.length, 44, y + 57, 14, ink, 'left')
+    label('在养 ' + state.rats.length + ' 只', 44, y + 57, 14, ink, 'left')
+    if (totalPages > 1) {
+      label((rosterPage + 1) + ' / ' + totalPages, 195, y + 57, 13, ink)
+      label('‹', 162, y + 57, 18, ink)
+      label('›', 228, y + 57, 18, ink)
+      zone(146, y + 43, 32, 28, () => { rosterPage = (rosterPage - 1 + totalPages) % totalPages })
+      zone(212, y + 43, 32, 28, () => { rosterPage = (rosterPage + 1) % totalPages })
+    }
     label(count ? count + ' 只待照顾' : '大家都很好', 344, y + 57, 13, count ? '#ae4136' : '#527051', 'right')
-    kinds.forEach((kind, i) => {
-      rosterCard(kind, 36 + (i % 2) * 163, y + 76 + Math.floor(i / 2) * (cardHeight + 8), cardHeight)
+    visibleRats.forEach((pet, i) => {
+      rosterCard(pet, 36 + (i % 2) * 163, y + 76 + Math.floor(i / 2) * (cardHeight + 8), cardHeight)
     })
-    rosterDetails(detailTop, y + h - detailTop - 65)
+    rosterDetails(detailTop, y + h - detailTop - 62)
   }
 
   function closeButton(x, y) {
@@ -1085,10 +1290,7 @@ function createGame(ctx, images, model, raw, save) {
   }
 
   function drawRug() {
-    const [base, rim, thread] = [
-      ['#e1e7c4', '#a5ad81', '#919d72'], ['#f9d6bd', '#d5997b', '#bb8068'],
-      ['#d8e6de', '#89aaa3', '#71958e']
-    ][state.room]
+    const [base, rim, thread] = rooms[state.room].rug
     const corners = groundRect(31, 359, 0.29, 0.82)
     function edge(inset, dy) {
       const points = corners.map(([x, y], i) => [x + (x < 195 ? inset : -inset), y + dy + (i < 2 ? inset : -inset)])
@@ -1123,8 +1325,9 @@ function createGame(ctx, images, model, raw, save) {
 
   // 按三个房间的踢脚线裁切墙面，家具、地毯和木地板使用同一透视。
   function drawRoom() {
-    const room = images[rooms[state.room].image]
-    const seam = [799, 806, 832][state.room]
+    const roomDef = rooms[state.room]
+    const room = images[roomDef.image]
+    const seam = roomDef.wallSeam
     const wall = 245
     const objects = (seam - wall) * 390 / room.width
     const start = floorLine - objects
@@ -1159,11 +1362,18 @@ function createGame(ctx, images, model, raw, save) {
       controls()
       if (modal) dialog()
     }
+    if (rareBanner && now < rareBanner.end) {
+      const bannerY = top + 76
+      raised(22, bannerY - 20, 346, 40, 20, '#fff3cf', '#c79b4755')
+      rect(22, bannerY - 20, 346, 40, 20, '#fff3cf', '#c79b47', 1.5)
+      label(rareBanner.text, 195, bannerY + 1, 13, '#6b471b')
+    }
     if (now < messageEnd) {
-      const w = message.length * 15 + 36
-      const y = modal ? height - bottom - 25 : top + 82
+      const w = Math.min(366, message.length * 14 + 34)
+      const bannerOffset = rareBanner && now < rareBanner.end ? 46 : 0
+      const y = modal ? height - bottom - 25 : top + 82 + bannerOffset
       rect(195 - w / 2, y - 18, w, 36, 18, '#655450ee')
-      label(message, 195, y, 14, paper)
+      label(message, 195, y, 13, paper)
     }
   }
   return { resize, draw, hit, tap, move, release, persist }

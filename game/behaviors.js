@@ -1,0 +1,872 @@
+'use strict'
+
+function createBehaviorEngine(data, helpers) {
+  const runtimeStore = new WeakMap()
+  const roomTapMemory = new WeakMap()
+
+  function getRuntime(pet) {
+    let runtime = runtimeStore.get(pet)
+    if (!runtime) {
+      runtime = { cooldowns: {}, nextDecision: 0, recentPets: [], calmUntil: 0 }
+      runtimeStore.set(pet, runtime)
+    }
+    return runtime
+  }
+
+  function getModifiers(pet) {
+    const primary = data.traits[pet.traits && pet.traits.primary] || data.traits.timid
+    const secondary = pet.traits && pet.traits.secondary ? data.traits[pet.traits.secondary] : null
+    const base = primary.modifiers
+    if (!secondary) return { ...base }
+    const sec = secondary.modifiers
+    return {
+      petCooldownScale: base.petCooldownScale * (1 + (sec.petCooldownScale - 1) * 0.5),
+      loveGainBonus: Math.round(base.loveGainBonus + sec.loveGainBonus * 0.5),
+      roamRadiusScale: base.roamRadiusScale * (1 + (sec.roamRadiusScale - 1) * 0.5),
+      edgeBias: Math.min(0.85, base.edgeBias + sec.edgeBias * 0.5),
+      mealThresholdOffset: Math.round(base.mealThresholdOffset + sec.mealThresholdOffset * 0.5),
+      nibbleWeight: base.nibbleWeight * (1 + (sec.nibbleWeight - 1) * 0.5)
+    }
+  }
+
+  function traitMultiplier(pet, behaviorId) {
+    const primary = data.traits[pet.traits && pet.traits.primary]
+    const secondary = pet.traits && pet.traits.secondary ? data.traits[pet.traits.secondary] : null
+    let multiplier = primary && primary.behaviorWeights[behaviorId] !== undefined
+      ? primary.behaviorWeights[behaviorId] : 1
+    if (secondary && secondary.behaviorWeights[behaviorId] !== undefined) {
+      multiplier *= 1 + (secondary.behaviorWeights[behaviorId] - 1) * 0.5
+    }
+    return multiplier
+  }
+
+  function behaviorWeight(pet, behaviorId, contextBonus = 1) {
+    const def = data.behaviors[behaviorId]
+    if (!def || def.baseWeight <= 0) return 0
+    let weight = def.baseWeight * traitMultiplier(pet, behaviorId) * contextBonus
+    const genes = pet.behaviorGenes || { habits: [], rareAptitudes: [] }
+    if (def.layer === 'trait' && genes.habits && genes.habits.includes(behaviorId)) {
+      weight *= 2.0
+    }
+    if (def.layer === 'rare' && genes.rareAptitudes && genes.rareAptitudes.includes(behaviorId)) {
+      weight *= 2.6
+    }
+    return weight
+  }
+
+  function isReady(pet, behaviorId, now) {
+    const runtime = getRuntime(pet)
+    return !runtime.cooldowns[behaviorId] || now >= runtime.cooldowns[behaviorId]
+  }
+
+  function markCooldown(pet, behaviorId, now) {
+    const def = data.behaviors[behaviorId]
+    if (!def || !def.cooldown) return
+    getRuntime(pet).cooldowns[behaviorId] = now + def.cooldown * 1000
+  }
+
+  function recordDiscovery(state, pet, behaviorId) {
+    const def = data.behaviors[behaviorId]
+    if (!def || def.layer === 'common') return null
+    if (!Array.isArray(pet.discovered)) pet.discovered = []
+    if (pet.discovered.includes(behaviorId)) return null
+    pet.discovered.push(behaviorId)
+    if (def.layer === 'rare') {
+      state.coins += data.sim.rareDiscoveryCoins
+      pet.bond = (pet.bond || 0) + 12
+      return {
+        kind: 'rare',
+        petId: pet.id,
+        petName: pet.name,
+        behaviorId,
+        behaviorName: def.name,
+        coins: data.sim.rareDiscoveryCoins
+      }
+    }
+    pet.bond = (pet.bond || 0) + 3
+    return null
+  }
+
+  function isVeryHappy(state, pet) {
+    return helpers.happy(state, pet) &&
+      pet.food >= 72 && pet.water >= 72 && pet.love >= 78 && pet.health >= 80 &&
+      state.floors[state.room].dirt === 0
+  }
+
+  function taggedPieces(layout, tag) {
+    return Object.keys(layout).filter(id => {
+      const item = data.furniture[helpers.baseType(id)]
+      return item && Array.isArray(item.tags) && item.tags.includes(tag)
+    })
+  }
+
+  function pickWeighted(candidates, random) {
+    const total = candidates.reduce((sum, entry) => sum + entry.weight, 0)
+    if (total <= 0) return null
+    let roll = random() * total
+    for (const entry of candidates) {
+      roll -= entry.weight
+      if (roll <= 0) return entry
+    }
+    return candidates[candidates.length - 1]
+  }
+
+  function clampSpot(x, depth) {
+    return {
+      x: Math.max(26, Math.min(364, x)),
+      depth: Math.max(0.06, Math.min(0.95, depth))
+    }
+  }
+
+  function furnitureSideSpot(id, pos, side, depthOffset) {
+    const view = helpers.pieceView(id, pos.turn)
+    const half = view.width / 2
+    const dir = side || (pos.x > 195 ? -1 : 1)
+    const spot = clampSpot(pos.x + dir * (half * 0.72 + 12), pos.depth + depthOffset)
+    return { x: spot.x, depth: spot.depth, right: dir < 0 }
+  }
+
+  function startBehaviorRoute(state, index, time, behaviorId, target, options = {}) {
+    const pet = state.rats[index]
+    const def = data.behaviors[behaviorId]
+    const from = helpers.ratMotion(state, index, time)
+    const speed = options.speed || 115
+    const distance = Math.hypot(target.x - from.x, (target.depth - from.depth) * 390)
+    const travelMs = distance < 8 ? 0 : Math.max(600, Math.round((distance / speed) * 1000))
+    const arrival = time + travelMs
+    const duration = options.duration || (def ? def.duration : 3000)
+    const route = {
+      room: state.room,
+      from,
+      to: target,
+      start: time,
+      arrival,
+      end: arrival + duration,
+      behavior: behaviorId,
+      layer: def ? def.layer : 'common',
+      targetId: options.targetId || null,
+      targetPos: options.targetPos ? { ...options.targetPos } : null,
+      partner: options.partner || null,
+      partnerRole: options.partnerRole || null,
+      bubbleText: options.bubbleText || null,
+      chainTo: options.chainTo || null,
+      extra: options.extra || null
+    }
+    helpers.journeys.set(pet, route)
+    markCooldown(pet, behaviorId, time)
+    const discovery = recordDiscovery(state, pet, behaviorId)
+    return { route, discovery }
+  }
+
+  function pickChewCandidates(state, layout, allowFurniture) {
+    const weighted = []
+    for (const id of Object.keys(layout)) {
+      const def = data.furniture[helpers.baseType(id)]
+      if (!def || !def.attraction) continue
+      if (def.chewRole !== 'decoy' && (!allowFurniture || def.chewRole !== 'furniture')) continue
+      if (helpers.getDurability(state, id) <= 0) continue
+      weighted.push({ id, def, weight: def.attraction })
+    }
+    return weighted
+  }
+
+  function triggerNibble(state, time, layout, random) {
+    const anyCandidates = pickChewCandidates(state, layout, true)
+    if (!anyCandidates.length) return null
+    const free = []
+    state.rats.forEach((pet, index) => {
+      if (helpers.journeys.has(pet)) return
+      const calm = getRuntime(pet).calmUntil > time
+      const pool = pickChewCandidates(state, layout, !calm)
+      if (!pool.length) return
+      const usable = pool.filter(entry => {
+        const behaviorId = entry.def.chewRole === 'decoy' ? 'chew_decoy' : 'nibble'
+        return isReady(pet, behaviorId, time)
+      })
+      if (!usable.length) return
+      const mod = getModifiers(pet)
+      free.push({ index, weight: Math.max(0.2, mod.nibbleWeight), pool: usable })
+    })
+    if (!free.length) return null
+    const chosen = pickWeighted(free, random)
+    const picked = pickWeighted(chosen.pool, random)
+    if (!picked) return null
+    const pos = layout[picked.id]
+    const spot = furnitureSideSpot(picked.id, pos, null, 0.05)
+    const isDecoy = picked.def.chewRole === 'decoy'
+    const behaviorId = isDecoy ? 'chew_decoy' : 'nibble'
+    startBehaviorRoute(state, chosen.index, time, behaviorId, spot, {
+      targetId: picked.id,
+      targetPos: pos,
+      bubbleText: isDecoy ? '咔嚓咔嚓，好解压～' : '咔嚓咔嚓…'
+    })
+    return { kind: isDecoy ? 'chew_start' : 'nibble_start', id: picked.id, petIndex: chosen.index }
+  }
+
+  function triggerRare(state, index, time, behaviorId, options = {}) {
+    const pet = state.rats[index]
+    if (!isReady(pet, behaviorId, time)) return null
+    const current = helpers.ratMotion(state, index, time)
+    const spot = { x: current.x, depth: current.depth, right: current.right }
+    const bubbles = {
+      boggle: '咔哒咔哒♡',
+      tail_wag: '开心摇尾巴♪',
+      popcorn: '蹦蹦哒哒！',
+      belly_sleep: '呼呼…好安心♡'
+    }
+    return startBehaviorRoute(state, index, time, behaviorId, spot, {
+      bubbleText: bubbles[behaviorId] || '开心～',
+      duration: options.duration
+    })
+  }
+
+  function triggerFlee(state, index, time, layout, random) {
+    const covers = taggedPieces(layout, 'cover')
+    if (!covers.length) return null
+    const current = helpers.ratMotion(state, index, time)
+    covers.sort((firstId, secondId) => {
+      const firstPos = layout[firstId]
+      const secondPos = layout[secondId]
+      const firstDist = Math.hypot(firstPos.x - current.x, (firstPos.depth - current.depth) * 390)
+      const secondDist = Math.hypot(secondPos.x - current.x, (secondPos.depth - current.depth) * 390)
+      return firstDist - secondDist
+    })
+    const targetId = covers[0]
+    const pos = layout[targetId]
+    const dir = pos.x > 195 ? -1 : 1
+    const spot = furnitureSideSpot(targetId, pos, dir, -0.04)
+    return startBehaviorRoute(state, index, time, 'flee_hide', spot, {
+      targetId,
+      targetPos: pos,
+      speed: 175,
+      bubbleText: '呜哇！先躲一下…',
+      chainTo: random() < 0.75 ? 'peek_out' : null
+    })
+  }
+
+  function startFurnitureRest(state, index, time, layout, behaviorId) {
+    const room = data.rooms[state.room]
+    const restId = room.furniture[0]
+    const pos = layout[restId]
+    const item = data.furniture[restId]
+    if (!pos || !state.owned[restId] || !item || !item.cushions) return null
+    const spot = item.cushions[pos.turn]
+    if (!spot) return null
+    const busy = state.rats.some(other => {
+      const route = helpers.journeys.get(other)
+      return route && route.rest && route.rest.id === restId
+    })
+    if (busy) return null
+    const targetX = pos.x + spot[0]
+    let side = targetX > 195 ? -1 : 1
+    if (pos.turn === 1 && targetX >= 84) side = -1
+    if (pos.turn === 3 && targetX <= 306) side = 1
+    const base = { x: Math.max(26, Math.min(364, targetX + side * 48)), depth: Math.min(1, pos.depth + 0.09) }
+    const route = helpers.walkTo(state, index, time, base)
+    const duration = behaviorId === 'high_perch' ? 10500 : 10000
+    route.rest = { id: restId, pos: { ...pos }, x: targetX, height: spot[1], end: route.arrival + duration }
+    route.behavior = behaviorId
+    route.layer = data.behaviors[behaviorId].layer
+    route.bubbleText = behaviorId === 'high_perch' ? '高处风景最好啦！' : null
+    const pet = state.rats[index]
+    markCooldown(pet, behaviorId, time)
+    const discovery = recordDiscovery(state, pet, behaviorId)
+    return { route, discovery }
+  }
+
+  function startSocialPair(state, index, partnerIndex, time, behaviorId) {
+    const petA = state.rats[index]
+    const petB = state.rats[partnerIndex]
+    const posB = helpers.ratMotion(state, partnerIndex, time)
+    const dir = posB.x > 195 ? -1 : 1
+    const gap = behaviorId === 'cuddle_pile' ? 28 : 42
+    const targetA = clampSpot(posB.x + dir * gap, posB.depth)
+    const targetB = clampSpot(posB.x, posB.depth)
+    const faceA = dir < 0
+    const faceB = behaviorId === 'cuddle_pile' ? faceA : !faceA
+    const lead = startBehaviorRoute(state, index, time, behaviorId, { ...targetA, right: faceA }, {
+      partner: petB,
+      partnerRole: 'initiator',
+      bubbleText: behaviorId === 'cuddle_pile' ? '贴在一起好暖和♡' : '帮你理理毛～'
+    })
+    const arrival = lead.route.arrival
+    const duration = data.behaviors[behaviorId].duration
+    const waitMove = Math.hypot(targetB.x - posB.x, (targetB.depth - posB.depth) * 390)
+    const waitRoute = {
+      room: state.room,
+      from: posB,
+      to: { ...targetB, right: faceB },
+      start: time,
+      arrival: waitMove < 2 ? time : arrival,
+      end: arrival + duration,
+      behavior: behaviorId,
+      layer: 'trait',
+      partner: petA,
+      partnerRole: 'receiver',
+      bubbleText: behaviorId === 'cuddle_pile' ? '呼呼♡' : '好舒服呀～'
+    }
+    helpers.journeys.set(petB, waitRoute)
+    markCooldown(petB, behaviorId, time)
+    recordDiscovery(state, petB, behaviorId)
+    return lead
+  }
+
+  function findFreePartner(state, selfIndex) {
+    const indices = []
+    state.rats.forEach((other, idx) => {
+      if (idx === selfIndex || helpers.journeys.has(other)) return
+      indices.push(idx)
+    })
+    return indices
+  }
+
+  function chooseAndStartBehavior(state, index, time, layout, random) {
+    const pet = state.rats[index]
+    const candidates = []
+    const veryHappy = isVeryHappy(state, pet)
+    const covers = taggedPieces(layout, 'cover')
+    const explores = taggedPieces(layout, 'explore')
+    const toys = taggedPieces(layout, 'toy')
+    const partners = findFreePartner(state, index)
+    const room = data.rooms[state.room]
+    const restId = room.furniture[0]
+    const restPos = layout[restId]
+    const restItem = data.furniture[restId]
+    const canRest = !!(restPos && state.owned[restId] && restItem && restItem.cushions && restItem.cushions[restPos.turn]) &&
+      !state.rats.some(other => {
+        const r = helpers.journeys.get(other)
+        return r && r.rest && r.rest.id === restId
+      })
+
+    if (veryHappy) {
+      if (pet.love >= 82 && isReady(pet, 'boggle', time)) {
+        candidates.push({ id: 'boggle', weight: behaviorWeight(pet, 'boggle', 1.2) })
+      }
+      if (pet.love >= 80 && isReady(pet, 'tail_wag', time)) {
+        candidates.push({ id: 'tail_wag', weight: behaviorWeight(pet, 'tail_wag', 1.2) })
+      }
+      if (isReady(pet, 'popcorn', time)) {
+        const youngBonus = pet.age < 1800 ? 1.8 : 1
+        candidates.push({ id: 'popcorn', weight: behaviorWeight(pet, 'popcorn', youngBonus) })
+      }
+      if ((pet.bond || 0) >= 25 && isReady(pet, 'belly_sleep', time)) {
+        candidates.push({ id: 'belly_sleep', weight: behaviorWeight(pet, 'belly_sleep', 1.1) })
+      }
+    }
+
+    const emptyBowlKind = ['food', 'water'].find(kind => {
+      const bowlId = kind + 'Bowl'
+      return layout[bowlId] && state.bowls[kind].amount === 0 && pet[kind] <= 75
+    })
+    if (emptyBowlKind && isReady(pet, 'bowl_knock', time)) {
+      candidates.push({ id: 'bowl_knock', weight: behaviorWeight(pet, 'bowl_knock', 1.4), meta: emptyBowlKind })
+    }
+
+    if (covers.length && isReady(pet, 'peek_out', time)) {
+      candidates.push({ id: 'peek_out', weight: behaviorWeight(pet, 'peek_out') })
+    }
+    if (covers.length && isReady(pet, 'peekaboo', time)) {
+      candidates.push({ id: 'peekaboo', weight: behaviorWeight(pet, 'peekaboo') })
+    }
+    if (explores.length && isReady(pet, 'bold_explore', time)) {
+      candidates.push({ id: 'bold_explore', weight: behaviorWeight(pet, 'bold_explore') })
+    }
+    if (toys.length && isReady(pet, 'play_ball', time)) {
+      const youngBonus = pet.age < 1800 ? 1.5 : 1
+      candidates.push({ id: 'play_ball', weight: behaviorWeight(pet, 'play_ball', youngBonus) })
+    }
+    if ((explores.length || covers.length) && pet.food >= 55 && isReady(pet, 'stash_food', time)) {
+      candidates.push({ id: 'stash_food', weight: behaviorWeight(pet, 'stash_food') })
+    }
+    if (partners.length && isReady(pet, 'social_groom', time)) {
+      candidates.push({ id: 'social_groom', weight: behaviorWeight(pet, 'social_groom') })
+    }
+    if (partners.length && helpers.happy(state, pet) && isReady(pet, 'cuddle_pile', time)) {
+      candidates.push({ id: 'cuddle_pile', weight: behaviorWeight(pet, 'cuddle_pile') })
+    }
+    if (canRest) {
+      const restBehavior = traitMultiplier(pet, 'high_perch') >= 1.5 && isReady(pet, 'high_perch', time)
+        ? 'high_perch' : (isReady(pet, 'nap_furniture', time) ? 'nap_furniture' : null)
+      if (restBehavior) {
+        candidates.push({ id: restBehavior, weight: behaviorWeight(pet, restBehavior) })
+      }
+    }
+
+    if (!candidates.length) return null
+    candidates.push({ id: '_idle', weight: 2.4 })
+    const picked = pickWeighted(candidates, random)
+    if (!picked || picked.id === '_idle') return null
+
+    if (picked.id === 'boggle' || picked.id === 'tail_wag' || picked.id === 'popcorn' || picked.id === 'belly_sleep') {
+      const result = triggerRare(state, index, time, picked.id)
+      return result ? result.discovery : null
+    }
+    if (picked.id === 'nap_furniture' || picked.id === 'high_perch') {
+      const result = startFurnitureRest(state, index, time, layout, picked.id)
+      return result ? result.discovery : null
+    }
+    if (picked.id === 'social_groom' || picked.id === 'cuddle_pile') {
+      const partnerIndex = partners[Math.floor(random() * partners.length)]
+      const result = startSocialPair(state, index, partnerIndex, time, picked.id)
+      return result ? result.discovery : null
+    }
+    if (picked.id === 'bowl_knock') {
+      const bowlId = picked.meta + 'Bowl'
+      const pos = layout[bowlId]
+      const spot = furnitureSideSpot(bowlId, pos, null, 0.03)
+      const result = startBehaviorRoute(state, index, time, 'bowl_knock', spot, {
+        targetId: bowlId,
+        targetPos: pos,
+        bubbleText: picked.meta === 'food' ? '主人，没粮啦！' : '水盆空啦！'
+      })
+      return result.discovery
+    }
+    if (picked.id === 'peek_out' || picked.id === 'peekaboo') {
+      const targetId = covers[Math.floor(random() * covers.length)]
+      const pos = layout[targetId]
+      const dir = pos.x > 195 ? -1 : 1
+      const spot = furnitureSideSpot(targetId, pos, dir, picked.id === 'peekaboo' ? -0.05 : -0.02)
+      const result = startBehaviorRoute(state, index, time, picked.id, spot, {
+        targetId,
+        targetPos: pos,
+        bubbleText: picked.id === 'peekaboo' ? '来找我呀？' : '悄悄看看…'
+      })
+      return result.discovery
+    }
+    if (picked.id === 'bold_explore' || picked.id === 'stash_food') {
+      const pool = picked.id === 'bold_explore' ? explores : (explores.length ? explores : covers)
+      const targetId = pool[Math.floor(random() * pool.length)]
+      const pos = layout[targetId]
+      const spot = furnitureSideSpot(targetId, pos, null, 0.06)
+      const result = startBehaviorRoute(state, index, time, picked.id, spot, {
+        targetId,
+        targetPos: pos,
+        bubbleText: picked.id === 'stash_food' ? '偷偷藏好啦～' : '闻闻看有什么！'
+      })
+      return result.discovery
+    }
+    if (picked.id === 'play_ball') {
+      const targetId = toys[Math.floor(random() * toys.length)]
+      const pos = layout[targetId]
+      const spot = furnitureSideSpot(targetId, pos, null, 0.04)
+      const result = startBehaviorRoute(state, index, time, 'play_ball', spot, {
+        targetId,
+        targetPos: pos,
+        bubbleText: '彩虹球好好玩！'
+      })
+      return result.discovery
+    }
+    return null
+  }
+
+  function finishBehavior(state, index, route, time, layout, random) {
+    const pet = state.rats[index]
+    let event = null
+    if (route.behavior === 'nibble' && route.targetId && helpers.getDurability(state, route.targetId) > 0) {
+      helpers.consumeDurability(state, route.targetId, state.room, time)
+      event = { kind: 'bite', id: route.targetId }
+    } else if (route.behavior === 'chew_decoy' && route.targetId && helpers.getDurability(state, route.targetId) > 0) {
+      const typeId = helpers.baseType(route.targetId)
+      const def = data.furniture[typeId]
+      const bonus = def && def.chewBonus
+      if (bonus) {
+        pet.health = helpers.clamp(pet.health + (bonus.health || 0))
+        pet.love = helpers.clamp(pet.love + (bonus.love || 0))
+        pet.bond = (pet.bond || 0) + (bonus.bond || 0)
+        pet.giftTimer = Math.max(0, pet.giftTimer - (bonus.giftReduce || 0))
+      }
+      const remaining = helpers.consumeDurability(state, route.targetId, state.room, time)
+      if (remaining === 0) event = { kind: 'prop_used', id: route.targetId, typeId }
+    } else if (route.behavior === 'play_ball' && route.targetId) {
+      const def = data.furniture[helpers.baseType(route.targetId)]
+      const bonus = def && def.playBonus
+      if (bonus) {
+        pet.love = helpers.clamp(pet.love + (bonus.love || 0))
+        pet.health = helpers.clamp(pet.health + (bonus.health || 0))
+        pet.bond = (pet.bond || 0) + (bonus.bond || 0)
+      }
+      getRuntime(pet).calmUntil = time + data.sim.calmDurationMs
+    } else if (route.behavior === 'bold_explore') {
+      const floor = state.floors[state.room]
+      if (random() < 0.28) {
+        if (floor.rewards < data.sim.maxRoomRewards) {
+          helpers.addDrop(state, 'reward', index, time, random)
+          event = { kind: 'explore_find', petName: pet.name, reward: 'gift' }
+        } else {
+          state.foodStock += 2
+          event = { kind: 'explore_find', petName: pet.name, reward: 'food' }
+        }
+      }
+    } else if (route.behavior === 'social_groom' && route.partnerRole === 'initiator') {
+      pet.love = helpers.clamp(pet.love + 3)
+      pet.health = helpers.clamp(pet.health + 1)
+      pet.bond = (pet.bond || 0) + 2
+      if (route.partner) {
+        route.partner.love = helpers.clamp(route.partner.love + 3)
+        route.partner.health = helpers.clamp(route.partner.health + 1)
+        route.partner.bond = (route.partner.bond || 0) + 2
+      }
+    } else if (route.behavior === 'cuddle_pile' && route.partnerRole === 'initiator') {
+      pet.love = helpers.clamp(pet.love + 4)
+      pet.bond = (pet.bond || 0) + 2
+      if (route.partner) {
+        route.partner.love = helpers.clamp(route.partner.love + 4)
+        route.partner.bond = (route.partner.bond || 0) + 2
+      }
+    } else if (route.behavior === 'boggle' || route.behavior === 'tail_wag' || route.behavior === 'popcorn') {
+      pet.love = helpers.clamp(pet.love + 4)
+      pet.giftTimer = Math.max(0, pet.giftTimer - 6)
+    }
+
+    if (route.chainTo === 'peek_out' && route.targetId && layout[route.targetId]) {
+      const pos = layout[route.targetId]
+      const dir = pos.x > 195 ? -1 : 1
+      const spot = furnitureSideSpot(route.targetId, pos, dir, -0.02)
+      startBehaviorRoute(state, index, time, 'peek_out', spot, {
+        targetId: route.targetId,
+        targetPos: pos,
+        bubbleText: '安全了吗…'
+      })
+      return event
+    }
+
+    helpers.clearJourney(state, index, time, 800)
+    return event
+  }
+
+  function advanceBehaviors(state, time, layout, random, allowDecisions) {
+    let event = null
+    state.rats.forEach((pet, index) => {
+      const route = helpers.journeys.get(pet)
+      if (route) {
+        if (route.kind || route.rest) return
+        if (route.room !== state.room) {
+          helpers.clearJourney(state, index, time, 600)
+          return
+        }
+        if (route.targetId) {
+          const currentPos = layout[route.targetId]
+          if (!currentPos ||
+              (route.targetPos && (currentPos.x !== route.targetPos.x || currentPos.depth !== route.targetPos.depth || currentPos.turn !== route.targetPos.turn))) {
+            helpers.clearJourney(state, index, time, 600)
+            return
+          }
+        }
+        if (route.partner) {
+          const partnerRoute = helpers.journeys.get(route.partner)
+          if (!partnerRoute || partnerRoute.behavior !== route.behavior || partnerRoute.partner !== pet) {
+            helpers.clearJourney(state, index, time, 600)
+            return
+          }
+        }
+        if (time >= route.end) {
+          const doneEvent = finishBehavior(state, index, route, time, layout, random)
+          if (doneEvent) event = doneEvent
+        }
+        return
+      }
+
+      if (!allowDecisions) return
+      const runtime = getRuntime(pet)
+      if (!runtime.nextDecision) {
+        runtime.nextDecision = time + 2500 + index * 1800
+        return
+      }
+      if (time < runtime.nextDecision) return
+      runtime.nextDecision = time + 5000 + Math.floor(random() * 5000)
+      const discovery = chooseAndStartBehavior(state, index, time, layout, random)
+      if (discovery) event = discovery
+    })
+    return event
+  }
+
+  function onFloorTap(state, x, depth, time, layout, random) {
+    let memory = roomTapMemory.get(state)
+    if (!memory) {
+      memory = []
+      roomTapMemory.set(state, memory)
+    }
+    memory.push(time)
+    while (memory.length && time - memory[0] > 1400) memory.shift()
+    const startled = memory.length >= 2
+
+    if (startled) {
+      let scaredAny = false
+      state.rats.forEach((pet, index) => {
+        if (helpers.journeys.has(pet)) return
+        if (traitMultiplier(pet, 'flee_hide') >= 1.5 && isReady(pet, 'flee_hide', time)) {
+          if (triggerFlee(state, index, time, layout, random)) scaredAny = true
+        }
+      })
+      if (scaredAny) return { kind: 'flee', text: '动作太急，吓到胆小的鼠鼠啦' }
+    }
+
+    const eager = []
+    state.rats.forEach((pet, index) => {
+      const route = helpers.journeys.get(pet)
+      if (route && (route.kind || route.rest || route.layer === 'rare')) return
+      const weight = behaviorWeight(pet, 'follow_tap')
+      if (weight >= 1.8 && isReady(pet, 'follow_tap', time)) {
+        eager.push({ index, weight })
+      }
+    })
+    if (!eager.length) return null
+    const picked = pickWeighted(eager, random)
+    const spot = clampSpot(x, depth)
+    const current = helpers.ratMotion(state, picked.index, time)
+    startBehaviorRoute(state, picked.index, time, 'follow_tap', { ...spot, right: spot.x >= current.x }, {
+      bubbleText: '主人叫我吗～'
+    })
+    return { kind: 'follow', petIndex: picked.index }
+  }
+
+  function onRoomSwitch(state, time, layout, random) {
+    state.rats.forEach((pet, index) => {
+      if (helpers.journeys.has(pet)) return
+      if (traitMultiplier(pet, 'flee_hide') >= 2 && isReady(pet, 'flee_hide', time) && random() < 0.45) {
+        triggerFlee(state, index, time, layout, random)
+      } else if (isVeryHappy(state, pet) && isReady(pet, 'popcorn', time) && random() < 0.35) {
+        triggerRare(state, index, time, 'popcorn')
+      }
+    })
+  }
+
+  function pickPetLine(pet, random) {
+    const trait = data.traits[pet.traits && pet.traits.primary] || data.traits.timid
+    const pool = pet.love < 45 ? trait.petLines.low : pet.love >= 75 ? trait.petLines.high : trait.petLines.normal
+    return pool[Math.floor(random() * pool.length)]
+  }
+
+  function pickCatchLine(pet, random) {
+    const trait = data.traits[pet.traits && pet.traits.primary] || data.traits.timid
+    const pool = trait.catchLines || ['我没啃！及时拦住啦']
+    return pool[Math.floor(random() * pool.length)]
+  }
+
+  function onPetInteract(state, index, time, layout, random) {
+    const pet = state.rats[index]
+    const route = helpers.journeys.get(pet)
+    const runtime = getRuntime(pet)
+    runtime.recentPets.push(time)
+    while (runtime.recentPets.length && time - runtime.recentPets[0] > 4500) runtime.recentPets.shift()
+
+    if (route && route.behavior === 'nibble') {
+      helpers.clearJourney(state, index, time, 900)
+      pet.love = helpers.clamp(pet.love + 2)
+      pet.bond = (pet.bond || 0) + 3
+      const hasDecoy = taggedPieces(layout, 'chew').some(id => helpers.getDurability(state, id) > 0)
+      return {
+        text: pickCatchLine(pet, random),
+        tip: hasDecoy ? null : '放一根磨牙棒，能让鼠鼠乖乖磨牙哦',
+        pose: 0,
+        icon: 7,
+        intercepted: true
+      }
+    }
+
+    if (route && route.behavior === 'chew_decoy') {
+      if (!route.praised) {
+        route.praised = true
+        pet.love = helpers.clamp(pet.love + 3)
+        pet.bond = (pet.bond || 0) + 2
+      }
+      return { text: '真乖，乖乖磨牙！', pose: 1, icon: 7, praised: true }
+    }
+
+    if (route && route.behavior === 'peekaboo') {
+      helpers.clearJourney(state, index, time, 900)
+      state.coins += data.sim.peekabooCoins
+      pet.love = helpers.clamp(pet.love + 6)
+      pet.bond = (pet.bond || 0) + 5
+      recordDiscovery(state, pet, 'peekaboo')
+      return { text: '被你找到啦！+' + data.sim.peekabooCoins, pose: 1, icon: 6, bonusCoins: data.sim.peekabooCoins }
+    }
+
+    if (route && (route.behavior === 'flee_hide' || route.behavior === 'peek_out')) {
+      helpers.clearJourney(state, index, time, 900)
+      pet.love = helpers.clamp(pet.love + 10)
+      pet.bond = (pet.bond || 0) + 5
+      return { text: '原来是主人呀…放心啦', pose: 1, icon: 7 }
+    }
+
+    if (route && route.behavior === 'cuddle_pile' && route.partner) {
+      if (!route.praised) {
+        route.praised = true
+        const partnerRoute = helpers.journeys.get(route.partner)
+        if (partnerRoute && partnerRoute.behavior === 'cuddle_pile') partnerRoute.praised = true
+        pet.love = helpers.clamp(pet.love + 5)
+        pet.bond = (pet.bond || 0) + 3
+        route.partner.love = helpers.clamp(route.partner.love + 5)
+        route.partner.bond = (route.partner.bond || 0) + 3
+      }
+      return { text: '两只一起摸最舒服♡', pose: 1, icon: 7 }
+    }
+
+    const mod = getModifiers(pet)
+    const lowTimid = pet.traits && pet.traits.primary === 'timid' && pet.love < 40
+    let text = pickPetLine(pet, random)
+    let rareEvent = null
+    if (!pet.petTimer) {
+      pet.petTimer = Math.max(2, Math.round(data.sim.petCooldown * mod.petCooldownScale))
+      pet.love = helpers.clamp(pet.love + 8 + mod.loveGainBonus)
+      pet.bond = (pet.bond || 0) + 3
+      if (pet.food >= 40 && pet.water >= 40) pet.health = helpers.clamp(pet.health + 2)
+    } else {
+      pet.bond = (pet.bond || 0) + 1
+      text = '吱吱，再摸一下～'
+    }
+
+    if (lowTimid && random() < 0.45 && isReady(pet, 'flee_hide', time)) {
+      triggerFlee(state, index, time, layout, random)
+    } else if (isVeryHappy(state, pet) && (!route || (!route.kind && !route.rest && route.layer !== 'rare'))) {
+      const multiTap = runtime.recentPets.length >= 2
+      const rareCandidates = []
+      if (isReady(pet, 'boggle', time)) {
+        rareCandidates.push({ id: 'boggle', weight: behaviorWeight(pet, 'boggle', multiTap ? 2.4 : 1) })
+      }
+      if (isReady(pet, 'tail_wag', time)) {
+        rareCandidates.push({ id: 'tail_wag', weight: behaviorWeight(pet, 'tail_wag', multiTap ? 2.0 : 1) })
+      }
+      const triggerChance = multiTap ? 0.65 : 0.22
+      if (rareCandidates.length && random() < triggerChance) {
+        const chosen = pickWeighted(rareCandidates, random)
+        const started = triggerRare(state, index, time, chosen.id)
+        if (started) {
+          rareEvent = started.discovery
+          text = chosen.id === 'boggle' ? '咔哒咔哒♡ 开心磨牙' : '开心摇尾巴♪'
+        }
+      }
+    }
+
+    return { text, pose: 1, icon: 7, rareEvent }
+  }
+
+  function behaviorMotion(route, time) {
+    const { from, to, start, arrival, end, behavior, targetId } = route
+    if (time < arrival) {
+      const progress = Math.max(0, Math.min(1, (time - start) / Math.max(1, arrival - start)))
+      return {
+        x: from.x + (to.x - from.x) * progress,
+        depth: from.depth + (to.depth - from.depth) * progress,
+        walking: true,
+        right: to.x >= from.x,
+        behavior,
+        behaviorMs: 0,
+        behaviorDuration: end - arrival,
+        targetId
+      }
+    }
+    const elapsed = time - arrival
+    return {
+      x: to.x,
+      depth: to.depth,
+      walking: false,
+      right: to.right !== undefined ? to.right : from.right,
+      behavior,
+      behaviorMs: elapsed,
+      behaviorDuration: Math.max(1, end - arrival),
+      targetId,
+      bubble: route.bubbleText,
+      partnerRole: route.partnerRole
+    }
+  }
+
+  function inheritGenes(parentA, parentB, random = Math.random) {
+    const cfg = data.genetics
+    const coatKeys = data.coats.map((_, idx) => idx)
+    const coatRoll = random()
+    const coat = coatRoll < cfg.coatParentChance ? parentA.coat
+      : coatRoll < cfg.coatParentChance * 2 ? parentB.coat
+      : coatKeys[Math.floor(random() * coatKeys.length)]
+
+    const traitPool = []
+    for (const parent of [parentA, parentB]) {
+      const traits = parent.traits || { primary: 'timid', secondary: null, recessive: 'brave' }
+      traitPool.push({ id: traits.primary, weight: 4 })
+      if (traits.secondary) traitPool.push({ id: traits.secondary, weight: 2 })
+      if (traits.recessive) traitPool.push({ id: traits.recessive, weight: 1.4 })
+    }
+    const primaryPick = pickWeighted(traitPool, random)
+    const primary = primaryPick ? primaryPick.id : parentA.traits.primary
+    const remainingPool = traitPool.filter(entry => entry.id !== primary)
+    let secondary = null
+    if (remainingPool.length && parentA.traits.primary !== parentB.traits.primary && random() < cfg.secondaryTraitChance) {
+      secondary = pickWeighted(remainingPool, random).id
+    }
+    const recessivePool = remainingPool.filter(entry => entry.id !== secondary)
+    const allTraitIds = Object.keys(data.traits)
+    const recessive = recessivePool.length
+      ? pickWeighted(recessivePool, random).id
+      : allTraitIds[Math.floor(random() * allTraitIds.length)]
+
+    const habitPool = new Set()
+    for (const parent of [parentA, parentB]) {
+      const genes = parent.behaviorGenes || {}
+      for (const id of (genes.habits || [])) habitPool.add(id)
+      for (const id of (parent.discovered || [])) {
+        if (data.behaviors[id] && data.behaviors[id].layer === 'trait') habitPool.add(id)
+      }
+    }
+    const habits = []
+    for (const id of habitPool) {
+      if (habits.length >= cfg.maxHabits) break
+      if (random() < cfg.habitInheritChance) habits.push(id)
+    }
+
+    const rareIds = Object.keys(data.behaviors).filter(id => data.behaviors[id].layer === 'rare')
+    const setA = new Set((parentA.behaviorGenes && parentA.behaviorGenes.rareAptitudes) || [])
+    const setB = new Set((parentB.behaviorGenes && parentB.behaviorGenes.rareAptitudes) || [])
+    for (const id of (parentA.discovered || [])) if (rareIds.includes(id)) setA.add(id)
+    for (const id of (parentB.discovered || [])) if (rareIds.includes(id)) setB.add(id)
+    const rareAptitudes = []
+    for (const id of rareIds) {
+      if (rareAptitudes.length >= cfg.maxRareAptitudes) break
+      const inA = setA.has(id)
+      const inB = setB.has(id)
+      if (inA && inB && random() < cfg.rareBothParentsChance) rareAptitudes.push(id)
+      else if ((inA || inB) && random() < cfg.rareSingleParentChance) rareAptitudes.push(id)
+    }
+    if (rareAptitudes.length < cfg.maxRareAptitudes && random() < cfg.rareMutationChance) {
+      const unseen = rareIds.filter(id => !rareAptitudes.includes(id))
+      if (unseen.length) rareAptitudes.push(unseen[Math.floor(random() * unseen.length)])
+    }
+
+    return {
+      coat,
+      gender: random() < 0.5 ? 'F' : 'M',
+      generation: Math.max(parentA.generation || 0, parentB.generation || 0) + 1,
+      parents: [parentA.id, parentB.id],
+      traits: { primary, secondary, recessive },
+      behaviorGenes: { habits, rareAptitudes }
+    }
+  }
+
+  function behaviorSummary(pet) {
+    const discovered = Array.isArray(pet.discovered) ? pet.discovered : []
+    const traitList = Object.values(data.behaviors).filter(def => def.layer === 'trait')
+    const rareList = Object.values(data.behaviors).filter(def => def.layer === 'rare')
+    return {
+      discoveredTraits: traitList.filter(def => discovered.includes(def.id)),
+      discoveredRare: rareList.filter(def => discovered.includes(def.id)),
+      totalRare: rareList.length,
+      rareList
+    }
+  }
+
+  return {
+    getModifiers,
+    traitMultiplier,
+    behaviorWeight,
+    advanceBehaviors,
+    triggerNibble,
+    triggerRare,
+    onFloorTap,
+    onRoomSwitch,
+    onPetInteract,
+    behaviorMotion,
+    inheritGenes,
+    behaviorSummary
+  }
+}
+
+if (typeof module !== 'undefined') module.exports = createBehaviorEngine

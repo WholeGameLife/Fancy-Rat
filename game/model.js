@@ -21,6 +21,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
         name: def.name,
         icon: def.icon,
         price: def.price,
+        sale: def.sale,
         attraction: def.attraction,
         durability: def.durability,
         bowl: def.bowl,
@@ -288,7 +289,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     const storageType = fromStorage ? baseType(fromStorage) : null
     const storageDef = storageType ? items[storageType] : null
     if (purchase) {
-      if (!purchaseDef) return false
+      if (!purchaseDef || !onSale(state, purchaseType)) return false
       if (purchaseDef.repeatable) {
         const existingProps = (state.floors[state.room] && state.floors[state.room].props) || {}
         if (purchase in existingProps || roomPropCount(state) >= data.sim.maxRoomProps || state.coins < purchaseDef.price) return false
@@ -2343,6 +2344,24 @@ function createModel(injectedData, injectedBehaviorFactory) {
     return 0
   }
 
+  function onSale(s, id) {
+    const item = items[id]
+    if (!item) return false
+    if (!item.sale) return true
+    const { start, end } = item.sale
+    const minute = s.clock.minute
+    return start < end ? minute >= start && minute < end : minute >= start || minute < end
+  }
+
+  // 必备容器要有实际落点才能使用。先验证空位，再随布局一起扣款。
+  function buyContainer(s, id, time) {
+    const item = items[id]
+    if (!item || !(item.bowl || item.litter) || !rooms[s.room].furniture.includes(id)) return false
+    const layout = layoutFor(s)
+    layout[id] = suggest(layout, id)
+    return commitLayout(s, layout, id, time)
+  }
+
   function buy(s, id) {
     const def = items[id]
     if (!def) return false
@@ -2353,7 +2372,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
 
   function payForItem(s, id) {
     const cost = price(s, id)
-    if (!cost || cost > s.coins) return false
+    if (!cost || cost > s.coins || !onSale(s, id)) return false
     s.coins -= cost
     s.owned[id] = 1
     return true
@@ -2371,7 +2390,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
   function buyToStorage(s, id) {
     const def = items[id]
     if (!def || def.bowl || def.litter || isCoreFurniture(id)) return false
-    if (s.coins < def.price) return false
+    if (s.coins < def.price || !onSale(s, id)) return false
     if (def.repeatable) {
       s.coins -= def.price
       if (!s.miscStock) s.miscStock = {}
@@ -2379,7 +2398,10 @@ function createModel(injectedData, injectedBehaviorFactory) {
       return true
     }
     if (id in s.owned) return false
-    if (!def.shared && !rooms[s.room].furniture.includes(id)) return false
+    if (!def.shared) {
+      const room = furnitureRoom(id)
+      if (room < 0 || room >= s.unlocked || (!def.sale && room !== s.room)) return false
+    }
     s.coins -= def.price
     s.owned[id] = 1
     if (!s.storedFurniture) s.storedFurniture = {}
@@ -2903,7 +2925,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     pieces, pieceView, decorNames, boundPosition, fits, suggest, layoutFor, commitLayout, bowlRoom, sharedRoom,
     snackIds, ingredientIds, dishIds, signatureDishIds,
     totalLoveInfo, syncLoveProgress, isKitchenUnlocked,
-    buySnack, buyIngredient, buyToStorage,
+    buySnack, buyIngredient, buyToStorage, buyContainer, onSale,
     furnitureRoom, isCoreFurniture, canStorePiece, storePiece,
     matchRecipe, cook, maxCraftable, batchCook,
     generateTastes, inheritTastes, tasteTitle, flavorClue, flavorHint, tasteSummary,

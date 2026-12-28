@@ -107,7 +107,7 @@
     }
   },
   "家具玩具": {
-    "fields": "id:s name:s category:s price:i? comfort:i? icon:i? tags:l chewRole:s shared:b? bowl:s? litter:b? repeatable:b? consumable:b? placeholderArt:b? attraction:i? durability:i? chewBonus.health:i? chewBonus.love:i? chewBonus.bond:i? chewBonus.giftReduce:i? playBonus.love:i? playBonus.health:i? playBonus.bond:i?",
+    "fields": "id:s name:s category:s price:i? comfort:i? icon:i? tags:l chewRole:s sale.start:i? sale.end:i? shared:b? bowl:s? litter:b? repeatable:b? consumable:b? placeholderArt:b? attraction:i? durability:i? chewBonus.health:i? chewBonus.love:i? chewBonus.bond:i? chewBonus.giftReduce:i? playBonus.love:i? playBonus.health:i? playBonus.bond:i?",
     "keys": [
       "sofa",
       "tree",
@@ -150,7 +150,7 @@
           "lamp",
           "pillow"
         ],
-        "fields": "id name category price comfort icon tags chewRole"
+        "fields": "id name category price comfort icon tags chewRole sale.start sale.end"
       },
       "家居/容器": {
         "keys": [

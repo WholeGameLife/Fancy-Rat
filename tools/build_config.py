@@ -393,6 +393,11 @@ def furniture(t):
         item.pop('id')
         item.update(row)
         require(item.get('price', 0) >= 0, f'{sources[key]} {key} 价格需非负')
+        if 'sale' in item:
+            sale = item['sale']
+            require(item['category'] == 'furniture' and item.get('price', 0) > 0 and
+                    0 <= sale.get('start', -1) < 1440 and 0 <= sale.get('end', -1) < 1440 and
+                    sale['start'] != sale['end'], f'{key} 限时家具须有售价和两个不同的起止分钟（0~1439）')
         if key in ('foodBowl', 'waterBowl'):
             require(item.get('bowl') == key[:-4], f'{sources[key]} {key} 请检查盆类型')
         if key not in ('sofa', 'stove', 'bed') and item['category'] != 'decor':

@@ -1486,6 +1486,10 @@ const GAME_DATA = {
         "explore"
       ],
       "chewRole": "immune",
+      "sale": {
+        "start": 720,
+        "end": 1080
+      },
       "placement": {
         "width": 116,
         "x": 84,
@@ -1675,6 +1679,10 @@ const GAME_DATA = {
         "explore"
       ],
       "chewRole": "immune",
+      "sale": {
+        "start": 360,
+        "end": 720
+      },
       "placement": {
         "width": 74,
         "x": 330,
@@ -1847,6 +1855,10 @@ const GAME_DATA = {
         "explore"
       ],
       "chewRole": "immune",
+      "sale": {
+        "start": 1080,
+        "end": 120
+      },
       "placement": {
         "width": 100,
         "x": 325,

@@ -36,7 +36,12 @@
       "chickenFreeze",
       "strawberryFreeze",
       "trufflePuff",
-      "cheesePlatter"
+      "cheesePlatter",
+      "cornPuff",
+      "carrotCrisp",
+      "tofuCube",
+      "blueberryFreeze",
+      "pumpkinTart"
     ],
     "sheet": "商店/零食"
   },
@@ -129,7 +134,17 @@
       "litterBox",
       "chewStick",
       "cardboardBox",
-      "ball"
+      "ball",
+      "shellChair",
+      "miniFridge",
+      "petBed",
+      "recordConsole",
+      "teaTrolley",
+      "playTent",
+      "chewWreath",
+      "woodCarrot",
+      "rattanBell",
+      "starFeltBall"
     ],
     "parts": {
       "家居/家具": {
@@ -148,7 +163,13 @@
           "nightstand",
           "bookcase",
           "lamp",
-          "pillow"
+          "pillow",
+          "shellChair",
+          "miniFridge",
+          "petBed",
+          "recordConsole",
+          "teaTrolley",
+          "playTent"
         ],
         "fields": "id name category price comfort icon tags chewRole sale.start sale.end"
       },
@@ -164,7 +185,11 @@
         "keys": [
           "chewStick",
           "cardboardBox",
-          "ball"
+          "ball",
+          "chewWreath",
+          "woodCarrot",
+          "rattanBell",
+          "starFeltBall"
         ],
         "fields": "id name category price icon tags chewRole shared repeatable consumable placeholderArt attraction durability chewBonus.health chewBonus.love chewBonus.bond chewBonus.giftReduce playBonus.love playBonus.health playBonus.bond"
       }
@@ -359,12 +384,38 @@
   "回忆事件": {
     "fields": "id:s title:s text:s pose:s album:s diary:b interval:i",
     "sheet": "养成/回忆事件",
-    "keys": ["welcome","resume","birth","growth","wish","favorite","taste","recipe","room","rare","social_groom","cuddle_pile","meal","party","friend","play_ball","manual"]
+    "keys": [
+      "welcome",
+      "resume",
+      "birth",
+      "growth",
+      "wish",
+      "favorite",
+      "taste",
+      "recipe",
+      "room",
+      "rare",
+      "social_groom",
+      "cuddle_pile",
+      "meal",
+      "party",
+      "friend",
+      "play_ball",
+      "manual"
+    ]
   },
   "心愿内容": {
     "fields": "id:s name:s text:s weight:n traits:l? bonusWeight:n specialText:s? initial:l?",
     "sheet": "养成/心愿内容",
-    "keys": ["pet","follow","snack","dish","clean","addFood","addWater"]
+    "keys": [
+      "pet",
+      "follow",
+      "snack",
+      "dish",
+      "clean",
+      "addFood",
+      "addWater"
+    ]
   },
   "照顾属性": {
     "fields": "key:s name:s icon:i color:s careThreshold:i alertLabel:s thought:s priority:i",
@@ -559,7 +610,12 @@
       "proteinBento",
       "goldenCheeseBake",
       "deluxeRatFeast",
-      "homeMix"
+      "homeMix",
+      "cornPuff",
+      "carrotCrisp",
+      "tofuCube",
+      "blueberryFreeze",
+      "pumpkinTart"
     ],
     "parts": {
       "美术/零食插图": {
@@ -573,7 +629,12 @@
           "chickenFreeze",
           "strawberryFreeze",
           "trufflePuff",
-          "cheesePlatter"
+          "cheesePlatter",
+          "cornPuff",
+          "carrotCrisp",
+          "tofuCube",
+          "blueberryFreeze",
+          "pumpkinTart"
         ]
       },
       "美术/食材插图": {
@@ -627,7 +688,7 @@
     "sheet": "美术/通用图标"
   },
   "家具摆放": {
-    "fields": "id:s name:s placement.crop:j? placement.width:i placement.x:i placement.depth:n placement.oldPos:j? views.side:j? views.sideWidth:i? views.back:j? cushions:j? views.backWidth:i?",
+    "fields": "id:s name:s placement.crop:j? placement.width:i placement.x:i placement.depth:n placement.oldPos:j? views.side:j? views.sideWidth:i? views.back:j? cushions:j? views.backWidth:i? placement.sheet:s?",
     "keys": [
       "sofa",
       "tree",
@@ -649,7 +710,17 @@
       "litterBox",
       "chewStick",
       "cardboardBox",
-      "ball"
+      "ball",
+      "shellChair",
+      "miniFridge",
+      "petBed",
+      "recordConsole",
+      "teaTrolley",
+      "playTent",
+      "chewWreath",
+      "woodCarrot",
+      "rattanBell",
+      "starFeltBall"
     ],
     "sheet": "美术/家具摆放"
   }

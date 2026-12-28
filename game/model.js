@@ -38,6 +38,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     }
     if (def.placement) {
       pieces[id] = {
+        sheet: def.placement.sheet,
         crop: def.placement.crop,
         width: def.placement.width,
         x: def.placement.x,
@@ -71,12 +72,12 @@ function createModel(injectedData, injectedBehaviorFactory) {
     const piece = pieces[type]
     const view = views[type]
     turn = Number.isInteger(turn) ? ((turn % 4) + 4) % 4 : 0
-    if (!view) return { width: piece.width, turn, angle: turn * Math.PI / 2 }
+    if (!view) return { sheet: piece.sheet, crop: piece.crop, width: piece.width, turn, angle: turn * Math.PI / 2 }
     if (turn === 1 || turn === 3) {
-      return { sheet: 'side', crop: view.side, width: view.sideWidth, flip: turn === 3, turn, angle: turn === 1 ? -Math.PI / 2 : Math.PI / 2 }
+      return { sheet: piece.sheet || 'side', crop: view.side, width: view.sideWidth, flip: turn === 3, turn, angle: turn === 1 ? -Math.PI / 2 : Math.PI / 2 }
     }
-    if (turn === 2) return { sheet: 'back', crop: view.back, width: view.backWidth || piece.width, turn, angle: Math.PI }
-    return { sheet: 'pieces', crop: piece.crop, width: piece.width, turn, angle: 0 }
+    if (turn === 2) return { sheet: piece.sheet || 'back', crop: view.back, width: view.backWidth || piece.width, turn, angle: Math.PI }
+    return { sheet: piece.sheet || 'pieces', crop: piece.crop, width: piece.width, turn, angle: 0 }
   }
 
   // 全家共用一个的道具（食盆、水盆、彩虹球），位置随确认的房间布局保存。
@@ -2365,7 +2366,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
   function buy(s, id) {
     const def = items[id]
     if (!def) return false
-    if (id !== 'ball' && !rooms[s.room].furniture.includes(id)) return false
+    if (def.category !== 'toy' && !rooms[s.room].furniture.includes(id)) return false
     if (def.shared && !(id in s.owned)) return false
     return payForItem(s, id)
   }

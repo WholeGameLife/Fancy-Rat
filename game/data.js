@@ -60,12 +60,12 @@ const GAME_DATA = {
       "halfSnack": {
         "coins": 10,
         "bond": 6,
-        "count": 5
+        "count": 8
       },
       "allSnack": {
         "coins": 25,
         "bond": 12,
-        "count": 10
+        "count": 15
       },
       "halfDish": {
         "coins": 10,
@@ -396,9 +396,13 @@ const GAME_DATA = {
       }
     ],
     "toyShopItems": [
+      "ball",
+      "rattanBell",
+      "starFeltBall",
       "chewStick",
       "cardboardBox",
-      "ball"
+      "woodCarrot",
+      "chewWreath"
     ],
     "foodPacks": [
       {
@@ -659,7 +663,7 @@ const GAME_DATA = {
     "play_ball": {
       "id": "play_ball",
       "title": "追着球跑",
-      "text": "{鼠鼠}把彩虹球推得滚来滚去。",
+      "text": "{鼠鼠}把{详情}推得滚来滚去。",
       "pose": "play_ball",
       "album": "首次",
       "diary": true,
@@ -894,6 +898,100 @@ const GAME_DATA = {
       "desc": "放地板全房清醒鼠围圈共享",
       "party": true,
       "noDislike": true
+    },
+    "cornPuff": {
+      "id": "cornPuff",
+      "tier": 1,
+      "name": "玉米脆脆圈",
+      "shortName": "玉米圈",
+      "price": 4,
+      "tags": [
+        "香脆",
+        "谷物"
+      ],
+      "food": 5,
+      "love": 5,
+      "bond": 2,
+      "health": 0,
+      "energy": 2,
+      "giftReduce": 0,
+      "desc": "烤出谷物香，精力+2"
+    },
+    "carrotCrisp": {
+      "id": "carrotCrisp",
+      "tier": 2,
+      "name": "胡萝卜脆片",
+      "shortName": "萝卜脆片",
+      "price": 7,
+      "tags": [
+        "香脆",
+        "清甜"
+      ],
+      "food": 5,
+      "love": 7,
+      "bond": 3,
+      "health": 1,
+      "energy": 3,
+      "giftReduce": 0,
+      "desc": "清甜爽口，健康+1、精力+3"
+    },
+    "tofuCube": {
+      "id": "tofuCube",
+      "tier": 3,
+      "name": "芝麻豆腐丁",
+      "shortName": "豆腐丁",
+      "price": 10,
+      "tags": [
+        "软嫩",
+        "豆香"
+      ],
+      "food": 7,
+      "love": 9,
+      "bond": 4,
+      "health": 3,
+      "energy": 3,
+      "giftReduce": 0,
+      "desc": "细嫩豆香，健康+3、精力+3"
+    },
+    "blueberryFreeze": {
+      "id": "blueberryFreeze",
+      "tier": 4,
+      "name": "蓝莓冻干粒",
+      "shortName": "蓝莓冻干",
+      "price": 15,
+      "tags": [
+        "香脆",
+        "果香"
+      ],
+      "food": 6,
+      "love": 13,
+      "bond": 6,
+      "health": 2,
+      "energy": 4,
+      "giftReduce": 0,
+      "desc": "健康+2、精力+4，45秒内稀有权重×1.4",
+      "rareBoost": {
+        "mult": 1.4,
+        "seconds": 45
+      }
+    },
+    "pumpkinTart": {
+      "id": "pumpkinTart",
+      "tier": 5,
+      "name": "南瓜奶油塔",
+      "shortName": "南瓜塔",
+      "price": 22,
+      "tags": [
+        "软糯",
+        "奶甜"
+      ],
+      "food": 9,
+      "love": 17,
+      "bond": 9,
+      "health": 4,
+      "energy": 8,
+      "giftReduce": 8,
+      "desc": "健康+4、精力+8、产便等待缩短8秒"
     }
   },
   "ingredients": {
@@ -1252,6 +1350,8 @@ const GAME_DATA = {
         "sofa",
         "plant",
         "tea",
+        "shellChair",
+        "recordConsole",
         "foodBowl",
         "waterBowl",
         "litterBox"
@@ -1276,6 +1376,8 @@ const GAME_DATA = {
         "stove",
         "apple",
         "flowers",
+        "miniFridge",
+        "teaTrolley",
         "foodBowl",
         "waterBowl",
         "litterBox"
@@ -1300,6 +1402,8 @@ const GAME_DATA = {
         "bed",
         "lamp",
         "pillow",
+        "petBed",
+        "playTent",
         "foodBowl",
         "waterBowl",
         "litterBox"
@@ -2061,6 +2165,393 @@ const GAME_DATA = {
         "x": 195,
         "depth": 0.76
       }
+    },
+    "shellChair": {
+      "name": "珊瑚贝壳椅",
+      "category": "furniture",
+      "price": 28,
+      "comfort": 3,
+      "tags": [
+        "cover",
+        "rest"
+      ],
+      "chewRole": "immune",
+      "placement": {
+        "crop": [
+          42,
+          67,
+          335,
+          312
+        ],
+        "width": 115,
+        "x": 298,
+        "depth": 0.42,
+        "sheet": "nook"
+      },
+      "views": {
+        "side": [
+          477,
+          61,
+          290,
+          320
+        ],
+        "sideWidth": 97,
+        "back": [
+          875,
+          63,
+          329,
+          312
+        ],
+        "backWidth": 113
+      },
+      "cushions": [
+        [
+          0,
+          39
+        ],
+        [
+          -22,
+          40
+        ],
+        null,
+        [
+          22,
+          40
+        ]
+      ]
+    },
+    "miniFridge": {
+      "name": "薄荷小冰箱",
+      "category": "furniture",
+      "price": 26,
+      "comfort": 2,
+      "tags": [
+        "cover",
+        "explore"
+      ],
+      "chewRole": "immune",
+      "placement": {
+        "crop": [
+          95,
+          455,
+          230,
+          359
+        ],
+        "width": 77,
+        "x": 330,
+        "depth": 0.18,
+        "sheet": "nook"
+      },
+      "views": {
+        "side": [
+          500,
+          457,
+          240,
+          357
+        ],
+        "sideWidth": 81,
+        "back": [
+          927,
+          457,
+          232,
+          357
+        ],
+        "backWidth": 78
+      }
+    },
+    "petBed": {
+      "name": "月牙藤篮床",
+      "category": "furniture",
+      "price": 24,
+      "comfort": 3,
+      "tags": [
+        "rest",
+        "explore"
+      ],
+      "chewRole": "immune",
+      "placement": {
+        "crop": [
+          40,
+          939,
+          339,
+          226
+        ],
+        "width": 110,
+        "x": 255,
+        "depth": 0.45,
+        "sheet": "nook"
+      },
+      "views": {
+        "side": [
+          473,
+          945,
+          302,
+          218
+        ],
+        "sideWidth": 102,
+        "back": [
+          869,
+          945,
+          343,
+          216
+        ],
+        "backWidth": 116
+      },
+      "cushions": [
+        [
+          0,
+          37
+        ],
+        [
+          -7,
+          37
+        ],
+        null,
+        [
+          7,
+          37
+        ]
+      ]
+    },
+    "recordConsole": {
+      "name": "黑胶唱片柜",
+      "category": "furniture",
+      "price": 22,
+      "comfort": 2,
+      "tags": [
+        "explore"
+      ],
+      "chewRole": "immune",
+      "placement": {
+        "crop": [
+          48,
+          56,
+          356,
+          331
+        ],
+        "width": 96,
+        "x": 80,
+        "depth": 0.44,
+        "sheet": "cottage"
+      },
+      "views": {
+        "side": [
+          504,
+          59,
+          242,
+          326
+        ],
+        "sideWidth": 66,
+        "back": [
+          851,
+          56,
+          347,
+          331
+        ],
+        "backWidth": 94
+      }
+    },
+    "teaTrolley": {
+      "name": "暖阳点心车",
+      "category": "furniture",
+      "price": 18,
+      "comfort": 2,
+      "tags": [
+        "explore"
+      ],
+      "chewRole": "immune",
+      "placement": {
+        "crop": [
+          56,
+          447,
+          339,
+          344
+        ],
+        "width": 85,
+        "x": 125,
+        "depth": 0.47,
+        "sheet": "cottage"
+      },
+      "views": {
+        "side": [
+          520,
+          446,
+          203,
+          348
+        ],
+        "sideWidth": 50,
+        "back": [
+          854,
+          448,
+          332,
+          341
+        ],
+        "backWidth": 84
+      }
+    },
+    "playTent": {
+      "name": "星光小帐篷",
+      "category": "furniture",
+      "price": 32,
+      "comfort": 4,
+      "tags": [
+        "cover",
+        "rest"
+      ],
+      "chewRole": "immune",
+      "placement": {
+        "crop": [
+          46,
+          843,
+          357,
+          368
+        ],
+        "width": 116,
+        "x": 122,
+        "depth": 0.56,
+        "sheet": "cottage"
+      },
+      "views": {
+        "side": [
+          477,
+          843,
+          300,
+          367
+        ],
+        "sideWidth": 98,
+        "back": [
+          840,
+          843,
+          362,
+          367
+        ],
+        "backWidth": 118
+      },
+      "cushions": [
+        [
+          0,
+          16
+        ],
+        null,
+        null,
+        null
+      ]
+    },
+    "chewWreath": {
+      "name": "麦穗磨牙环",
+      "category": "chew",
+      "price": 7,
+      "tags": [
+        "chew"
+      ],
+      "chewRole": "decoy",
+      "repeatable": true,
+      "consumable": true,
+      "attraction": 22,
+      "durability": 12,
+      "chewBonus": {
+        "health": 3,
+        "love": 5,
+        "bond": 3,
+        "giftReduce": 6
+      },
+      "placement": {
+        "crop": [
+          865,
+          450,
+          331,
+          327
+        ],
+        "width": 46,
+        "x": 94,
+        "depth": 0.72,
+        "sheet": "treats"
+      }
+    },
+    "woodCarrot": {
+      "name": "木刻小萝卜",
+      "category": "chew",
+      "price": 5,
+      "tags": [
+        "chew"
+      ],
+      "chewRole": "decoy",
+      "repeatable": true,
+      "consumable": true,
+      "attraction": 28,
+      "durability": 9,
+      "chewBonus": {
+        "health": 2,
+        "love": 4,
+        "bond": 3,
+        "giftReduce": 4
+      },
+      "placement": {
+        "crop": [
+          67,
+          882,
+          299,
+          304
+        ],
+        "width": 42,
+        "x": 286,
+        "depth": 0.72,
+        "sheet": "treats"
+      }
+    },
+    "rattanBell": {
+      "name": "藤编铃铛球",
+      "category": "toy",
+      "price": 20,
+      "tags": [
+        "toy"
+      ],
+      "chewRole": "immune",
+      "shared": true,
+      "playBonus": {
+        "love": 7,
+        "health": 2,
+        "bond": 4
+      },
+      "placement": {
+        "crop": [
+          457,
+          875,
+          320,
+          315
+        ],
+        "width": 42,
+        "x": 142,
+        "depth": 0.72,
+        "sheet": "treats"
+      }
+    },
+    "starFeltBall": {
+      "name": "星星毛毡球",
+      "category": "toy",
+      "price": 22,
+      "tags": [
+        "toy"
+      ],
+      "chewRole": "immune",
+      "shared": true,
+      "playBonus": {
+        "love": 6,
+        "health": 4,
+        "bond": 4
+      },
+      "placement": {
+        "crop": [
+          865,
+          876,
+          320,
+          313
+        ],
+        "width": 46,
+        "x": 242,
+        "depth": 0.72,
+        "sheet": "treats"
+      }
     }
   },
   "coats": [
@@ -2537,18 +3028,18 @@ const GAME_DATA = {
       "cooldown": 26,
       "duration": 4000,
       "energyRate": -0.5,
-      "hint": "啃磨牙棒或纸箱窝解压，回健康、涨好感并加速产便"
+      "hint": "啃咬磨牙玩具解压，回健康、涨好感并加速产便"
     },
     "play_ball": {
       "id": "play_ball",
-      "name": "玩彩虹球",
+      "name": "推球玩耍",
       "layer": "trait",
       "priority": 46,
       "baseWeight": 1.05,
       "cooldown": 26,
       "duration": 8000,
       "energyRate": -0.85,
-      "hint": "围着彩虹球开心玩耍，涨好感、回健康并提升羁绊",
+      "hint": "追着小球玩耍，涨好感、回健康并提升羁绊",
       "durationRange": [
         6000,
         10000
@@ -2852,6 +3343,21 @@ const GAME_DATA = {
         "path": "litter.png",
         "width": 1600,
         "height": 960
+      },
+      "nook": {
+        "path": "nook.png",
+        "width": 1248,
+        "height": 1248
+      },
+      "cottage": {
+        "path": "cottage.png",
+        "width": 1248,
+        "height": 1248
+      },
+      "treats": {
+        "path": "treats.png",
+        "width": 1248,
+        "height": 1248
       }
     },
     "frames": {
@@ -5091,7 +5597,7 @@ const GAME_DATA = {
         "ms": 300,
         "mode": "loop",
         "height": 0.645669291,
-        "name": "玩彩虹球",
+        "name": "推球玩耍",
         "code": "A13",
         "rank": "已有"
       },
@@ -5520,7 +6026,53 @@ const GAME_DATA = {
         ]
       }
     ],
-    "food": {}
+    "food": {
+      "cornPuff": {
+        "sheet": "treats",
+        "crop": [
+          0,
+          0,
+          416,
+          416
+        ]
+      },
+      "carrotCrisp": {
+        "sheet": "treats",
+        "crop": [
+          416,
+          0,
+          416,
+          416
+        ]
+      },
+      "tofuCube": {
+        "sheet": "treats",
+        "crop": [
+          832,
+          0,
+          416,
+          416
+        ]
+      },
+      "blueberryFreeze": {
+        "sheet": "treats",
+        "crop": [
+          0,
+          416,
+          416,
+          416
+        ]
+      },
+      "pumpkinTart": {
+        "sheet": "treats",
+        "crop": [
+          416,
+          416,
+          416,
+          416
+        ]
+      }
+    }
   }
 }
 

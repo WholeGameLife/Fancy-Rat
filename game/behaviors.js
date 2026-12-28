@@ -899,7 +899,7 @@ function createBehaviorEngine(data, helpers) {
         targetId,
         targetPos: pos,
         random,
-        bubbleText: '彩虹球好好玩！'
+        bubbleText: data.furniture[targetId].name + '好好玩！'
       })
       return result.discovery
     }
@@ -950,8 +950,8 @@ function createBehaviorEngine(data, helpers) {
       const remaining = helpers.consumeDurability(state, route.targetId, route.room, time)
       if (remaining === 0) event = { kind: 'prop_used', id: route.targetId, typeId }
     } else if (route.behavior === 'play_ball' && route.targetId) {
-      helpers.remember(state, 'play_ball', [pet])
       const def = data.furniture[helpers.baseType(route.targetId)]
+      helpers.remember(state, 'play_ball', [pet], { detail: def.name })
       const bonus = def && def.playBonus
       if (bonus) {
         pet.love = helpers.clamp(pet.love + (bonus.love || 0))

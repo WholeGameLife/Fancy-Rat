@@ -190,7 +190,8 @@ def parameters(t):
 def economy(t, params):
     tabs = t['商店页签']
     toys = [item for tab in tabs for item in tab.pop('toys', [])]
-    require(sorted(toys) == ['ball', 'cardboardBox', 'chewStick'], '商店页签 玩具列表需含三件玩具')
+    require(sorted(toys) == sorted(SCHEMA['家具玩具']['parts']['家居/玩具']['keys']),
+            '商店页签 请列出家居中的全部玩具，每件一次')
     levels = t['容器升级']
     for key in ('bowl', 'litter', 'seats'):
         sheet = '厕所升级' if key == 'litter' else '食水盆升级'
@@ -219,8 +220,8 @@ def food_tables(t):
             require(row.get('price', 0) >= 0, f"{name} {row['id']} 价格需非负")
     tiers = t['零食解锁']
     ascending(tiers, 'loveRequired', '零食解锁', True)
-    require(sorted(x['tier'] for x in t['零食']) == [x['tier'] for x in tiers for _ in range(2)],
-            '零食 当前商店每档显示两款，调整档位时需成对调换')
+    require(sorted(x['tier'] for x in t['零食']) == [x['tier'] for x in tiers for _ in range(3)],
+            '零食 当前商店每档显示三款，调整档位时需成对调换')
     ingredients = by_id(t['食材'])
     dishes = by_id(t['料理配方'])
     recipes = set()
@@ -376,7 +377,7 @@ def artwork(t):
     return dict(assets=assets, frames=frames, clips=clips, icons=icons, food=foods)
 
 
-def furniture(t):
+def furniture(t, assets):
     sources = source_files('家具玩具')
     items = by_id(t['家具玩具'])
     for room, first in zip(t['房间解锁'], ['sofa', 'stove', 'bed']):
@@ -405,6 +406,10 @@ def furniture(t):
         if item.get('consumable'):
             require(item.get('durability', 0) > 0, f'{sources[key]} {key} 缺少使用次数')
         pos = item['placement']
+        if 'sheet' in pos:
+            asset = assets.get(pos['sheet'])
+            require(asset and asset['width'] == asset['height'] == 1248 and pos.get('crop'),
+                    f'家具摆放 {key} 请启用 1248×1248 基准的独立图集并填写正面裁切')
         if not pos.get('crop') and key not in ('foodBowl', 'waterBowl', 'litterBox', 'chewStick', 'cardboardBox'):
             require('icon' in item, f'{sources[key]} {key} 缺少正面裁切或图标')
         require(0 < pos['width'] <= 390 and 0 <= pos['x'] <= 390 and 0 <= pos['depth'] <= 1, f'家具摆放 {key} 坐标错误')
@@ -477,7 +482,7 @@ def compile_data(t):
                 wishes=by_id(t['心愿内容']), memories=by_id(t['回忆事件']),
                 snackTiers=t['零食解锁'], snacks=by_id(t['零食']), ingredients=by_id(t['食材']),
                 dishes=by_id(t['料理配方']), appetiteArchetypes=by_id(t['食性概率']),
-                rooms=t['房间解锁'], furniture=furniture(t), coats=t['毛色'], traits=traits,
+                rooms=t['房间解锁'], furniture=furniture(t, art['assets']), coats=t['毛色'], traits=traits,
                 starters=t['创始鼠'], behaviors=actions, genetics=genes, art=art)
 
 

@@ -204,12 +204,13 @@ function createGame(ctx, images, model, raw, save) {
     rect(x, y, w, h, r, color, outline, 1.1)
   }
 
-  function label(text, x, y, size = 15, color = ink, align = 'center', bold = true) {
+  function label(text, x, y, size = 15, color = ink, align = 'center', bold = true, maxWidth) {
     ctx.fillStyle = color
     ctx.font = (bold ? '600 ' : '') + size + 'px "Nunito", "Microsoft YaHei", sans-serif'
     ctx.textAlign = align
     ctx.textBaseline = 'middle'
-    ctx.fillText(String(text), x, y)
+    if (maxWidth) ctx.fillText(String(text), x, y, maxWidth)
+    else ctx.fillText(String(text), x, y)
   }
 
   function line(points, color, width) {
@@ -254,30 +255,25 @@ function createGame(ctx, images, model, raw, save) {
     ctx.drawImage(sheet, sx * scale, sy * scale, sw * scale, sh * scale, x, y, w, h)
   }
 
-  function drawFeedDockIcon(x, y, size) {
+  function drawBookIcon(x, y) {
     ctx.save()
     ctx.translate(x, y)
-    const s = size / 36
-    ctx.scale(s, s)
-    oval(0, 6, 14, 7, '#efa989')
-    rect(-12, 0, 24, 9, 5, '#efa989', outline, 1.3)
-    oval(0, 1, 13, 5.5, '#fff4df')
-    oval(-4, -2, 4, 3.2, '#f3c164')
-    oval(4, -3, 3.8, 3, '#e87e74')
-    oval(0, -5, 3.6, 2.8, '#f7dd97')
+    ctx.rotate(-0.12)
+    rect(-12, -11, 24, 26, 4, '#fff4d9', outline)
+    rect(-12, -14, 24, 26, 4, '#e9a28c', outline)
+    line([[-7, -13], [-7, 11]], '#fff0d5', 1.5)
+    rect(-3, -8, 11, 9, 2, paper, '#ba8270', 0.8)
+    line([[0, -4], [5, -4]], '#bd8c76', 1)
+    polygon([[2, 13], [2, 18], [4, 16], [6, 18], [6, 13]], '#83ab8c', '#72876c', 0.8)
     ctx.restore()
   }
 
-  function drawCrateDockIcon(x, y, size) {
-    ctx.save()
-    ctx.translate(x, y)
-    const s = size / 36
-    ctx.scale(s, s)
-    rect(-13, -9, 26, 20, 5, '#e2be92', outline, 1.4)
-    rect(-14, -12, 28, 6, 3, '#efd2aa', outline, 1.3)
-    line([[-12, 1], [12, 1]], '#b68a63', 1.3)
-    rect(-4, -3, 8, 5, 2, '#fff5df', outline, 1.1)
-    ctx.restore()
+  function drawCrateDockIcon(x, y) {
+    rect(x - 14, y - 8, 28, 21, 4, '#e4bc90', outline)
+    line([[x - 13, y + 6], [x + 13, y + 6]], '#c39168', 1)
+    rect(x - 16, y - 13, 32, 8, 3, '#f4d6ad', outline)
+    rect(x - 5, y - 3, 10, 6, 2, '#fff5df', outline, 1)
+    line([[x - 2, y], [x + 2, y]], outline, 1)
   }
 
   function drawSnackArt(id, x, y, size) {
@@ -511,80 +507,97 @@ function createGame(ctx, images, model, raw, save) {
     return info.shortLabel || '自由活动'
   }
 
+  function badge(x, y, count) {
+    const r = count ? 10 : 5
+    oval(x, y, r + 1.5, r + 1.5, paper)
+    oval(x, y, r, r, '#ca6152')
+    if (count) label(count, x, y + 0.5, count > 9 ? 10 : 12, 'white')
+  }
+
+  function timeIcon(x, y, period) {
+    if (period === 'night' || period === 'lateNight') {
+      oval(x, y, 9, 9, '#897f98')
+      oval(x, y, 8, 8, '#ffe199')
+      oval(x + 4, y - 3, 7, 7, paper)
+      oval(x + 6, y - 4, 1.8, 1.8, '#e3ac53')
+      return
+    }
+    for (let i = 0; i < 8; i++) {
+      const dx = Math.cos(i * Math.PI / 4)
+      const dy = Math.sin(i * Math.PI / 4)
+      line([[x + 8 * dx, y + 8 * dy], [x + 10 * dx, y + 10 * dy]], '#d6954d', 1.6)
+    }
+    oval(x, y, 6, 6, '#d6954d')
+    oval(x, y, 5, 5, period === 'dusk' ? '#ffb087' : '#ffdc82')
+  }
+
   function header(timeInfo) {
     const pet = current()
-    const mid = top + 26
+    const mid = top + 29
     const count = state.rats.filter(needsAttention).length
-    raised(12, top, 366, 52, 26, '#fff9eef7')
-    portrait(pet.coat, 39, mid, 20)
-    label(pet.name, 67, mid - 8, 15, ink, 'left')
-    const petRoomIdx = model.petRoom(state, pet)
-    const subText = petRoomIdx === state.room
-      ? status(pet)
-      : ('在' + rooms[petRoomIdx].name + (needsAttention(pet) ? '·' + status(pet) : ''))
-    label(subText, 67, mid + 10, 11.5, needsAttention(pet) ? '#af4434' : '#547258', 'left', false)
-    if (count) {
-      oval(55, mid - 15, 9, 9, '#c65e4e')
-      label(count, 55, mid - 14, 12, 'white')
-    }
-    zone(12, top, 118, 52, openRoster)
+    raised(12, top, 366, 58, 27)
+    for (const x of [139, 257]) line([[x, mid - 15], [x, mid + 15]], '#e6d3bd', 1.2)
+    portrait(pet.coat, 43, mid, 23)
+    label(pet.name, 74, mid - 9, 16, ink, 'left', true, 60)
+    const room = model.petRoom(state, pet)
+    const alert = needsAttention(pet)
+    const subText = room === state.room ? status(pet) : '在' + rooms[room].name + (alert ? '·' + status(pet) : '')
+    label(subText, 74, mid + 12, 12, alert ? '#af4434' : '#527255', 'left', false, 60)
+    if (count) badge(60, mid - 17, count)
+    zone(12, top, 127, 58, openRoster)
 
-    rect(132, mid - 18, 110, 36, 18, '#f7dfcd')
-    label(rooms[state.room].name, 187, mid, 16)
+    timeIcon(169, mid - 9, timeInfo.period)
+    label(timeInfo.formatted, 211, mid - 9, 17)
+    label('第' + timeInfo.day + '天 · ' + timeInfo.periodTag, 198, mid + 12, 11.5, '#806758', 'center', false, 108)
+
+    icon(6, 278, mid - 2, 39)
+    label(state.coins, 312, mid, 16, '#81562f', 'center', true, 40)
+    zone(257, top, 77, 58, () => { modal = 'shop' })
+    oval(353, mid, 15, 15, '#f2e5d5')
+    label('?', 353, mid + 1, 17, '#806758')
+    zone(334, top, 44, 58, () => { modal = 'info'; messageEnd = 0 })
+    roomSign()
+  }
+
+  function roomSign() {
+    const y = top + 88
+    for (const x of [119, 271]) rect(x - 3, y - 33, 6, 19, 3, '#cfaa87', outline, 1)
+    raised(87, y - 19, 216, 38, 15, '#f9dfbc')
     for (const dir of [-1, 1]) {
-      const x = 187 + dir * 41
-      line([[x - dir * 2, mid - 5], [x + dir * 3, mid], [x - dir * 2, mid + 5]], ink, 1.8)
-      zone(x - 17, top, 34, 52, () => switchRoom((state.room + dir + rooms.length) % rooms.length))
+      const x = 157 + dir * 50
+      line([[x - dir * 2, y - 5], [x + dir * 3, y], [x - dir * 2, y + 5]], '#815d44', 2)
+      zone(x - 20, y - 22, 40, 44, () => switchRoom((state.room + dir + rooms.length) % rooms.length))
     }
-    zone(164, top, 46, 52, () => { modal = 'rooms' })
+    icon(4, 140, y, 29)
+    label(rooms[state.room].name, 170, y, 15, '#704e37')
+    zone(127, y - 22, 60, 44, () => { modal = 'rooms' })
+    line([[227, y - 10], [227, y + 10]], '#d5ac88', 1.3)
+    ctx.save()
+    ctx.translate(246, y)
+    ctx.rotate(0.68)
+    rect(-3, -10, 6, 15, 1.5, '#eda78c', '#946451', 1)
+    line([[-2, -6], [2, -6]], paper, 1.3)
+    polygon([[-3, 5], [3, 5], [0, 10]], paper, '#946451', 1)
+    ctx.restore()
+    label('布置', 274, y, 13.5, '#775642')
+    zone(227, y - 22, 76, 44, () => arrange())
+  }
 
-    icon(6, 265, mid - 2, 34)
-    label(state.coins, 302, mid, String(state.coins).length > 4 ? 12 : 15)
-    zone(248, top, 86, 52, () => { modal = 'shop' })
+  function openJournal() {
+    modal = 'journal'
+    bookFilter = 0
+    bookStars = false
+    bookTab = state.journal.entries[0] && !state.journal.entries[0].photo ? 'diary' : 'album'
+    resetBookPage()
+    state.journal.unread = false
+    messageEnd = 0
+  }
 
-    oval(352, mid, 14, 14, '#f2e5d5')
-    label('?', 352, mid + 1, 14, ink)
-    zone(336, top, 42, 52, () => { modal = 'info'; messageEnd = 0 })
-
-    const clockY = top + 66
-    const clockText = '第' + timeInfo.day + '天 ' + timeInfo.formatted + ' · ' + timeInfo.periodTag
-    const clockW = Math.min(200, clockText.length * 8.5 + 26)
-    rect(195 - clockW / 2, clockY - 11, clockW, 22, 11, '#fff9eed9', '#b89f8f88', 1)
-    label(clockText, 195, clockY + 0.5, 11, '#6f584d')
-
-    const bookY = top + 73
-    raised(289, bookY - 15, 87, 30, 15, '#fff5dd')
-    rect(300, bookY - 9, 16, 18, 3, '#df9e85', '#966958')
-    line([[304, bookY - 8], [304, bookY + 8]], '#fff0d5', 1.4)
-    rect(307, bookY - 5, 6, 5, 1, paper)
-    label('回忆录', 345, bookY, 13, '#754e3e')
-    if (state.journal.unread) oval(370, bookY - 11, 4.5, 4.5, '#cf5746')
-    zone(285, top + 54, 95, 40, () => {
-      feedTray = null
-      modal = 'journal'
-      bookFilter = 0
-      bookStars = false
-      bookTab = state.journal.entries[0] && !state.journal.entries[0].photo ? 'diary' : 'album'
-      resetBookPage()
-      state.journal.unread = false
-      messageEnd = 0
-    })
-
-    const pending = state.rats.filter(rat => !rat.wish.remaining).length
-    raised(14, top + 58, 87, 30, 15, pending ? '#fff1e4' : '#fff9eee6')
-    icon(7, 32, top + 73, 24)
-    label('心愿', 57, top + 73, 13, '#854c45')
-    if (pending) {
-      oval(84, top + 73, 10, 10, '#c65e4e')
-      label(pending, 84, top + 73, 12, 'white')
-    } else label('›', 83, top + 73, 17)
-    zone(10, top + 54, 95, 40, () => {
-      const first = state.rats.findIndex(rat => !rat.wish.remaining)
-      wishIndex = pet.wish.remaining && first >= 0 ? first : state.active
-      feedTray = null
-      modal = 'wishes'
-      messageEnd = 0
-    })
+  function openWishes() {
+    const first = state.rats.findIndex(rat => !rat.wish.remaining)
+    wishIndex = current().wish.remaining && first >= 0 ? first : state.active
+    modal = 'wishes'
+    messageEnd = 0
   }
 
   function wishLine(pet) {
@@ -712,33 +725,38 @@ function createGame(ctx, images, model, raw, save) {
 
 
   function controls() {
-    const mid = height - bottom - 28
     if (feedTray) return drawFeedTray()
-    raised(17, mid - 25, 356, 50, 25)
-    for (const divX of [106, 195, 284]) {
-      line([[divX, mid - 13], [divX, mid + 13]], '#e4cdb8', 1.2)
+    const y = dock + 14
+    raised(12, y, 366, 70, 25)
+    const pending = state.rats.filter(rat => !rat.wish.remaining).length
+    icon(7, 51, y + 24, 41)
+    if (pending) badge(67, y + 13, pending)
+    drawBookIcon(119, y + 24)
+    if (state.journal.unread) badge(134, y + 11)
+    icon(5, 271, y + 24, 38)
+    drawCrateDockIcon(339, y + 24)
+    if (warehouseBadge) badge(354, y + 11)
+
+    // 投喂居中，图标上提，文字与两侧入口对齐。
+    oval(195, y + 14, 31, 31, outline)
+    oval(195, y + 14, 30, 30, paper)
+    rect(162, y + 1, 66, 45, 0, paper)
+    oval(195, y + 14, 26, 26, '#fbdba2')
+    drawBowl('food', 195, y + 27, 37, 0, true)
+    label('投喂', 195, y + 54, 14.5, '#87522a')
+    zone(153, y - 17, 84, 87, () => openFeedTray())
+    for (const [x, title, action] of [
+      [51, '心愿', openWishes], [119, '回忆录', openJournal],
+      [271, '商店', () => { modal = 'shop' }],
+      [339, '仓库', () => {
+        warehouseBadge = false
+        warehousePage = 0
+        modal = 'warehouse'
+      }]
+    ]) {
+      label(title, x, y + 54, 13)
+      zone(x - 34, y, 68, 70, action)
     }
-    icon(5, 42, mid - 1, 32)
-    label('商店', 76, mid + 1, 13.5)
-    zone(17, mid - 25, 89, 50, () => { modal = 'shop'; feedTray = null })
-
-    drawFeedDockIcon(130, mid - 1, 30)
-    label('投喂', 164, mid + 1, 13.5)
-    zone(106, mid - 25, 89, 50, () => openFeedTray('snack'))
-
-    drawCrateDockIcon(219, mid - 1, 28)
-    label('仓库', 253, mid + 1, 13.5)
-    if (warehouseBadge) oval(274, mid - 14, 4.5, 4.5, '#d76254')
-    zone(195, mid - 25, 89, 50, () => {
-      warehouseBadge = false
-      warehousePage = 0
-      modal = 'warehouse'
-      feedTray = null
-    })
-
-    icon(4, 308, mid - 1, 30)
-    label('布置', 342, mid + 1, 13.5)
-    zone(284, mid - 25, 89, 50, () => { feedTray = null; arrange() })
   }
 
   function ownedFeedIds(tab) {
@@ -760,43 +778,27 @@ function createGame(ctx, images, model, raw, save) {
   function drawFeedTray() {
     const trayH = 148
     const ty = height - bottom - trayH
-    raised(12, ty, 366, trayH, 20, '#fff9eef7')
+    raised(12, ty, 366, trayH, 22)
     zone(12, ty, 366, trayH, () => {})
     const tabs = [
-      { key: 'snack', name: '零食（逗鼠解馋）' },
-      { key: 'dish', name: '食物（正餐喂食）' }
+      { key: 'snack', name: '零食' },
+      { key: 'dish', name: '手作食物' }
     ]
-    tabs.forEach((entry, idx) => {
-      const tx = 22 + idx * 148
-      const active = feedTray.tab === entry.key
-      rect(tx, ty + 9, 142, 26, 13, active ? '#dce9d5' : '#f5ede4', active ? '#78966f' : '#d6bdb0', 1.1)
-      label(entry.name, tx + 71, ty + 22, 11.5, active ? '#3c5a3e' : ink)
-      zone(tx, ty + 6, 142, 32, () => openFeedTray(entry.key))
-    })
-    raised(334, ty + 9, 32, 26, 13, '#efcec4')
-    for (const d of [-1, 1]) line([[345, ty + 22 - 4 * d], [355, ty + 22 + 4 * d]], ink, 1.6)
-    zone(328, ty + 4, 44, 34, () => { feedTray = null })
+    panelTabs(26, ty + 10, 294, tabs, feedTray.tab, key => openFeedTray(key))
+    closeButton(350, ty + 25, () => { feedTray = null })
 
     const ids = ownedFeedIds(feedTray.tab)
     if (!ids.length) {
-      label(feedTray.tab === 'snack' ? '仓库里还没有零食哦' : '仓库里还没有手作食物哦', 142, ty + 78, 13.5, '#7a6357')
-      button(244, ty + 60, 118, feedTray.tab === 'snack' ? '去买零食' : '去厨房做菜', () => {
-        if (feedTray.tab === 'snack') {
-          feedTray = null
-          shopCategory = 'food'
-          shopFoodSub = 'snack'
-          modal = 'shop'
-        } else if (model.isKitchenUnlocked(state)) {
-          feedTray = null
-          if (state.room !== 1) switchRoom(1)
-          openStove()
-        } else {
-          feedTray = null
-          targetRoom = 1
-          modal = 'unlock'
-        }
+      const snack = feedTray.tab === 'snack'
+      icon(snack ? 12 : 0, 55, ty + 92, 49)
+      label(snack ? '还没有零食' : '还没有手作食物', 90, ty + 81, 15, ink, 'left')
+      label(snack ? '给鼠鼠挑点小零嘴吧' : '去厨房做一份正餐吧', 90, ty + 105, 12, '#856c5e', 'left', false)
+      const action = snack ? '去买零食' : model.isKitchenUnlocked(state) ? '去做菜' : '解锁厨房'
+      button(239, ty + 74, 118, action, () => {
+        feedTray = null
+        if (snack) warehouseShop('food', 'snack')
+        else warehouseKitchen()
       })
-      label('也可点底部「仓库」一键挑选食物或零食来投喂', 195, ty + 124, 11, '#856c5e', 'center', false)
       return
     }
     if (!feedTray.itemId || !ids.includes(feedTray.itemId)) feedTray.itemId = ids[0]
@@ -815,7 +817,7 @@ function createGame(ctx, images, model, raw, save) {
     }
     visible.forEach((id, i) => {
       const cx = startX + i * (cardW + gap)
-      const cy = ty + 42
+      const cy = ty + 48
       const selected = feedTray.itemId === id
       const item = feedTray.tab === 'snack' ? data.snacks[id] : data.dishes[id]
       const stock = feedTray.tab === 'snack' ? state.snacks[id] : state.dishes[id]
@@ -837,7 +839,7 @@ function createGame(ctx, images, model, raw, save) {
     } else if (curItem) {
       hint = curItem.name + '（好感+' + curItem.love + '）· 点鼠手喂 / 点地板逗鼠'
     }
-    label(hint, 195, ty + 128, 11, '#547258', 'center', false)
+    label(hint, 195, ty + 132, 11.5, '#547258', 'center', false, 342)
   }
 
   // 布置只编辑已有家具和仓库取出的物品。
@@ -938,9 +940,8 @@ function createGame(ctx, images, model, raw, save) {
     drag = null
   }
 
-  function drawBowl(kind, x, y, width, turn) {
+  function drawBowl(kind, x, y, width, turn, filled = state.bowls[kind].amount > 0) {
     const food = kind === 'food'
-    const filled = state.bowls[kind].amount > 0
     ctx.save()
     ctx.translate(x, y)
     ctx.scale(width / 56, width / 56)
@@ -1602,17 +1603,27 @@ function createGame(ctx, images, model, raw, save) {
     if (action) zone(x - 1, y - 4, w + 2, 44, action)
   }
 
-  function shopTabs(y, tabs, active, select, main = false) {
-    const step = 312 / tabs.length
+  // 一级页签共用浅底，二级筛选只标出当前项。
+  function panelTabs(x, y, width, tabs, active, select, secondary = false) {
+    const step = width / tabs.length
+    if (!secondary) rect(x, y - 2, width, 34, 17, '#f2e9dc')
     tabs.forEach(({ key, name }, index) => {
-      const x = 39 + index * step + 3
+      const left = x + index * step
       const chosen = key === active
-      const fill = main ? '#dce9d5' : '#f9dfba'
-      const border = main ? '#78966f' : '#c88e52'
-      rect(x, y, step - 6, 30, 15, chosen ? fill : '#f5ede4', chosen ? border : '#dfcdc0', 1)
-      label(name, x + (step - 6) / 2, y + 16, 13, chosen ? ink : '#806c61')
-      zone(x, y - 4, step - 6, 38, () => select(key))
+      if (chosen && secondary) {
+        const half = Math.min(32, step / 3)
+        line([[left + step / 2 - half, y + 29], [left + step / 2 + half, y + 29]], '#dc9a58', 3)
+      } else if (chosen) {
+        rect(left + 2, y, step - 4, 30, 15, '#d5e7ce', '#89a481', 1)
+      }
+      const color = secondary ? '#935426' : '#3e5d40'
+      label(name, left + step / 2, y + 15, 13, chosen ? color : '#776255', 'center', chosen, step - 8)
+      zone(left, y - 4, step, 38, () => select(key))
     })
+  }
+
+  function shopTabs(y, tabs, active, select, main = false) {
+    panelTabs(43, y, 304, tabs, active, select, !main)
   }
 
   function shopClock(minute) {
@@ -2003,7 +2014,7 @@ function createGame(ctx, images, model, raw, save) {
     rect(x, y, 155, h, 15, selected ? '#e4efdb' : '#fff5df',
       selected ? '#63845e' : '#dfcdb8', selected ? 2 : 1)
     portrait(pet.coat, x + 33, y + h / 2, Math.min(24, h / 2 - 4))
-    label(pet.name, x + 65, y + h / 2 - 10, 15, ink, 'left')
+    label(pet.name, x + 65, y + h / 2 - 10, 15, ink, 'left', true, pet === current() ? 58 : 82)
     label(alert ? status(pet) : model.traitLabel(pet), x + 65, y + h / 2 + 11, 12,
       alert ? '#ae4136' : '#507051', 'left')
     if (pet === current()) icon(7, x + 135, y + 18, 24)
@@ -2030,13 +2041,7 @@ function createGame(ctx, images, model, raw, save) {
       { key: 'tastes', name: '饮食喜好' },
       { key: 'friends', name: '伙伴关系' }
     ]
-    tabs.forEach((entry, idx) => {
-      const tx = 48 + idx * 99
-      const active = rosterTab === entry.key
-      rect(tx, y + 8, 95, 24, 12, active ? '#dce9d5' : '#f5ede4', active ? '#78966f' : '#d6bdb0', 1)
-      label(entry.name, tx + 47.5, y + 20, 12, active ? '#3c5a3e' : ink)
-      zone(tx, y + 4, 95, 32, () => { rosterTab = entry.key })
-    })
+    panelTabs(45, y + 5, 300, tabs, rosterTab, key => { rosterTab = key })
 
     if (rosterTab === 'friends') return rosterFriends(pet, y + 38, h - 38)
     if (rosterTab === 'tastes') {
@@ -2051,7 +2056,7 @@ function createGame(ctx, images, model, raw, save) {
     const statsArea = Math.max(76, bodyH - 134)
     const rowHeight = statsArea / 4
     portrait(pet.coat, 70, bodyTop + 30, 21)
-    label(pet.name, 102, bodyTop + 18, 17, ink, 'left')
+    label(pet.name, 102, bodyTop + 18, 17, ink, 'left', true, 55)
     const bondText = model.bondStage(pet)
     rect(162, bodyTop + 8, 72, 20, 10, '#f7e7d6')
     label(bondText, 198, bodyTop + 18, 10.5)
@@ -2381,20 +2386,25 @@ function createGame(ctx, images, model, raw, save) {
     })
     if (!ids.length) {
       const empty = { furniture: '暂无待摆放的家具', ingredient: '还没有食材', snack: '还没有零食', misc: '还没有磨牙道具' }
-      label(empty[warehouseTab], 195, y + 172, 15, '#7a6357')
+      const picture = { furniture: 4, ingredient: 12, snack: 0, misc: 9 }
+      const center = y + (warehouseTab === 'misc' ? 178 : 220)
+      oval(195, center, 52, 52, '#faedd9')
+      icon(picture[warehouseTab], 195, center, 80)
+      label(empty[warehouseTab], 195, center + 79, 15, '#7a6357')
     }
     if (totalPages > 1) return drawWarehousePager(y + 444, totalPages)
+    const actionY = y + (ids.length ? 442 : 335)
     if (warehouseTab === 'ingredient') {
-      button(43, y + 442, 146, '去买食材', () => warehouseShop('food', 'ingredient'))
-      button(201, y + 442, 146, model.isKitchenUnlocked(state) ? '去厨房烹饪' : '解锁厨房(' + rooms[1].price + '枚)', warehouseKitchen)
+      button(43, actionY, 146, '去买食材', () => warehouseShop('food', 'ingredient'))
+      button(201, actionY, 146, model.isKitchenUnlocked(state) ? '去厨房烹饪' : '解锁厨房(' + rooms[1].price + '枚)', warehouseKitchen)
     } else if (warehouseTab === 'food') {
-      button(95, y + 442, 200, model.isKitchenUnlocked(state) ? '去奶油灶台做菜' : '解锁厨房开启烹饪', warehouseKitchen)
+      button(95, actionY, 200, model.isKitchenUnlocked(state) ? '去奶油灶台做菜' : '解锁厨房开启烹饪', warehouseKitchen)
     } else if (warehouseTab === 'misc') {
       warehouseSummary(y + 321)
     } else if (warehouseTab === 'snack') {
-      button(95, y + 442, 200, '去商店买零食', () => warehouseShop('food', 'snack'))
+      button(95, actionY, 200, '去商店买零食', () => warehouseShop('food', 'snack'))
     } else {
-      button(95, y + 442, 200, '去商店买家具', () => warehouseShop('furniture'))
+      button(95, actionY, 200, '去商店买家具', () => warehouseShop('furniture'))
     }
   }
 
@@ -2421,18 +2431,12 @@ function createGame(ctx, images, model, raw, save) {
       { key: 'free', name: '自由研发' },
       { key: 'batch', name: '食谱批量制作 (' + (state.recipesUnlocked || []).length + '/' + model.signatureDishIds.length + ')' }
     ]
-    tabs.forEach((entry, idx) => {
-      const tx = 43 + idx * 154
-      const active = stoveTab === entry.key
-      rect(tx, y + 58, 150, 28, 14, active ? '#f6d8a8' : '#f5ede4', active ? '#c18f4c' : '#d6bdb0', 1.1)
-      label(entry.name, tx + 75, y + 72, 12, active ? '#6a461c' : ink)
-      zone(tx, y + 54, 150, 36, () => {
-        stoveTab = entry.key
-        if (entry.key === 'batch' && !batchDishId && state.recipesUnlocked && state.recipesUnlocked.length) {
-          batchDishId = state.recipesUnlocked[0]
-          batchQty = Math.max(1, Math.min(batchQty, model.maxCraftable(state, batchDishId) || 1))
-        }
-      })
+    panelTabs(43, y + 57, 304, tabs, stoveTab, key => {
+      stoveTab = key
+      if (key === 'batch' && !batchDishId && state.recipesUnlocked && state.recipesUnlocked.length) {
+        batchDishId = state.recipesUnlocked[0]
+        batchQty = Math.max(1, Math.min(batchQty, model.maxCraftable(state, batchDishId) || 1))
+      }
     })
     if (stoveTab === 'batch') return stoveBatchView(y)
 
@@ -2726,12 +2730,11 @@ function createGame(ctx, images, model, raw, save) {
 
   function journalPanel(y) {
     const album = bookTab === 'album'
-    for (const [i, tab] of ['album', 'diary'].entries()) {
-      bookButton(45 + i * 153, y + 56, 147, i ? '生活日记' : '回忆相册', () => {
-        bookTab = tab
-        resetBookPage()
-      }, bookTab === tab)
-    }
+    const tabs = [{ key: 'album', name: '回忆相册' }, { key: 'diary', name: '生活日记' }]
+    panelTabs(45, y + 56, 300, tabs, bookTab, key => {
+      bookTab = key
+      resetBookPage()
+    })
     const filter = state.rats[bookFilter - 1]
     const entries = state.journal.entries.filter(entry => {
       if (filter && !entry.subjects.some(p => p.id === filter.id)) return false
@@ -2963,8 +2966,8 @@ function createGame(ctx, images, model, raw, save) {
     const [left, windowTop, w, h] = windowArt[roomId]
     const y = wallY + windowTop * scale
     const scaleY = h * scale / 90
-    // 短屏上让日月落在回忆录按钮下方，仍在窗台上方。
-    const minY = Math.min(54, (top + 99 - y) / scaleY)
+    // 短屏上让日月落在房间牌下方，仍在窗台上方。
+    const minY = Math.min(54, (top + 119 - y) / scaleY)
     ctx.save()
     ctx.translate(left * scale, y)
     ctx.scale(w * scale / 80, scaleY)
@@ -3115,30 +3118,32 @@ function createGame(ctx, images, model, raw, save) {
     drawScene(light)
     if (edit) {
       editorControls()
+    } else if (modal) {
+      dialog()
     } else {
       header(timeInfo)
       controls()
-      if (modal) dialog()
     }
     if (modal === 'wishes') return
     if (wishNotice && now < wishNotice.end && !modal && !edit) {
-      const y = feedTray ? height - bottom - 175 : dock - 4
+      const y = feedTray ? height - bottom - 175 : dock - 28
       raised(37, y - 18, 316, 36, 18, '#ffe8e0', '#c26e652a')
       icon(7, 60, y, 25)
       label(wishNotice.text, 204, y, 13, '#854c45')
     }
-    if (modal !== 'journal' && rareBanner && now < rareBanner.end) {
-      const bannerY = top + 98
+    const showBanner = modal !== 'journal' && rareBanner && now < rareBanner.end
+    const noticeY = top + (modal ? 22 : edit ? 107 : 136)
+    if (showBanner) {
+      const bannerY = noticeY
       raised(22, bannerY - 20, 346, 40, 20, '#fff3cf', '#c79b4755')
       rect(22, bannerY - 20, 346, 40, 20, '#fff3cf', '#c79b47', 1.5)
-      label(rareBanner.text, 195, bannerY + 1, 13, '#6b471b')
+      label(rareBanner.text, 195, bannerY + 1, 13, '#6b471b', 'center', true, 320)
     }
     if (now < messageEnd) {
       const w = Math.min(366, message.length * 14 + 34)
-      const bannerOffset = rareBanner && now < rareBanner.end ? 46 : 0
-      const y = modal ? height - bottom - 25 : top + 104 + bannerOffset
+      const y = modal ? height - bottom - 25 : noticeY + (showBanner ? 46 : 0)
       rect(195 - w / 2, y - 18, w, 36, 18, '#655450ee')
-      label(message, 195, y, 13, paper)
+      label(message, 195, y, 13, paper, 'center', true, w - 22)
     }
   }
   return { resize, draw, hit, tap, move, release, persist }

@@ -15,8 +15,16 @@ function createGame(ctx, images, model, raw, save) {
   let modal = null
   let targetRoom = 0
   let selectedRatId = state.rats[state.active] ? state.rats[state.active].id : null
+  let wishIndex = 0
+  let wishNotice = null
+  let bookTab = 'album'
+  let bookFilter = 0
+  let bookPage = 0
+  let bookEntry = null
+  let bookStars = false
   let rosterPage = 0
   let rosterTab = 'stats'
+  let partnerId = null
   let rosterTasteSub = 'snack'
   let shopCategory = 'furniture'
   let shopFoodSub = 'pack'
@@ -81,7 +89,18 @@ function createGame(ctx, images, model, raw, save) {
     if (!fn) return
     now = Date.now()
     tick()
+    const completed = state.rats.map(pet => pet.wish.completed)
     fn(x, y)
+    const granted = state.rats.filter((pet, i) => pet.wish.completed > completed[i])
+    if (granted.length) {
+      if (granted.some(pet => pet.wish.kind === 'follow')) messageEnd = 0
+      const who = granted.length === 1 ? granted[0].name : granted.length + ' 只鼠鼠'
+      const bond = granted.length === 1 ? '羁绊' : '各自羁绊'
+      wishNotice = {
+        text: who + '圆梦啦！  +' + granted.length * data.sim.wishCoins + ' 枚 · ' + bond + ' +' + data.sim.wishBond,
+        end: now + 3200
+      }
+    }
     persist()
     draw(now)
   }
@@ -116,10 +135,16 @@ function createGame(ctx, images, model, raw, save) {
     showGoldenBanner(first.text + suffix, 4000)
   }
 
+  function showFriendship(event) {
+    if (event.stage) showGoldenBanner(event.names + '成为「' + event.stage + '」啦！')
+    else toast(event.names + '  亲密度 +' + event.gained)
+  }
+
   function tick() {
     const event = model.advance(state, now)
-    if (!event || edit || modal === 'roster') return
+    if (!event || edit || modal === 'roster' || modal === 'journal') return
     if (event.kind === 'rare') showRareBanner(event)
+    if (event.kind === 'friendship') showFriendship(event)
     if (event.kind === 'snack_tier_unlock') handleTierUnlock(event)
     if (event.kind === 'rat_entered_room') toast(event.petName + '自己走进' + rooms[event.room].name + '啦～', 2200)
     if (event.kind === 'prop_used') toast(model.pieceName(event.typeId) + '啃完啦，去玩具页再放一个吧')
@@ -214,14 +239,16 @@ function createGame(ctx, images, model, raw, save) {
       line([[x, y - d], [x, y + d]], 'white', size / 6)
       return
     }
-    const col = index % 4
-    const row = Math.floor(index / 4)
-    const cuts = [0, 335, 624, 924, 1248]
-    const sx = cuts[col]
-    const sw = cuts[col + 1] - sx
-    const scale = images.items.width / 1248
-    ctx.drawImage(images.items, sx * scale, row * 312 * scale, sw * scale, 312 * scale,
-      x - size / 2, y - size / 2, size, size)
+    drawRegion(art.icons[index], x - size / 2, y - size / 2, size, size)
+  }
+
+  const art = data.art
+
+  function drawRegion(region, x, y, w, h) {
+    const sheet = images[region.sheet]
+    const scale = sheet.width / art.assets[region.sheet].width
+    const [sx, sy, sw, sh] = region.crop
+    ctx.drawImage(sheet, sx * scale, sy * scale, sw * scale, sh * scale, x, y, w, h)
   }
 
   function drawFeedDockIcon(x, y, size) {
@@ -251,6 +278,7 @@ function createGame(ctx, images, model, raw, save) {
   }
 
   function drawSnackArt(id, x, y, size) {
+    if (art.food[id]) return drawRegion(art.food[id], x - size / 2, y - size / 2, size, size)
     ctx.save()
     ctx.translate(x, y)
     const s = size / 44
@@ -325,6 +353,7 @@ function createGame(ctx, images, model, raw, save) {
   }
 
   function drawIngredientArt(id, x, y, size) {
+    if (art.food[id]) return drawRegion(art.food[id], x - size / 2, y - size / 2, size, size)
     ctx.save()
     ctx.translate(x, y)
     const s = size / 44
@@ -371,6 +400,7 @@ function createGame(ctx, images, model, raw, save) {
   }
 
   function drawDishArt(id, x, y, size) {
+    if (art.food[id]) return drawRegion(art.food[id], x - size / 2, y - size / 2, size, size)
     ctx.save()
     ctx.translate(x, y)
     const s = size / 44
@@ -430,35 +460,17 @@ function createGame(ctx, images, model, raw, save) {
     ctx.restore()
   }
 
-  // 每个毛色占一列，每一行分别是站立、被摸、走路和进食。
-  const poses = [[154, 154, 358, 410], [757, 154, 384, 410], [53, 855, 565, 255], [740, 744, 403, 400]]
-  const friendPoses = [
-    [[98, 21, 259, 278], [506, 21, 257, 278], [914, 21, 259, 278]],
-    [[96, 329, 267, 291], [505, 329, 264, 291], [912, 329, 266, 291]],
-    [[42, 685, 356, 165], [443, 685, 359, 165], [844, 685, 362, 165]],
-    [[101, 930, 267, 284], [501, 930, 265, 284], [904, 930, 264, 284]]
-  ]
   const current = () => state.rats[state.active]
 
-  // idle 图集按毛色分列。趴卧的两帧使用等宽裁切，换帧时前爪和尾巴对齐。
-  const idlePoses = {
-    lick:  [[21, 41, 125, 117], [175, 41, 125, 117], [328, 41, 125, 117], [483, 41, 125, 117]],
-    wash:  [[21, 196, 125, 117], [175, 196, 125, 117], [328, 196, 125, 117], [483, 196, 125, 117]],
-    lie:   [[8, 369, 146, 70], [162, 369, 146, 70], [316, 369, 146, 70], [471, 369, 146, 70]],
-    sleep: [[8, 526, 146, 60], [162, 526, 146, 60], [316, 526, 146, 60], [471, 526, 146, 60]]
-  }
+  const { sample, animationFrame, jumpHeight, popcornPeak } = createRatAnimator(art)
 
-  function rat(pose, x, y, h, flip, bounce = 1, kind = current().kind, tilt = 0) {
-    const idle = idlePoses[pose]
-    const sheet = idle ? images.idle : kind === 0 ? images.rat : images.friends
-    const [sx, sy, sw, sh] = idle ? idle[kind] : kind === 0 ? poses[pose] : friendPoses[pose][kind - 1]
-    const scale = sheet.width / (idle ? 624 : 1248)
-    const w = sw * h / sh
+  function rat(region, x, y, h, flip, bounce = 1, tilt = 0) {
+    const w = region.crop[2] * h / region.crop[3]
     ctx.save()
     ctx.translate(x, y)
     ctx.scale(flip ? -1 : 1, bounce)
     if (tilt) ctx.rotate(tilt)
-    ctx.drawImage(sheet, sx * scale, sy * scale, sw * scale, sh * scale, -w / 2, -h, w, h)
+    drawRegion(region, -w / 2, -h, w, h)
     ctx.restore()
   }
 
@@ -469,7 +481,7 @@ function createGame(ctx, images, model, raw, save) {
     ctx.beginPath()
     ctx.arc(x, y, r, 0, Math.PI * 2)
     ctx.clip()
-    rat(0, x + r * 0.32, y + r * 1.66, r * 2.48, false, 1, coat)
+    rat(animationFrame(art.clips.stand, coat, 0), x + r * 0.32, y + r * 1.66, r * 2.48, false)
     ctx.restore()
   }
 
@@ -481,6 +493,7 @@ function createGame(ctx, images, model, raw, save) {
 
   function openRoster() {
     selectedRatId = current().id
+    partnerId = null
     rosterPage = Math.floor(state.active / 4)
     modal = 'roster'
     messageEnd = 0
@@ -495,7 +508,7 @@ function createGame(ctx, images, model, raw, save) {
     return info.shortLabel || '自由活动'
   }
 
-  function header() {
+  function header(timeInfo) {
     const pet = current()
     const mid = top + 26
     const count = state.rats.filter(needsAttention).length
@@ -530,12 +543,164 @@ function createGame(ctx, images, model, raw, save) {
     label('?', 352, mid + 1, 14, ink)
     zone(336, top, 42, 52, () => { modal = 'info'; messageEnd = 0 })
 
-    const timeInfo = model.timeInfo(state)
     const clockY = top + 66
     const clockText = '第' + timeInfo.day + '天 ' + timeInfo.formatted + ' · ' + timeInfo.periodTag
     const clockW = Math.min(200, clockText.length * 8.5 + 26)
     rect(195 - clockW / 2, clockY - 11, clockW, 22, 11, '#fff9eed9', '#b89f8f88', 1)
     label(clockText, 195, clockY + 0.5, 11, '#6f584d')
+
+    const bookY = top + 73
+    raised(289, bookY - 15, 87, 30, 15, '#fff5dd')
+    rect(300, bookY - 9, 16, 18, 3, '#df9e85', '#966958')
+    line([[304, bookY - 8], [304, bookY + 8]], '#fff0d5', 1.4)
+    rect(307, bookY - 5, 6, 5, 1, paper)
+    label('回忆录', 345, bookY, 13, '#754e3e')
+    if (state.journal.unread) oval(370, bookY - 11, 4.5, 4.5, '#cf5746')
+    zone(285, top + 54, 95, 40, () => {
+      feedTray = null
+      modal = 'journal'
+      bookFilter = 0
+      bookStars = false
+      bookTab = state.journal.entries[0] && !state.journal.entries[0].photo ? 'diary' : 'album'
+      resetBookPage()
+      state.journal.unread = false
+      messageEnd = 0
+    })
+
+    const pending = state.rats.filter(rat => !rat.wish.remaining).length
+    raised(14, top + 58, 87, 30, 15, pending ? '#fff1e4' : '#fff9eee6')
+    icon(7, 32, top + 73, 24)
+    label('心愿', 57, top + 73, 13, '#854c45')
+    if (pending) {
+      oval(84, top + 73, 10, 10, '#c65e4e')
+      label(pending, 84, top + 73, 12, 'white')
+    } else label('›', 83, top + 73, 17)
+    zone(10, top + 54, 95, 40, () => {
+      const first = state.rats.findIndex(rat => !rat.wish.remaining)
+      wishIndex = pet.wish.remaining && first >= 0 ? first : state.active
+      feedTray = null
+      modal = 'wishes'
+      messageEnd = 0
+    })
+  }
+
+  function wishLine(pet) {
+    const { kind, itemId, room } = pet.wish
+    const def = data.wishes[kind]
+    const preferred = (def.traits || []).includes(pet.traits.primary)
+    const text = preferred && def.specialText ? def.specialText : def.text
+    const food = kind === 'snack' ? data.snacks[itemId] : data.dishes[itemId]
+    return text.replace('{房间}', rooms[room === undefined ? model.petRoom(state, pet) : room].name)
+      .replace('{食物}', food ? food.name : '')
+  }
+
+  function wishAction(pet) {
+    const { kind, itemId, room } = pet.wish
+    const go = () => {
+      state.active = wishIndex
+      const targetRoom = room === undefined ? model.petRoom(state, pet) : room
+      if (targetRoom !== state.room) switchRoom(targetRoom)
+      else {
+        modal = null
+        reaction = null
+      }
+    }
+    function guide(title, hint) {
+      return { title, hint, run: () => { go(); toast(hint) } }
+    }
+    if (kind === 'pet') return guide('去摸摸', '轻点' + pet.name + '，睡着也可以摸摸哦')
+    if (kind === 'follow') return guide('去带路', pet.name + '醒着时，轻点一处空地板')
+    if (kind === 'snack' || kind === 'dish') {
+      const snack = kind === 'snack'
+      const stock = snack ? state.snacks : state.dishes
+      if (!stock[itemId]) {
+        if (snack) return {
+          title: '去小铺', hint: '这份零食吃完了，可以去小铺补货',
+          run: () => {
+            shopCategory = 'food'
+            shopFoodSub = 'snack'
+            shopSnackTier = data.snacks[itemId].tier
+            modal = 'shop'
+          }
+        }
+        return {
+          title: '去烹饪', hint: '这道菜吃完了，可以再做一份',
+          run: () => {
+            if (state.room !== 1) switchRoom(1)
+            openStove()
+          }
+        }
+      }
+      let hint = '点「去投喂」选好食物，再点' + pet.name
+      if (snack && pet.snackTimer) hint = '刚吃过零食，等 ' + pet.snackTimer + ' 秒再喂吧'
+      if (!snack && pet.food >= data.sim.dishMaxFood) hint = '小肚子还很饱，等饿了再喂吧'
+      return { title: '去投喂', hint, run: () => { go(); openFeedTray(kind, itemId) } }
+    }
+    if (kind === 'clean') {
+      if (model.sharedRoom(state, 'litterBox') === room && model.litterCount(state)) {
+        return { title: '去收集', hint: '清空' + rooms[room].name + '的鼠鼠厕所', run: () => { go(); modal = 'litterBox' } }
+      }
+      return guide('去打扫', '点' + rooms[room].name + '地板上的棕色便便')
+    }
+    const food = kind === 'addFood'
+    const id = food ? 'foodBowl' : 'waterBowl'
+    if (food && !state.foodStock) {
+      return { title: '去买粮', hint: '库存用完啦，先买一袋主粮', run: () => {
+        shopCategory = 'food'
+        shopFoodSub = 'pack'
+        modal = 'shop'
+      } }
+    }
+    return {
+      title: food ? '去添粮' : '去添水',
+      hint: '点' + rooms[room].name + '的' + items[id].name + (food ? '添加食物' : '加满清水'),
+      run: () => { go(); modal = id }
+    }
+  }
+
+  function wishPanel(y) {
+    const pet = state.rats[wishIndex]
+    const { kind, itemId, remaining, completed } = pet.wish
+    const count = state.rats.length
+    if (count > 1) {
+      for (const dir of [-1, 1]) {
+        const x = 195 + dir * 126
+        oval(x, y + 97, 17, 17, '#f3e5d4')
+        label(dir < 0 ? '‹' : '›', x, y + 96, 24)
+        zone(x - 22, y + 75, 44, 44, () => { wishIndex = (wishIndex + dir + count) % count })
+      }
+    }
+    portrait(pet.coat, 195, y + 94, 31)
+    label(pet.name + ' · ' + rooms[model.petRoom(state, pet)].name, 195, y + 144, 16)
+    rect(44, y + 165, 302, 92, 17, remaining ? '#edf3e6' : '#fff0df', remaining ? '#bed2b3' : '#e5c3a2')
+    if (remaining) {
+      const timer = Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0')
+      label('心愿实现啦，谢谢你！', 195, y + 193, 17, '#507051')
+      label('下次许愿还有 ' + timer, 195, y + 229, 14)
+      label('已帮' + pet.name + '实现 ' + completed + ' 个心愿', 195, y + 278, 13)
+      const next = state.rats.findIndex(rat => !rat.wish.remaining)
+      button(89, y + 305, 212, next < 0 ? '回到小家' : '看看其他心愿', () => {
+        if (next < 0) modal = null
+        else wishIndex = next
+      })
+    } else {
+      const action = wishAction(pet)
+      if (kind === 'snack') drawSnackArt(itemId, 76, y + 194, 37)
+      else if (kind === 'dish') drawDishArt(itemId, 76, y + 194, 37)
+      else icon({ pet: 7, follow: 2, clean: 3, addFood: 0, addWater: 1 }[kind], 76, y + 194, 34)
+      label(wishLine(pet), 214, y + 194, 16)
+      label(action.hint, 195, y + 232, 12.5, '#775c50', 'center', false)
+      icon(6, 111, y + 278, 25)
+      label('+' + data.sim.wishCoins + ' 枚', 146, y + 278, 14)
+      icon(7, 209, y + 278, 25)
+      label('羁绊 +' + data.sim.wishBond, 255, y + 278, 14)
+      raised(48, y + 305, 112, 36, 16, '#f6e4cf')
+      label('换个心愿', 104, y + 324, 14)
+      zone(48, y + 301, 112, 44, () => model.changeWish(state, wishIndex))
+      button(173, y + 305, 169, action.title, action.run)
+    }
+    const page = count > 1 ? (wishIndex + 1) + ' / ' + count + '   ·   ' : ''
+    label(page + (remaining ? '圆梦奖励已到账' : '心愿会一直保留，随时可免费更换'), 195, y + 366, 12, '#806a5e', 'center', false)
   }
 
   function needsAttention(pet) {
@@ -807,39 +972,29 @@ function createGame(ctx, images, model, raw, save) {
     ctx.restore()
   }
 
+  // 裁切框和垫料落点使用同一坐标系。朝右时连同落点一起镜像。
+  const litterViews = [
+    { crop: [10, 330, 512, 320], spots: [[-12, -18], [8, -17], [-1, -20], [16, -20], [-6, -14], [4, -14]] },
+    { crop: [562, 316, 474, 334], spots: [[-8, -20], [6, -22], [-17, -19], [0, -20], [-12, -17], [12, -23]] },
+    { crop: [1083, 365, 512, 285], spots: [[-6, -26], [5, -26], [0, -28], [-8, -28], [8, -28], [0, -25]] }
+  ]
+
   function drawLitterBox(x, y, width, turn) {
-    const litter = state.litter || { dirt: 0, rewards: 0 }
-    const dirt = litter.dirt || 0
-    const rewards = litter.rewards || 0
+    const { crop, spots } = litterViews[turn === 3 ? 1 : turn]
+    const h = 64 * crop[3] / crop[2]
     ctx.save()
     ctx.translate(x, y)
-    ctx.scale(width / 64, width / 64)
-    if (turn === 1 || turn === 3) ctx.scale(turn === 3 ? -0.92 : 0.92, 1)
-    const backHigh = turn !== 2
-    if (backHigh) {
-      rect(-29, -35, 58, 18, 9, '#b9cfbe', outline, 1.5)
-    }
-    rect(-30, -25, 60, 25, 10, '#d2e2d4', outline, 1.6)
-    rect(-25, -23, 50, 14, 7, '#f2e6cf', '#b59d88', 1.2)
-    for (const [sx, sy] of [[-16, -17], [-6, -15], [7, -18], [16, -14], [-11, -13], [3, -13]]) {
-      oval(sx, sy, 2.2, 1.1, '#d8c5a4')
-    }
-    const spots = [[-13, -16], [-3, -15], [9, -16], [15, -14], [-8, -13], [3, -13]]
-    const shownGold = Math.min(rewards, 3)
-    const shownDirt = Math.min(dirt, spots.length - shownGold)
-    let idx = 0
-    for (let i = 0; i < shownDirt; i++) {
-      const [px, py] = spots[idx++]
-      oval(px, py, 3.6, 2.4, '#8d5b3e')
-      oval(px - 0.8, py - 0.7, 1.4, 0.8, '#c5906a')
-    }
-    for (let i = 0; i < shownGold; i++) {
-      const [px, py] = spots[idx++]
-      oval(px, py, 3.8, 2.6, '#d99c38')
-      oval(px - 0.8, py - 0.8, 1.6, 0.9, '#fff1b5')
-    }
-    if (!backHigh) {
-      rect(-29, -33, 58, 14, 8, '#b9cfbe', outline, 1.5)
+    ctx.scale((turn === 3 ? -1 : 1) * width / 64, width / 64)
+    drawRegion({ sheet: 'litter', crop }, -32, -h, 64, h)
+    const gold = Math.min(state.litter.rewards, 3)
+    const count = Math.min(state.litter.dirt + gold, spots.length)
+    const radius = turn === 2 ? 1.9 : 2.9
+    for (let i = 0; i < count; i++) {
+      const [px, py] = spots[i]
+      const reward = i >= count - gold
+      oval(px, py, radius, radius * 0.76, reward ? '#cb8424' : '#885739')
+      oval(px - 0.5, py - 0.5, radius * 0.64, radius * 0.48, reward ? '#ffda57' : '#ae7851')
+      if (reward) oval(px - 0.8, py - 0.9, 0.8, 0.6, '#fff9dc')
     }
     ctx.restore()
   }
@@ -907,7 +1062,7 @@ function createGame(ctx, images, model, raw, save) {
     ctx.restore()
   }
 
-  function drawScene() {
+  function drawScene(light) {
     const layout = edit ? edit.layout : model.layoutFor(state)
     const scene = Object.keys(layout).map(id => {
       const pos = layout[id]
@@ -923,10 +1078,13 @@ function createGame(ctx, images, model, raw, save) {
       const h = crop ? width * crop[3] / crop[2] : width * ratio
       return { id, view, ...foot, width, h, bowl, litter, order: bowl || litter ? 3 : 0 }
     })
+    const lamp = light && light.lampGlow > 0 && scene.find(piece => piece.id === 'lamp')
+    if (lamp) drawLampPool(lamp, light.lampGlow)
     if (edit) {
       zone(0, floorLine - 8, 390, dock - floorLine, place)
       scene.sort((a, b) => Number(a.id === edit.selected) - Number(b.id === edit.selected) || a.y - b.y)
-      for (const piece of scene) drawPiece(piece, false)
+      for (const piece of scene) drawPiece(piece, false, light)
+      shadeRoom(light, 0.25)
       return
     }
     zone(0, floorLine, 390, dock - floorLine, tapRoomFloor)
@@ -937,6 +1095,16 @@ function createGame(ctx, images, model, raw, save) {
     state.rats.forEach((pet, index) => {
       if (model.petRoom(state, pet) === state.room) scene.push(petFrame(pet, index))
     })
+    const player = scene.find(obj => obj.pose === 'play_ball')
+    if (player) {
+      const ball = scene.find(obj => obj.id === player.targetId)
+      if (ball) {
+        const margin = (player.right ? 390 - ball.x : ball.x) - ball.width / 2
+        const roll = Math.min(margin, player.roll * ball.scale) * (player.right ? 1 : -1)
+        ball.x += roll
+        ball.rotation = roll / (ball.width * 0.4)
+      }
+    }
     // 落脚点决定前后，弹跳只改变绘制位置。并排时盆沿盖住爪子。
     // 站在家具上的鼠鼠按家具底部排序，实际高度用于绘制、遮挡和点选。
     scene.sort((a, b) => (a.floorY || a.y) - (b.floorY || b.y) || a.order - b.order)
@@ -950,9 +1118,10 @@ function createGame(ctx, images, model, raw, save) {
         targets.push(obj)
       } else {
         const faded = !obj.bowl && !obj.litter && targets.some(back =>
+          back.coverId !== obj.id &&
           Math.abs(obj.x - back.x) < (obj.width + back.width) * 0.4 &&
           obj.y - obj.h < back.y - back.h * 0.18)
-        drawPiece(obj, faded)
+        drawPiece(obj, faded, light)
         if (obj.bowl || obj.litter) targets.push(obj)
       }
     }
@@ -973,6 +1142,7 @@ function createGame(ctx, images, model, raw, save) {
     for (const drop of drops) {
       if (drop.covered && !targets.some(obj => overlapsDrop(drop, obj))) drawDrop(drop)
     }
+    shadeRoom(light, 0.43)
     if (modal) return
     if (partyFx && now < partyFx.end) {
       const foot = project({ x: partyFx.x, depth: partyFx.depth })
@@ -1089,8 +1259,9 @@ function createGame(ctx, images, model, raw, save) {
         partyFx = { x: worldX, depth, end: now + (data.sim.partyFeastDurationMs || 4500) }
         if (res.tierUnlock) handleTierUnlock(res.tierUnlock)
         if (res.milestones && res.milestones.length) handleFeedMilestones(res.milestones)
+        if (res.friendEvent && res.friendEvent.stage) showFriendship(res.friendEvent)
         toast(res.partyCheer
-          ? '星光拼盘派对开始！' + res.participants.length + ' 只鼠鼠欢呼共享！'
+          ? res.participants.length + ' 只鼠鼠共享拼盘' + (res.friendEvent ? '，伙伴们更亲近啦！' : '！')
           : res.participants[0].petName + ' 独享了星光拼盘！', 2800)
         const left = ownedFeedIds('snack')
         if (!left.includes(itemId)) feedTray.itemId = left[0] || null
@@ -1112,7 +1283,7 @@ function createGame(ctx, images, model, raw, save) {
     if (result && result.text) toast(result.text, 1800)
   }
 
-  function drawPiece(piece, faded) {
+  function drawPiece(piece, faded, light) {
     const { id, x, y, width, h, view } = piece
     const selected = edit && id === edit.selected
     if (selected) placementMarker(piece)
@@ -1124,7 +1295,16 @@ function createGame(ctx, images, model, raw, save) {
     const radius = Math.min(14, base * 0.12)
     oval(x - base * 0.04, y - radius * 0.45, base * 0.49, radius, '#80523e1c')
     oval(x, y - 2, base * 0.42, radius * 0.54, '#633f3726')
-    sprite(id, x, y, width, view)
+    if (piece.rotation) {
+      ctx.save()
+      ctx.translate(x, y - width * 0.39)
+      ctx.rotate(piece.rotation)
+      sprite(id, 0, width * 0.39, width, view)
+      ctx.restore()
+    } else {
+      sprite(id, x, y, width, view)
+    }
+    if (id === 'lamp' && light && light.lampGlow > 0) drawLampShade(piece, light.lampGlow)
     const item = model.itemDef(id)
     if (faded) ctx.restore()
     if (!edit && !faded && item && item.consumable && item.durability) {
@@ -1309,7 +1489,7 @@ function createGame(ctx, images, model, raw, save) {
     }
     const rIdx = model.petRoom(state, pet)
     if (state.floors[rIdx].dirt >= data.sim.maxRoomDirt) return '帮我扫一扫吧～'
-    if (pet.age < 14) return '摸摸我吧！'
+    if (!pet.wish.remaining && (pet.age < 14 || pet.age % 24 < 5)) return wishLine(pet)
     if (pet.age % 24 < 5) {
       const trait = data.traits[pet.traits && pet.traits.primary]
       if (trait && trait.idleLines && trait.idleLines.length) {
@@ -1355,7 +1535,7 @@ function createGame(ctx, images, model, raw, save) {
     if (reaction.tierUnlock) handleTierUnlock(reaction.tierUnlock)
     reactionEnd = now + 1800
     if (reaction.partnerWake) {
-      partnerReaction = reaction.partnerWake
+      partnerReaction = { ...reaction.partnerWake, wokeUp: true }
       partnerReactionEnd = now + 1800
     } else if (reaction.pairIndexes && reaction.pairIndexes.length > 1) {
       const otherIndex = reaction.pairIndexes.find(idx => idx !== index)
@@ -1372,92 +1552,24 @@ function createGame(ctx, images, model, raw, save) {
     const motion = model.ratMotion(state, index, now)
     const reacting = index === state.active && reaction && now < reactionEnd
     const partnerReacting = partnerReaction && partnerReaction.index === index && now < partnerReactionEnd
-    const { walking, right, serving, idle, idleMs, behavior } = motion
-    const { x, y: floorY, scale } = project(motion)
-    const drinking = serving === 'water'
-    const eating = serving === 'food'
+    const { walking, right, serving, behavior } = motion
+    const { x: footX, y: floorY, scale } = project(motion)
     const growth = model.growth(pet)
-    let h = 48 * growth * scale
-    let pose = 0
-    let tilt = 0
-    let bounce = 1 + Math.sin(now / 420 + index) * 0.018
-    const arc = motion.arc || 0
-    if (motion.jumping) {
-      pose = 2
-      h *= 0.55
-      bounce = 0.83 + arc * 0.24
-      tilt = motion.tilt
-    } else if (walking) {
-      pose = 2
-      h *= 0.55
-    } else if (drinking) {
-      // 侧身图的鼻尖位于身体中心前方约一个身高。
-      pose = 2
-      h *= 0.58
-      bounce = 0.89 + 0.08 * Math.sin(now / 115)
-    } else if (eating) {
-      pose = 3
-      bounce = 1 + 0.035 * Math.sin(now / 85)
-    } else if (behavior === 'hand_feed_snack' || behavior === 'hand_feed_dish' || behavior === 'party_feast') {
-      const taste = motion.extra && motion.extra.taste
-      if (taste === 'dislike') {
-        pose = 0
-        tilt = 0.06 * Math.sin(now / 120)
-      } else if (taste === 'favorite' && (motion.behaviorMs || 0) > 1200) {
-        pose = 1
-        bounce = 1.03 + 0.04 * Math.sin(now / 95)
-      } else {
-        pose = 3
-        bounce = 1 + 0.04 * Math.sin(now / 85)
-      }
-    } else if (behavior === 'snack_beg') {
-      pose = 0
-      bounce = 1 + 0.03 * Math.sin(now / 130)
-    } else if (behavior === 'use_litter') {
-      pose = 0
-    } else if (behavior === 'belly_sleep' || behavior === 'cuddle_pile' || behavior === 'nap_floor') {
-      const phaseMs = motion.behaviorMs || 0
-      pose = behavior === 'nap_floor' && phaseMs < 650 ? 'lie' : 'sleep'
-      h *= idlePoses[pose][pet.coat][3] / 127
-    } else if (idle === 'nap') {
-      const longFurnitureNap = behavior === 'nap_furniture' || Boolean(motion.furniture)
-      const sleeping = longFurnitureNap ? idleMs >= 650 : (idleMs >= 650 && idleMs < 3340)
-      pose = (reacting && reaction.sleepPet) ? 'sleep' : (sleeping ? 'sleep' : 'lie')
-      h *= idlePoses[pose][pet.coat][3] / 127
-      bounce = 1 + 0.045 * Math.sin(idleMs / 225)
-    } else if (behavior === 'flee_hide') {
-      pose = 'lie'
-      h *= idlePoses[pose][pet.coat][3] / 127
-    } else if (behavior === 'boggle' || behavior === 'tail_wag' || behavior === 'follow_tap') {
-      pose = 1
-    } else if (behavior === 'stash_food') {
-      pose = 3
-    } else if (reacting && reaction.pose !== undefined) {
-      pose = reaction.pose
-      if (idlePoses[pose]) h *= idlePoses[pose][pet.coat][3] / 127
-    } else if (idle === 'groom' && idleMs >= 240 && idleMs < 3640) {
-      // 舔爪、抹脸、放下，三轮之间留出短暂停顿。
-      const stroke = (idleMs - 240) % 1120
-      const washing = stroke >= 440 && stroke < 910
-      const nod = washing ? Math.sin((stroke - 440) / 38) : Math.sin(stroke / 54)
-      pose = washing ? 'wash' : 'lick'
-      h *= 0.9
-      bounce = 0.98 + 0.035 * nod
-      tilt = (washing ? -0.08 : -0.035) + nod * 0.045
-    } else if (idle === 'sniff' && idleMs > 400 && idleMs < 3350) {
-      const sniff = (idleMs - 400) % 1450
-      if (sniff < 980) {
-        pose = 1
-        bounce = 1 + 0.04 * Math.sin(Math.PI * sniff / 980)
-        tilt = 0.035 * Math.sin(sniff / 52)
-      }
-    }
-    const y = floorY - ((motion.elevation || 0) + arc * 42) * scale
-    const crop = idlePoses[pose] && idlePoses[pose][pet.coat]
-    const width = crop ? h * crop[2] / crop[3] : h * (pose === 2 ? 1.8 : 0.82)
-    const order = motion.onLitter ? 4 : (index === state.active ? 2 : 1)
+    const feedback = reacting ? reaction : partnerReacting ? partnerReaction : null
+    const feedbackMs = now + 1800 - (reacting ? reactionEnd : partnerReactionEnd)
+    const wakeMs = model.wakeElapsed(pet, now)
+    const { pose, elapsed, bounce, tilt, arc, lift, groundOffset, reach, roll } = sample(motion, now, index, feedback, feedbackMs, wakeMs)
+    const x = footX + (right ? reach : -reach) * scale
+    const hiding = pose === 'peekaboo' || pose === 'peek_out' || pose === 'flee_hide'
+    const clip = art.clips[pose]
+    const region = animationFrame(clip, pet.coat, elapsed || 0)
+    const h = 48 * growth * scale * clip.height
+    const y = floorY - ((motion.elevation || 0) + arc * jumpHeight) * scale
+    const width = h * region.crop[2] / region.crop[3]
+    const order = hiding ? -1 : motion.onLitter ? 4 : (index === state.active ? 2 : 1)
     return {
-      index, x, y, floorY, scale, arc, width, h, pose, tilt, right, bounce,
+      index, x, y, floorY, scale, arc, width, h, pose, region, tilt, right, bounce, lift, groundOffset,
+      targetId: motion.targetId, coverId: hiding ? motion.targetId : null, roll,
       walking, serving, reacting, partnerReacting, order, behavior,
       bubbleText: motion.bubble, partnerRole: motion.partnerRole,
       onFurniture: !!motion.furniture,
@@ -1468,10 +1580,10 @@ function createGame(ctx, images, model, raw, save) {
   function drawPet(frame, overlays) {
     const { index, x, y, width, h, pose, right, bounce, walking, serving, reacting, partnerReacting, behavior, bubbleText } = frame
     const pet = state.rats[index]
-    const lift = walking ? Math.abs(Math.sin(now / 90 + index)) * 3 : 0
-    oval(x, y + (frame.arc * 42 - 3) * frame.scale, width * (0.43 - frame.arc * 0.18),
+    const lift = frame.lift
+    oval(x, y + (frame.arc * jumpHeight - 3) * frame.scale, width * (0.43 - frame.arc * 0.18),
       (frame.onFurniture ? 4 : 7) * frame.scale, '#6e4c622c')
-    rat(pose, x, y - lift, h, right, bounce, pet.coat, frame.tilt)
+    rat(frame.region, x, y - lift + h * frame.groundOffset, h, right, bounce, frame.tilt)
     if (serving === 'water') {
       const mouth = x + (right ? 1 : -1) * h * 0.86
       const dropY = y - h * bounce * 0.38
@@ -1493,12 +1605,16 @@ function createGame(ctx, images, model, raw, save) {
     let hint = null
     if (bubbleText && (!frame.partnerRole || frame.partnerRole === 'initiator')) {
       hint = bubbleText
-    } else if (!frame.onFurniture && !serving && pose !== 'sleep' && index === state.active) {
+    } else if (!frame.onFurniture && !serving && !['sleep', 'belly_sleep', 'cuddle_pile', 'sleep_pet'].includes(pose) && index === state.active) {
       hint = thought(pet)
     }
     if (reacting) hint = reaction.text
     else if (partnerReacting && partnerReaction.text) hint = partnerReaction.text
-    if (hint) overlays.push(() => bubble(hint, x, y - h - 32))
+    if (hint) {
+      // 连跳时气泡固定在最高点上方，避免文字跟着快速上下移动。
+      const anchor = pose === 'popcorn' ? frame.floorY - jumpHeight * popcornPeak * frame.scale : y
+      overlays.push(() => bubble(hint, x, anchor - h - 32))
+    }
   }
 
   function button(x, y, w, text, action, active = true) {
@@ -1735,8 +1851,8 @@ function createGame(ctx, images, model, raw, save) {
       rect(43, y + 146, 304, 198, 16, '#f6efe4', '#d6bdb0', 1.3)
       drawDishArt('superVeggieSalad', 195, y + 206, 62)
       label('解锁「厨房」即可采买新鲜食材！', 195, y + 258, 15, ink)
-      label('在厨房奶油灶台自由研发 9 道鲜食大餐', 195, y + 282, 12, '#77615b', 'center', false)
-      button(105, y + 300, 180, '前往解锁厨房（40枚）', () => {
+      label('在厨房奶油灶台自由研发 ' + model.signatureDishIds.length + ' 道鲜食大餐', 195, y + 282, 12, '#77615b', 'center', false)
+      button(105, y + 300, 180, '前往解锁厨房（' + rooms[1].price + '枚）', () => {
         targetRoom = 1
         modal = 'unlock'
       })
@@ -1804,11 +1920,11 @@ function createGame(ctx, images, model, raw, save) {
     rect(43, y + 64, 304, 82, 15, '#f5ede4', '#d6bdb0', 1.3)
     sprite(id, 87, y + 125, 64)
     label('Lv.' + bowl.level + '   剩余 ' + bowl.amount + ' / ' + capacity, 136, y + 83, 16, ink, 'left')
-    meter(136, y + 100, 186, bowl.amount / capacity, food ? '#edb37a' : '#83bdd6')
+    meter(136, y + 100, 186, Math.min(1, bowl.amount / capacity), food ? '#edb37a' : '#83bdd6')
     label('可同时' + (food ? '进食 ' : '饮水 ') + seats + ' 只' + next, 136, y + 127, 13, '#547258', 'left')
     label(food ? '食物库存 ' + state.foodStock + ' 份 · 商店购买' : '清水免费', 51, y + 169, 14, ink, 'left')
     label('拥有 ' + state.coins + ' 枚', 338, y + 169, 14, ink, 'right')
-    const full = bowl.amount === capacity
+    const full = bowl.amount >= capacity
     const refill = full ? '已加满' : food ? '添加食物' : '加满清水'
     button(49, y + 191, 174, refill, () => {
       const result = model.care(state, food ? 'addFood' : 'addWater', null, now)
@@ -1894,7 +2010,7 @@ function createGame(ctx, images, model, raw, save) {
   function info(y) {
     const pet = current()
     const coatInfo = data.coats[pet.coat] || data.coats[0]
-    rat(1, 87, y + 138, 80, false, 1, pet.coat)
+    rat(animationFrame(art.clips.happy, pet.coat, 0), 87, y + 138, 80, false)
     label(pet.name + ' · ' + model.stage(pet) + '花枝鼠', 153, y + 84, 18, ink, 'left')
     label(coatInfo.name + ' · ' + model.traitLabel(pet) + ' · ' + model.bondStage(pet), 153, y + 114, 13, ink, 'left', false)
     const hints = [
@@ -1941,7 +2057,10 @@ function createGame(ctx, images, model, raw, save) {
       oval(x + 133, y + h / 2 + 11, 8, 8, '#d76254')
       label('!', x + 133, y + h / 2 + 12, 12, 'white')
     }
-    zone(x, y, 155, h, () => { selectedRatId = pet.id })
+    zone(x, y, 155, h, () => {
+      selectedRatId = pet.id
+      partnerId = null
+    })
   }
 
   function rosterDetails(y, h) {
@@ -1954,16 +2073,18 @@ function createGame(ctx, images, model, raw, save) {
     rect(36, y, 318, h, 19, '#fffefa', '#e4d3bb')
     const tabs = [
       { key: 'stats', name: '状态与印记' },
-      { key: 'tastes', name: '饮食喜好' }
+      { key: 'tastes', name: '饮食喜好' },
+      { key: 'friends', name: '伙伴关系' }
     ]
     tabs.forEach((entry, idx) => {
-      const tx = 48 + idx * 149
+      const tx = 48 + idx * 99
       const active = rosterTab === entry.key
-      rect(tx, y + 8, 145, 24, 12, active ? '#dce9d5' : '#f5ede4', active ? '#78966f' : '#d6bdb0', 1)
-      label(entry.name, tx + 72.5, y + 20, 12, active ? '#3c5a3e' : ink)
-      zone(tx, y + 6, 145, 28, () => { rosterTab = entry.key })
+      rect(tx, y + 8, 95, 24, 12, active ? '#dce9d5' : '#f5ede4', active ? '#78966f' : '#d6bdb0', 1)
+      label(entry.name, tx + 47.5, y + 20, 12, active ? '#3c5a3e' : ink)
+      zone(tx, y + 4, 95, 32, () => { rosterTab = entry.key })
     })
 
+    if (rosterTab === 'friends') return rosterFriends(pet, y + 38, h - 38)
     if (rosterTab === 'tastes') {
       rosterTastes(pet, y + 38, h - 38)
       const caption = (isCurrent ? '继续照顾' : '切换到') + pet.name
@@ -2014,6 +2135,95 @@ function createGame(ctx, images, model, raw, save) {
 
     const caption = (isCurrent ? '继续照顾' : '切换到') + pet.name
     button(75, y + h + 12, 240, caption, () => focusRat(pet.id), true)
+  }
+
+  function rosterFriends(pet, y, h) {
+    const friends = model.friendList(state, pet)
+    if (!friends.length) {
+      portrait(pet.coat, 195, y + h * 0.29, 30)
+      label('给' + pet.name + '找个玩伴吧', 195, y + h * 0.57, 16)
+      label('一起吃饭、理毛和贴贴睡都能增进感情', 195, y + h * 0.75, 12, '#806a5e', 'center', false)
+      button(75, y + h + 12, 240, '去看看花枝鼠', () => {
+        shopCategory = 'rats'
+        modal = 'shop'
+      })
+      return
+    }
+
+    const page = Math.max(0, friends.findIndex(entry => entry.pet.id === partnerId))
+    const friend = friends[page]
+    const partner = friend.pet
+    partnerId = partner.id
+    const i = state.rats.indexOf(pet)
+    const j = state.rats.indexOf(partner)
+    const roomA = model.petRoom(state, pet)
+    const roomB = model.petRoom(state, partner)
+    const apart = roomA !== roomB
+    const compact = h < 221
+    const center = y + (compact ? 23 : 36)
+    for (const [rat, x] of [[pet, 130], [partner, 260]]) {
+      portrait(rat.coat, x, center, compact ? 19 : 25)
+      label(rat.name, x, center + (compact ? 31 : 41), 13)
+    }
+    icon(7, 195, center - 5, 32)
+    label(friend.stage.name, 195, center + 19, 12, '#a05052')
+    if (friends.length > 1) {
+      for (const dir of [-1, 1]) {
+        const x = 195 + 129 * dir
+        oval(x, center + 5, 15, 15, '#f6e7d8')
+        label(dir < 0 ? '‹' : '›', x, center + 4, 21)
+        zone(x - 21, center - 16, 42, 42, () => {
+          partnerId = friends[(page + dir + friends.length) % friends.length].pet.id
+        })
+      }
+      label((page + 1) + '/' + friends.length, 324, center + 33, 10.5, '#806a5e')
+    }
+    const bar = center + (compact ? 48 : 68)
+    const goal = friend.next || friend.stage
+    const favorite = friend.points > 0 && friend.points === friends[0].points
+    label('亲密度 ' + friend.points + ' / ' + goal.minPoints, 55, bar, 12, '#8d4c50', 'left')
+    const next = friend.next ? '下阶段 · ' + goal.name : '亲密度已满'
+    label(next, 335, bar, 11.5, '#70594d', 'right')
+    meter(55, bar + 11, 280, friend.points / goal.minPoints, '#e19996')
+    const detail = bar + (compact ? 32 : 43)
+    const counts = [ ['理毛', friend.social_groom], ['贴贴睡', friend.cuddle_pile], ['同餐', friend.meal], ['派对', friend.party] ]
+    label(counts.map(([name, count]) => name + ' ' + (count || 0)).join('   ·   '), 195, detail, 12, ink)
+    const location = apart ? rooms[roomA].name + ' → ' + rooms[roomB].name : '一起在' + rooms[roomA].name
+    const infoY = detail + (y + h - detail) * 0.35
+    label((favorite ? '最亲的伙伴  ·  ' : '') + location, 195, infoY, 12, '#547258')
+
+    function invite(x, w, caption, activity, reason) {
+      button(x, y + h + 12, w, caption, () => {
+        const result = model.inviteFriend(state, i, j, activity, now)
+        if (!result.ok) return toast(result.text)
+        state.active = i
+        reaction = null
+        feedTray = null
+        if (result.room !== state.room) switchRoom(result.room)
+        else modal = null
+        toast(activity === 'visit' ? pet.name + '出发去找' + partner.name + '啦' : pet.name + '和' + partner.name + '要一起' + caption + '啦')
+      }, !reason)
+    }
+    const statusY = detail + (y + h - detail) * 0.74
+    if (apart) {
+      const reason = model.socialStatus(state, i, j, 'visit', now)
+      label(reason || '让' + pet.name + '去' + rooms[roomB].name + '串门', 195, statusY, 12, ink)
+      invite(75, 240, '去找' + partner.name, 'visit', reason)
+    } else {
+      const groom = model.socialStatus(state, i, j, 'social_groom', now)
+      const cuddle = model.socialStatus(state, i, j, 'cuddle_pile', now)
+      if (groom && groom === cuddle) label(groom, 195, statusY, 12, '#9c5a46')
+      else {
+        const stages = data.sim.friendStages
+        const remaining = stages[stages.length - 1].minPoints - friend.points
+        const groomGain = Math.min(remaining, data.sim.friendGroom)
+        const cuddleGain = Math.min(remaining, data.sim.friendCuddle)
+        label(groom || (groomGain ? '亲密度 +' + groomGain : '帮忙梳毛'), 117, statusY, 11.5, ink)
+        label(cuddle || (cuddleGain ? '亲密度 +' + cuddleGain : '一起打盹'), 273, statusY, 11.5, ink)
+      }
+      invite(44, 146, '理毛', 'social_groom', groom)
+      invite(200, 146, '贴贴睡', 'cuddle_pile', cuddle)
+    }
   }
 
   function rosterTastes(pet, y, h) {
@@ -2181,7 +2391,7 @@ function createGame(ctx, images, model, raw, save) {
         shopFoodSub = 'ingredient'
         modal = 'shop'
       })
-      button(201, y + 442, 146, model.isKitchenUnlocked(state) ? '去厨房烹饪' : '解锁厨房(40枚)', () => {
+      button(201, y + 442, 146, model.isKitchenUnlocked(state) ? '去厨房烹饪' : '解锁厨房(' + rooms[1].price + '枚)', () => {
         if (model.isKitchenUnlocked(state)) {
           if (state.room !== 1) switchRoom(1)
           openStove()
@@ -2315,7 +2525,7 @@ function createGame(ctx, images, model, raw, save) {
   function stovePanel(y) {
     const tabs = [
       { key: 'free', name: '自由研发' },
-      { key: 'batch', name: '食谱批量制作 (' + (state.recipesUnlocked || []).length + '/9)' }
+      { key: 'batch', name: '食谱批量制作 (' + (state.recipesUnlocked || []).length + '/' + model.signatureDishIds.length + ')' }
     ]
     tabs.forEach((entry, idx) => {
       const tx = 43 + idx * 154
@@ -2433,7 +2643,8 @@ function createGame(ctx, images, model, raw, save) {
     if (!batchDishId || !unlocked.includes(batchDishId)) {
       rect(43, y + 302, 304, 152, 14, '#f6efe4', '#d6bdb0', 1.1)
       label(unlocked.length ? '点击上方已解锁食谱即可批量制作' : '先在「自由研发」做出第 1 道招牌菜吧！', 195, y + 364, 13.5, '#7a6357')
-      label('研发 3 / 6 / 9 道菜还有额外开心便便奖励', 195, y + 394, 11.5, '#547258', 'center', false)
+      const goals = data.sim.recipeMilestones.map(entry => entry.count).join(' / ')
+      label('研发 ' + goals + ' 道菜还有额外开心便便奖励', 195, y + 394, 11.5, '#547258', 'center', false)
       return
     }
 
@@ -2526,6 +2737,162 @@ function createGame(ctx, images, model, raw, save) {
     zone(x - 22, y - 22, 44, 44, () => { modal = null })
   }
 
+  function resetBookPage() {
+    bookPage = 0
+    bookEntry = null
+  }
+
+  function entryTime(entry) {
+    const hour = String(Math.floor(entry.minute / 60)).padStart(2, '0')
+    const minute = String(entry.minute % 60).padStart(2, '0')
+    return '第' + entry.day + '天 ' + hour + ':' + minute
+  }
+
+  // 用当时的毛色、成长比例和动作重绘纪念照，照片随存档一起保存。
+  function memoryPicture(entry, x, y, width, height) {
+    const room = rooms[entry.room]
+    const sheet = images[room.image]
+    const sourceH = Math.min(sheet.height, sheet.width * height / width)
+    const sourceW = sourceH * width / height
+    const sourceY = Math.max(0, Math.min(sheet.height - sourceH, room.wallSeam - sourceH * 0.56))
+    ctx.save()
+    rect(x, y, width, height, 8, '#f9e3cb')
+    ctx.clip()
+    ctx.drawImage(sheet, (sheet.width - sourceW) / 2, sourceY, sourceW, sourceH, x, y, width, height)
+    rect(x, y + height * 0.56, width, height * 0.44, 0, '#f5d9ba')
+    oval(x + width / 2, y + height * 0.8, width * 0.45, height * 0.17, room.rug[0])
+    oval(x + width / 2, y + height * 0.8, width * 0.42, height * 0.14, room.rug[2])
+    if (entry.dish && data.dishes[entry.dish]) drawDishArt(entry.dish, x + width / 2, y + height * 0.62, height * 0.62)
+    const count = entry.subjects.length
+    const rows = Math.max(1, Math.ceil(count / 4))
+    const columns = Math.ceil(count / rows)
+    entry.subjects.forEach((p, i) => {
+      const row = Math.floor(i / columns)
+      const n = Math.min(columns, count - row * columns)
+      const spacing = Math.min(width * 0.87 / n, height * 0.54)
+      const cx = x + width / 2 + (i % columns - (n - 1) / 2) * spacing
+      const feet = y + height * (0.88 - (rows - 1 - row) * 0.19)
+      const clip = art.clips[p.pose]
+      const frame = animationFrame(clip, p.coat, clip.ms * Math.floor(clip.frames.length / 2))
+      const size = Math.min(height * 0.53, spacing * 1.1) * p.growth * clip.height
+      oval(cx, feet, spacing * 0.39, height * 0.033, '#85573d35')
+      rat(frame, cx, feet, Math.min(size, spacing * 1.35 * frame.crop[3] / frame.crop[2]), cx < x + width / 2)
+    })
+    ctx.restore()
+  }
+
+  function bookLines(text, x, y, perLine, lines, size) {
+    const chars = Array.from(text)
+    for (let i = 0; i < lines && i * perLine < chars.length; i++) {
+      const start = i * perLine
+      const cut = i === lines - 1 && chars.length > start + perLine
+      const row = chars.slice(start, start + perLine - (cut ? 1 : 0)).join('')
+      label(row + (cut ? '…' : ''), x, y + i * (size + 5), size, ink, 'left', false)
+    }
+  }
+
+  function bookButton(x, y, width, caption, fn, active = false) {
+    rect(x, y, width, 30, 14, active ? '#dcead1' : '#f8ebdb', active ? '#8aa278' : '#ddc6ac', 1)
+    label(caption, x + width / 2, y + 15, 12.5, active ? '#436746' : ink)
+    zone(x, y - 3, width, 36, fn)
+  }
+
+  function bookPager(y, page, total, go) {
+    for (const dir of [-1, 1]) {
+      const x = 195 + dir * 92
+      label(dir < 0 ? '‹' : '›', x, y, 22, total > 1 ? ink : '#d6c8b5')
+      if (total > 1) zone(x - 26, y - 19, 52, 38, () => go((page + dir + total) % total))
+    }
+    label((total ? page + 1 : 0) + ' / ' + total, 195, y, 13)
+  }
+
+  function bookDetail(entry, y, entries) {
+    const index = entries.indexOf(entry)
+    if (entry.photo) {
+      rect(46, y + 99, 298, 189, 11, '#fffefa', '#dac4ae')
+      memoryPicture(entry, 53, y + 106, 284, 175)
+      bookButton(211, y + 419, 128, entry.starred ? '★ 已收藏' : '☆ 收藏', () => {
+        entry.starred = !entry.starred
+        if (bookTab === 'album' && bookStars && !entry.starred) bookEntry = null
+      }, entry.starred)
+    } else {
+      rect(46, y + 99, 298, 189, 11, '#f5e9d7')
+      if (entry.subjects.length) portrait(entry.subjects[0].coat, 195, y + 189, 48)
+      else label(rooms[entry.room].name, 195, y + 189, 20)
+    }
+    label(entry.title, 195, y + 309, 18)
+    label(entryTime(entry) + '  ·  ' + rooms[entry.room].name, 195, y + 333, 12, '#806755')
+    bookLines(entry.text, 54, y + 357, 21, 3, 13)
+    bookButton(51, y + 419, 128, '返回列表', () => { bookEntry = null })
+    bookPager(y + 477, index, entries.length, page => {
+      bookEntry = entries[page].id
+      bookPage = Math.floor(page / 4)
+    })
+  }
+
+  function journalPanel(y) {
+    const album = bookTab === 'album'
+    for (const [i, tab] of ['album', 'diary'].entries()) {
+      bookButton(45 + i * 153, y + 56, 147, i ? '生活日记' : '回忆相册', () => {
+        bookTab = tab
+        resetBookPage()
+      }, bookTab === tab)
+    }
+    const filter = state.rats[bookFilter - 1]
+    const entries = state.journal.entries.filter(entry => {
+      if (filter && !entry.subjects.some(p => p.id === filter.id)) return false
+      return album ? entry.photo && (!bookStars || entry.starred) : entry.diary
+    })
+    const selected = entries.find(entry => entry.id === bookEntry)
+    if (selected) return bookDetail(selected, y, entries)
+    const pages = Math.ceil(entries.length / 4)
+    bookPage = Math.max(0, Math.min(bookPage, pages - 1))
+    bookButton(45, y + 96, 143, (filter ? filter.name : '全家') + '  ›', () => {
+      bookFilter = (bookFilter + 1) % (state.rats.length + 1)
+      resetBookPage()
+    })
+    if (album) {
+      bookButton(195, y + 96, 73, '★ 收藏', () => { bookStars = !bookStars; resetBookPage() }, bookStars)
+      bookButton(274, y + 96, 71, '随手拍', () => {
+        const poses = model.ratsInRoom(state).map(({ pet, index }) => petFrame(pet, index).pose)
+        const result = model.takePhoto(state, poses)
+        if (!result.entry) return toast(result.text)
+        state.journal.unread = false
+        bookStars = false
+        bookFilter = 0
+        bookPage = 0
+        bookEntry = result.entry.id
+      })
+    } else label('共 ' + entries.length + ' 条', 331, y + 111, 13, '#806a5e', 'right')
+    if (!entries.length) {
+      portrait((filter || current()).coat, 195, y + 250, 36)
+      label(album && bookStars ? '打开照片，点星星收藏' : '还没有记录，一起去玩吧', 195, y + 324, 14)
+    }
+    entries.slice(bookPage * 4, bookPage * 4 + 4).forEach((entry, i) => {
+      const open = () => { bookEntry = entry.id }
+      if (album) {
+        const x = 45 + i % 2 * 154
+        const row = y + 138 + Math.floor(i / 2) * 158
+        raised(x, row, 146, 149, 11, '#fffefa')
+        memoryPicture(entry, x + 6, row + 6, 134, 91)
+        label(entry.title, x + 73, row + 113, 13.5)
+        label(entryTime(entry), x + 73, row + 133, 11, '#886c57', 'center', false)
+        if (entry.starred) label('★', x + 125, row + 21, 19, '#b87429')
+        zone(x, row, 146, 149, open)
+      } else {
+        const row = y + 138 + i * 79
+        line([[56, row + 8], [56, row + 74]], '#dfc4a3', 1.5)
+        oval(56, row + 12, 4, 4, entry.photo ? '#db8c7a' : '#99ac86')
+        label(entryTime(entry), 68, row + 12, 11.5, '#846a57', 'left')
+        label(entry.title, 332, row + 12, 12.5, '#507051', 'right')
+        bookLines(entry.text, 68, row + 38, 20, 2, 13)
+        label('›', 340, row + 46, 18, outline)
+        zone(43, row, 304, 76, open)
+      }
+    })
+    bookPager(y + 477, bookPage, pages, page => { bookPage = page })
+  }
+
   function dialog() {
     ctx.fillStyle = '#443c488c'
     ctx.fillRect(0, 0, 390, height)
@@ -2536,6 +2903,8 @@ function createGame(ctx, images, model, raw, save) {
     const titles = {
       shop: rooms[state.room].name + '小铺',
       warehouse: '小家仓库',
+      wishes: '鼠鼠心愿',
+      journal: '鼠鼠回忆录',
       stove: '奶油灶台 · 烹饪工坊',
       info: '照顾指南',
       rooms: '我的小家',
@@ -2544,6 +2913,8 @@ function createGame(ctx, images, model, raw, save) {
     const h = {
       shop: 514,
       warehouse: 500,
+      wishes: 390,
+      journal: 500,
       stove: 500,
       foodBowl: 254,
       waterBowl: 254,
@@ -2563,6 +2934,8 @@ function createGame(ctx, images, model, raw, save) {
     if (modal === 'rooms') roomList(y)
     if (modal === 'shop') shop(y)
     if (modal === 'warehouse') warehousePanel(y)
+    if (modal === 'wishes') wishPanel(y)
+    if (modal === 'journal') journalPanel(y)
     if (modal === 'stove') stovePanel(y)
     if (items[modal] && items[modal].bowl) bowlPanel(y, modal)
     if (modal === 'litterBox') litterPanel(y)
@@ -2631,32 +3004,144 @@ function createGame(ctx, images, model, raw, save) {
     ctx.restore()
   }
 
-  // 预留昼夜光影渲染钩子：默认由 data.sim.enableDayNightLighting 关闭，后续开启即生效。
-  function drawDayNightOverlay(timeInfo) {
-    if (!data.sim.enableDayNightLighting || !timeInfo) return
-    if (timeInfo.ambientTint) {
-      ctx.fillStyle = timeInfo.ambientTint
-      ctx.fillRect(0, 0, 390, height)
+  // 墙地受环境光影响最明显，家具和鼠鼠只叠一层较轻的色调。
+  function shadeRoom(light, strength) {
+    if (!light || !light.ambientTint) return
+    ctx.save()
+    ctx.globalCompositeOperation = 'multiply'
+    ctx.globalAlpha = strength
+    ctx.fillStyle = light.ambientTint
+    ctx.fillRect(0, 0, 390, height)
+    ctx.restore()
+  }
+
+  function glow(x, y, rx, ry, color, opacity) {
+    if (opacity <= 0) return
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(rx, ry)
+    ctx.globalAlpha *= opacity
+    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
+    gradient.addColorStop(0, color)
+    gradient.addColorStop(0.45, color + '84')
+    gradient.addColorStop(1, color + '00')
+    ctx.fillStyle = gradient
+    ctx.fillRect(-1, -1, 2, 2)
+    ctx.restore()
+  }
+
+  function drawLampPool({ x, y, scale }, strength) {
+    glow(x, y, 103 * scale, 37 * scale, '#ffbd63', 0.72 * strength)
+    glow(x, y - 6 * scale, 58 * scale, 19 * scale, '#fff1b1', 0.64 * strength)
+  }
+
+  function drawLampShade({ x, y, h, scale, view }, strength) {
+    // 正面用道具图标，侧面与背面用家具图集。灯罩中心相对落脚点略有不同。
+    const cy = y - h * (view.turn === 0 ? 0.82 : 0.81)
+    glow(x, cy, 130 * scale, 119 * scale, '#ffad45', 0.52 * strength)
+    glow(x, cy, 55 * scale, 50 * scale, '#ffcd68', 0.78 * strength)
+    glow(x, cy, 29 * scale, 17 * scale, '#fffcce', strength)
+  }
+
+  // 以原画窗洞左上角为锚点，避开窗帘和窗台上的花瓶。
+  const windowArt = {
+    living: [827, 394, 255, 287],
+    kitchen: [850, 289, 255, 263],
+    bedroom: [860, 422, 255, 296]
+  }
+  const stars = [[24, 19, 0.8], [32, 7, 1.6], [40, 23, 1], [57, 11, 0.7],
+    [20, 32, 1.8], [29, 42, 0.9], [52, 35, 1.7], [64, 41, 0.8], [36, 32, 0.6]]
+
+  function drawWindowLight(light, roomId, wallY, scale) {
+    const { dawn, dusk, moonlight } = light
+    if (!windowArt[roomId] || dawn + dusk + moonlight === 0) return
+    const [left, windowTop, w, h] = windowArt[roomId]
+    const y = wallY + windowTop * scale
+    const scaleY = h * scale / 90
+    // 短屏上让日月落在回忆录按钮下方，仍在窗台上方。
+    const minY = Math.min(54, (top + 99 - y) / scaleY)
+    ctx.save()
+    ctx.translate(left * scale, y)
+    ctx.scale(w * scale / 80, scaleY)
+    glow(40, 44, 185, 146, '#adcfff', 0.41 * moonlight)
+    glow(40, 46, 148, 132, '#fff4bc', 0.29 * dawn + 0.54 * dusk)
+    ctx.beginPath()
+    ctx.moveTo(0, 90)
+    ctx.lineTo(0, 55)
+    ctx.quadraticCurveTo(20, 32, 22, 2.5)
+    ctx.quadraticCurveTo(40, -2, 58, 2.5)
+    ctx.quadraticCurveTo(60, 38, 80, 60)
+    ctx.lineTo(74, 80)
+    ctx.lineTo(49, 81)
+    ctx.lineTo(30, 83)
+    ctx.lineTo(0, 83)
+    ctx.clip()
+    if (dawn + dusk > 0) {
+      const sky = ctx.createLinearGradient(0, 0, 0, 70)
+      sky.addColorStop(0, '#aa84c3')
+      sky.addColorStop(0.48, '#ff9074')
+      sky.addColorStop(1, '#ffe99924')
+      ctx.globalAlpha = 0.55 * dawn + 0.89 * dusk
+      ctx.fillStyle = sky
+      ctx.fillRect(0, 0, 80, 82)
+      const sunY = Math.max(minY, 27 + 10 * dusk + 28 * moonlight)
+      ctx.globalAlpha *= Math.max(0, 1 - moonlight * 2)
+      glow(42, sunY, 29, 26, '#ffe173', 1)
+      oval(42, sunY, 8, 8, '#fff9d4')
     }
-    if (timeInfo.lampGlow > 0 && state.owned.lamp > 0) {
-      const layout = edit ? edit.layout : model.layoutFor(state)
-      const lampPos = layout.lamp
-      if (lampPos) {
-        const foot = project(lampPos)
-        const glowX = foot.x
-        const glowY = foot.y - 46 * foot.scale
-        const radius = 84 * foot.scale
-        const grad = ctx.createRadialGradient(glowX, glowY, 6, glowX, glowY, radius)
-        grad.addColorStop(0, 'rgba(255, 224, 152, ' + (0.42 * timeInfo.lampGlow).toFixed(3) + ')')
-        grad.addColorStop(1, 'rgba(255, 224, 152, 0)')
-        ctx.fillStyle = grad
-        ctx.fillRect(glowX - radius, glowY - radius, radius * 2, radius * 2)
+    if (moonlight > 0) {
+      const sky = ctx.createLinearGradient(0, 0, 0, 79)
+      sky.addColorStop(0, '#182655')
+      sky.addColorStop(0.4, '#384d91')
+      sky.addColorStop(0.76, '#8886cd99')
+      sky.addColorStop(1, '#5960b000')
+      ctx.globalAlpha = moonlight
+      ctx.fillStyle = sky
+      ctx.fillRect(0, 0, 80, 80)
+      // 日轮落下后，月牙和星光再浮现。
+      ctx.globalAlpha = Math.max(0, moonlight * 2 - 1)
+      ctx.save()
+      ctx.translate(0, Math.max(0, minY - 16))
+      glow(46, 16, 21, 21, '#fff5ce', 0.36)
+      ctx.beginPath()
+      ctx.arc(46, 16, 7.8, 0.42, 4.85)
+      ctx.bezierCurveTo(42, 14, 47, 21, 53.1, 19.2)
+      ctx.fillStyle = '#fff4b8'
+      ctx.fill()
+      ctx.restore()
+      for (const [x, y, r] of stars) {
+        if (Math.hypot(x - 46, y - Math.max(16, minY)) < 10) continue
+        ctx.globalAlpha = moonlight * (0.72 + 0.27 * Math.sin(now / 910 + x))
+        oval(x, y, 0.6, r, '#fffbd8')
+        if (r > 1) oval(x, y, r, 0.5, '#fffbd8')
       }
     }
+    ctx.restore()
+  }
+
+  function drawBeams(light) {
+    const warmth = light.dawn + light.dusk
+    const reach = 0.60 + warmth * 0.21 + light.moonlight * 0.1
+    const shift = 104 + warmth * 93 + light.moonlight * 44
+    const endY = groundPoint(195, reach)[1]
+    const ray = ctx.createLinearGradient(0, floorLine, 0, endY)
+    const color = [255 - 65 * light.moonlight, 252 - 29 * light.moonlight, 212 + 43 * light.moonlight]
+      .map(value => Math.round(value).toString(16)).join('')
+    ray.addColorStop(0, '#' + color + '00')
+    ray.addColorStop(0.18, '#' + color + 'a0')
+    ray.addColorStop(0.73, '#' + color)
+    ray.addColorStop(1, '#' + color + '68')
+    ctx.save()
+    ctx.globalAlpha = (0.30 + 0.25 * warmth) * light.sunbeamAlpha + 0.19 * light.moonlight
+    for (const x of [282, 360]) {
+      polygon([groundPoint(x, 0), groundPoint(x + 71, 0),
+        groundPoint(x + 71 - shift, reach), groundPoint(x - shift, reach)], ray)
+    }
+    ctx.restore()
   }
 
   // 按三个房间的踢脚线裁切墙面，家具、地毯和木地板使用同一透视。
-  function drawRoom() {
+  function drawRoom(light) {
     const roomDef = rooms[state.room]
     const room = images[roomDef.image]
     const seam = roomDef.wallSeam
@@ -2667,17 +3152,27 @@ function createGame(ctx, images, model, raw, save) {
     ctx.drawImage(room, 0, wall, room.width, seam - wall, 0, start, 390, objects + 0.6)
     drawBoards()
     drawRug()
-    const timeInfo = model.timeInfo(state)
-    // 窗外斜照进来的两束光。
-    const beamAlpha = data.sim.enableDayNightLighting
-      ? Math.round(46 * timeInfo.sunbeamAlpha)
-      : 46
-    const beamColor = '#fffae4' + Math.max(0, Math.min(255, beamAlpha)).toString(16).padStart(2, '0')
+    if (light) {
+      shadeRoom(light, 0.87)
+      if (light.moonlight > 0) {
+        const shade = ctx.createRadialGradient(215, floorLine, 80, 215, floorLine, height * 0.62)
+        shade.addColorStop(0, '#1e164500')
+        shade.addColorStop(1, '#171338a6')
+        ctx.save()
+        ctx.globalAlpha = light.moonlight
+        ctx.fillStyle = shade
+        ctx.fillRect(0, 0, 390, height)
+        ctx.restore()
+      }
+      const scale = 390 / room.width
+      drawWindowLight(light, roomDef.id, start - wall * scale, scale)
+      drawBeams(light)
+      return
+    }
     for (const x of [285, 363]) {
       polygon([groundPoint(x, 0.07), groundPoint(x + 72, 0.07),
-        groundPoint(x - 76, 0.68), groundPoint(x - 157, 0.68)], beamColor)
+        groundPoint(x - 76, 0.68), groundPoint(x - 157, 0.68)], '#fffae42e')
     }
-    drawDayNightOverlay(timeInfo)
   }
 
   function draw(time) {
@@ -2709,16 +3204,25 @@ function createGame(ctx, images, model, raw, save) {
     tick()
     if (now - lastSave > 5000) persist()
     zones = []
-    drawRoom()
-    drawScene()
+    const timeInfo = model.timeInfo(state)
+    const light = data.sim.enableDayNightLighting ? timeInfo : null
+    drawRoom(light)
+    drawScene(light)
     if (edit) {
       editorControls()
     } else {
-      header()
+      header(timeInfo)
       controls()
       if (modal) dialog()
     }
-    if (rareBanner && now < rareBanner.end) {
+    if (modal === 'wishes') return
+    if (wishNotice && now < wishNotice.end && !modal && !edit) {
+      const y = feedTray ? height - bottom - 175 : dock - 4
+      raised(37, y - 18, 316, 36, 18, '#ffe8e0', '#c26e652a')
+      icon(7, 60, y, 25)
+      label(wishNotice.text, 204, y, 13, '#854c45')
+    }
+    if (modal !== 'journal' && rareBanner && now < rareBanner.end) {
       const bannerY = top + 98
       raised(22, bannerY - 20, 346, 40, 20, '#fff3cf', '#c79b4755')
       rect(22, bannerY - 20, 346, 40, 20, '#fff3cf', '#c79b47', 1.5)
@@ -2733,6 +3237,181 @@ function createGame(ctx, images, model, raw, save) {
     }
   }
   return { resize, draw, hit, tap, move, release, persist }
+}
+
+// 游戏和调试页共用姿势、换帧和形变计算，预览时只需要传入动作与时间。
+function createRatAnimator(art) {
+  const jumpHeight = 42
+  const popcornPeak = 0.58
+  const favoriteDelay = 1200
+
+  function frameIndex(clip, elapsed) {
+    const step = Math.floor(Math.max(0, elapsed) / clip.ms)
+    const count = clip.frames.length
+    return clip.mode === 'once' ? Math.min(step, count - 1) : step % count
+  }
+
+  function animationFrame(clip, coat, elapsed) {
+    return art.frames[clip.frames[frameIndex(clip, elapsed)]][coat]
+  }
+
+  function sample(motion, now, index, feedback = null, feedbackMs = 0, wakeMs = null) {
+    const { walking, serving, idle, idleMs, behavior } = motion
+    const drinking = serving === 'water'
+    const eating = serving === 'food'
+    let pose = 'stand'
+    let tilt = 0
+    let bounce = 1 + Math.sin(now / 420 + index) * 0.018
+    let elapsed = motion.behaviorMs === undefined ? (idleMs || 0) : motion.behaviorMs
+    let arc = motion.arc || 0
+    let reach = 0
+    let roll = 0
+    if (motion.jumping) {
+      pose = 'jump'
+      elapsed = motion.jumpMs
+      bounce = 0.83 + arc * 0.24
+      tilt = motion.tilt
+    } else if (walking) {
+      pose = behavior === 'snack_beg' || behavior === 'flee_hide' ? 'run' : 'walk'
+      elapsed = motion.walkMs
+    } else if (drinking) {
+      pose = 'drink'
+      bounce = 0.89 + 0.08 * Math.sin(now / 115)
+    } else if (eating) {
+      pose = 'eat'
+      bounce = 1 + 0.035 * Math.sin(now / 85)
+    } else if (behavior === 'hand_feed_snack' || behavior === 'hand_feed_dish' || behavior === 'party_feast') {
+      const taste = motion.extra && motion.extra.taste
+      if (taste === 'dislike') {
+        pose = 'taste_dislike'
+        const phase = Math.min(elapsed / art.clips[pose].ms, 2)
+        tilt = -0.045 * Math.sin(Math.PI * phase)
+        bounce = 1
+      } else if (taste === 'favorite' && elapsed >= favoriteDelay) {
+        pose = 'taste_love'
+        elapsed -= favoriteDelay
+        bounce = 1 - 0.035 * Math.sin(Math.PI * elapsed / art.clips[pose].ms)
+      } else if (behavior === 'hand_feed_dish') {
+        // 食盘和鼠鼠画在同一帧，保持盘沿贴地。
+        pose = behavior
+        bounce = 1
+      } else if (behavior === 'hand_feed_snack') {
+        pose = behavior
+        bounce = 1 + 0.025 * Math.sin(Math.PI * elapsed / art.clips[pose].ms)
+      } else {
+        pose = behavior
+        bounce = 1 + 0.04 * Math.sin(now / 85)
+      }
+    } else if (behavior === 'snack_beg') {
+      pose = motion.extra && motion.extra.cookWatch ? 'cook_watch' : 'snack_beg'
+      bounce = 1 + 0.03 * Math.sin(now / 130)
+    } else if (wakeMs !== null) {
+      pose = 'sleep_wake'
+      elapsed = wakeMs
+      bounce = 1 + 0.025 * Math.sin(Math.PI * elapsed / art.clips[pose].ms)
+    } else if (behavior === 'chew_decoy') {
+      pose = behavior
+      const bite = Math.sin(Math.PI * elapsed / art.clips[pose].ms)
+      bounce = 1 + 0.045 * bite
+      tilt = 0.045 * bite
+    } else if (behavior === 'play_ball') {
+      pose = behavior
+      const clip = art.clips[pose]
+      const cycle = clip.ms * clip.frames.length
+      // 最后一轮落地后停在推球姿势，球回到摆放点。
+      const end = Math.floor(motion.behaviorDuration / cycle) * cycle
+      if (elapsed >= end) elapsed = 0
+      const phase = elapsed % cycle / cycle
+      const push = Math.sin(Math.PI * phase) ** 2
+      roll = 12 * push
+      reach = 7 * push
+      const flight = Math.max(0, phase * 2 - 1)
+      arc = 0.24 * 4 * flight * (1 - flight)
+      bounce = 1
+    } else if (behavior === 'flee_hide') {
+      pose = behavior
+      const flight = Math.min(elapsed / art.clips[pose].ms, 1)
+      arc = 0.28 * 4 * flight * (1 - flight)
+      bounce = 1
+    } else if (behavior === 'peek_out' || behavior === 'peekaboo') {
+      pose = behavior
+      const phase = Math.PI * elapsed / art.clips[pose].ms
+      reach = pose === 'peek_out' ? 4 * (1 - Math.cos(phase)) : 0
+      bounce = 1 - 0.018 * Math.sin(phase)
+    } else if (behavior === 'boggle' || behavior === 'tail_wag') {
+      // 眼球、下颌和尾尖由图集单独驱动，保持身体稳定。
+      pose = behavior
+      bounce = 1
+    } else if (behavior === 'belly_sleep') {
+      // 轻摸时保留仰躺姿势，梦话和爱心仍由反馈层绘制。
+      pose = behavior
+      bounce = 1 - 0.025 * Math.sin(Math.PI * elapsed / art.clips[pose].ms)
+    } else if (behavior === 'popcorn') {
+      pose = behavior
+      const clip = art.clips[pose]
+      const cycle = clip.ms * clip.frames.length
+      // 首尾各一拍贴地。剩余时间不够完整一跳时保持落地帧。
+      const repeats = clip.mode === 'once' ? 1 : Math.max(1, Math.floor(motion.behaviorDuration / cycle))
+      elapsed = Math.min(elapsed, repeats * cycle - 1)
+      const airMs = cycle - 2 * clip.ms
+      const flight = airMs > 0 ? (elapsed % cycle - clip.ms) / airMs : 0
+      if (flight > 0 && flight < 1) arc = popcornPeak * 4 * flight * (1 - flight)
+      bounce = 1
+    } else if (feedback && feedback.sleepPet && (idle === 'nap' || behavior === 'nap_floor' || behavior === 'cuddle_pile')) {
+      pose = 'sleep_pet'
+      elapsed = feedbackMs
+      bounce = 1 - 0.03 * Math.sin(Math.PI * elapsed / art.clips[pose].ms)
+    } else if (behavior === 'use_litter') {
+      pose = behavior
+      const phase = Math.min(elapsed / art.clips[pose].ms, art.clips[pose].frames.length)
+      bounce = 1 - 0.045 * Math.sin(Math.PI * phase)
+    } else if (behavior === 'nap_floor') {
+      pose = elapsed < 650 ? 'lie' : 'sleep'
+      if (pose === 'sleep') elapsed -= 650
+    } else if (idle === 'nap') {
+      const longFurnitureNap = behavior === 'nap_furniture' || Boolean(motion.furniture)
+      pose = idleMs >= 650 && (longFurnitureNap || idleMs < 3340) ? 'sleep' : 'lie'
+      if (pose === 'sleep') elapsed -= 650
+      bounce = 1 + 0.045 * Math.sin(idleMs / 225)
+    } else if (behavior === 'social_groom') {
+      const stroke = Math.sin(elapsed / 115)
+      if (motion.partnerRole === 'receiver') {
+        pose = 'social_groom_receive'
+        bounce = 0.96 + stroke * 0.025
+      } else {
+        pose = 'social_groom'
+        reach = 3 + stroke * 2
+        tilt = 0.12 + stroke * 0.07
+      }
+    } else if (behavior && art.clips[behavior]) {
+      pose = behavior
+    } else if (feedback && feedback.pose !== undefined) {
+      pose = feedback.pose === 1 ? 'happy' : feedback.pose === 3 ? 'eat' : 'stand'
+      elapsed = feedbackMs + (feedback.taste ? 400 : 0)
+    } else if (idle === 'groom' && idleMs >= 240 && idleMs < 3640) {
+      const stroke = (idleMs - 240) % 1120
+      const washing = stroke >= 440 && stroke < 910
+      const nod = washing ? Math.sin((stroke - 440) / 38) : Math.sin(stroke / 54)
+      pose = washing ? 'wash' : 'lick'
+      elapsed = washing ? stroke - 440 : stroke >= 910 ? stroke - 910 : stroke
+      bounce = 0.98 + 0.035 * nod
+      tilt = (washing ? -0.08 : -0.035) + nod * 0.045
+    } else if (idle === 'sniff' && idleMs > 400 && idleMs < 3350) {
+      const sniff = (idleMs - 400) % 1450
+      if (sniff < 980) {
+        pose = 'happy'
+        elapsed = sniff
+        bounce = 1 + 0.04 * Math.sin(Math.PI * sniff / 980)
+        tilt = 0.035 * Math.sin(sniff / 52)
+      }
+    }
+    const lift = walking ? Math.abs(Math.sin(now / 90 + index)) * 3 : 0
+    // 摇尾帧后爪落在第 90 行，底部 38 像素留给扫向前景的尾尖。
+    const groundOffset = pose === 'tail_wag' ? 38 / 128 : 0
+    return { pose, elapsed, bounce, tilt, arc, lift, groundOffset, reach, roll }
+  }
+
+  return { sample, frameIndex, animationFrame, jumpHeight, popcornPeak, favoriteDelay }
 }
 
 if (typeof module !== 'undefined') module.exports = createGame

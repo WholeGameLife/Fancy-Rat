@@ -1,0 +1,656 @@
+{
+  "食材": {
+    "fields": "id:s name:s shortName:s price:i tags:l",
+    "keys": [
+      "egg",
+      "lettuce",
+      "sweetPotato",
+      "broccoli",
+      "corn",
+      "chicken",
+      "cheese",
+      "oatFlour"
+    ],
+    "sheet": "商店/食材"
+  },
+  "零食解锁": {
+    "fields": "tier:i name:s loveRequired:i desc:s",
+    "keys": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "sheet": "商店/零食解锁"
+  },
+  "零食": {
+    "fields": "id:s tier:i name:s shortName:s price:i tags:l food:i love:i bond:i health:i energy:i giftReduce:i desc:s rareBoost.mult:n? rareBoost.seconds:i? triggerRareOnLike:b? party:b? noDislike:b?",
+    "keys": [
+      "sunflower",
+      "oats",
+      "appleCrisp",
+      "yogurtDrop",
+      "eggYolk",
+      "cheeseCube",
+      "chickenFreeze",
+      "strawberryFreeze",
+      "trufflePuff",
+      "cheesePlatter"
+    ],
+    "sheet": "商店/零食"
+  },
+  "料理配方": {
+    "fields": "id:s name:s slot1:s? slot2:s? slot3:s? shortName:s tags:l food:i health:i love:i bond:i energy:i giftReduce:i desc:s fallback:b? rareBoost.mult:n? rareBoost.seconds:i?",
+    "keys": [
+      "eggSalad",
+      "cornCheese",
+      "sweetPotatoCake",
+      "broccoliChicken",
+      "chickenCustard",
+      "superVeggieSalad",
+      "proteinBento",
+      "goldenCheeseBake",
+      "deluxeRatFeast",
+      "homeMix"
+    ],
+    "parts": {
+      "饮食/料理配方": {
+        "fields": "id slot1 slot2 slot3 fallback"
+      },
+      "饮食/料理效果": {
+        "fields": "id name shortName tags food health love bond energy giftReduce desc rareBoost.mult rareBoost.seconds"
+      }
+    }
+  },
+  "房间解锁": {
+    "fields": "id:s name:s image:s price:i wallSeam:i rug:l decor:l furniture:l",
+    "keys": [
+      "living",
+      "kitchen",
+      "bedroom"
+    ],
+    "parts": {
+      "家居/房间解锁": {
+        "fields": "id name price"
+      },
+      "家居/房间陈设": {
+        "fields": "id decor furniture"
+      },
+      "美术/房间背景": {
+        "fields": "id image wallSeam rug"
+      }
+    }
+  },
+  "主粮包": {
+    "fields": "id:s name:s amount:i price:i icon:i",
+    "keys": [
+      "small",
+      "family"
+    ],
+    "sheet": "商店/主粮包"
+  },
+  "容器升级": {
+    "fields": "level:i bowl:i seats:i cost:i litter:i fee:i",
+    "keys": [
+      1,
+      2,
+      3
+    ],
+    "parts": {
+      "家居/食水盆升级": {
+        "fields": "level bowl seats cost"
+      },
+      "家居/厕所升级": {
+        "fields": "level litter fee"
+      }
+    }
+  },
+  "家具玩具": {
+    "fields": "id:s name:s category:s price:i? comfort:i? icon:i? tags:l chewRole:s shared:b? bowl:s? litter:b? repeatable:b? consumable:b? placeholderArt:b? attraction:i? durability:i? chewBonus.health:i? chewBonus.love:i? chewBonus.bond:i? chewBonus.giftReduce:i? playBonus.love:i? playBonus.health:i? playBonus.bond:i?",
+    "keys": [
+      "sofa",
+      "tree",
+      "stool",
+      "plant",
+      "tea",
+      "stove",
+      "sink",
+      "basket",
+      "apple",
+      "flowers",
+      "bed",
+      "nightstand",
+      "bookcase",
+      "lamp",
+      "pillow",
+      "foodBowl",
+      "waterBowl",
+      "litterBox",
+      "chewStick",
+      "cardboardBox",
+      "ball"
+    ],
+    "parts": {
+      "家居/家具": {
+        "keys": [
+          "sofa",
+          "tree",
+          "stool",
+          "plant",
+          "tea",
+          "stove",
+          "sink",
+          "basket",
+          "apple",
+          "flowers",
+          "bed",
+          "nightstand",
+          "bookcase",
+          "lamp",
+          "pillow"
+        ],
+        "fields": "id name category price comfort icon tags chewRole"
+      },
+      "家居/容器": {
+        "keys": [
+          "foodBowl",
+          "waterBowl",
+          "litterBox"
+        ],
+        "fields": "id name category price icon tags chewRole shared bowl litter"
+      },
+      "家居/玩具": {
+        "keys": [
+          "chewStick",
+          "cardboardBox",
+          "ball"
+        ],
+        "fields": "id name category price icon tags chewRole shared repeatable consumable placeholderArt attraction durability chewBonus.health chewBonus.love chewBonus.bond chewBonus.giftReduce playBonus.love playBonus.health playBonus.bond"
+      }
+    }
+  },
+  "商店页签": {
+    "fields": "key:s name:s toys:l?",
+    "keys": [
+      "furniture",
+      "toy",
+      "food",
+      "rats"
+    ],
+    "sheet": "商店/商店页签"
+  },
+  "口味反馈": {
+    "fields": "id:s label:s icon:s loveMult:n? bondMult:n? energyBonus:i giftReduce:i bg:s border:s text:s fixedLove:i? fixedBond:i?",
+    "keys": [
+      "favorite",
+      "like",
+      "neutral",
+      "dislike"
+    ],
+    "sheet": "饮食/口味反馈"
+  },
+  "食性概率": {
+    "fields": "id:s name:s prob:n weights.favorite:n weights.like:n weights.neutral:n weights.dislike:n",
+    "keys": [
+      "foodie",
+      "balanced",
+      "picky",
+      "gourmet"
+    ],
+    "sheet": "饮食/食性概率"
+  },
+  "口味里程碑": {
+    "fields": "id:s coins:i bond:i count:i?",
+    "keys": [
+      "firstFav",
+      "halfSnack",
+      "allSnack",
+      "halfDish",
+      "allDish"
+    ],
+    "sheet": "饮食/口味里程碑"
+  },
+  "食谱里程碑": {
+    "fields": "count:i coins:i",
+    "sheet": "饮食/食谱里程碑"
+  },
+  "全局参数": {
+    "fields": "id:s name:s value:v unit:s",
+    "keys": [
+      "maxOfflineSeconds",
+      "needDecaySeconds",
+      "foodDecay",
+      "waterDecay",
+      "healthTickSeconds",
+      "mealThreshold",
+      "mealCooldown",
+      "portionRestore",
+      "dirtInterval",
+      "chewInterval",
+      "giftInterval",
+      "giftCooldown",
+      "wishCooldown",
+      "wishCoins",
+      "wishBond",
+      "friendGroom",
+      "friendCuddle",
+      "friendMeal",
+      "friendParty",
+      "albumLimit",
+      "diaryLimit",
+      "petCooldown",
+      "maxRoomDirt",
+      "maxRoomRewards",
+      "rewardCoins",
+      "rareDiscoveryCoins",
+      "peekabooCoins",
+      "maxRats",
+      "maxRoomProps",
+      "comfortGiftStep",
+      "comfortGiftReduce",
+      "maxComfortGiftReduce",
+      "gameMinutesPerRealSecond",
+      "startMinute",
+      "defaultEnergy",
+      "wakeEnergyFloor",
+      "sleepMealThreshold",
+      "sleepDecayScale",
+      "sleepWakeTapWindowMs",
+      "awakeGuardMs",
+      "energyDrainBase",
+      "energyDrainActive",
+      "energyRecoverFloor",
+      "energyRecoverFurniture",
+      "enableDayNightLighting",
+      "snackCooldown",
+      "dishMaxFood",
+      "warmHomeAvgLove",
+      "cookDurationMs",
+      "adoptionCost",
+      "initialCoins"
+    ],
+    "parts": {
+      "养成/参数": {
+        "keys": [
+          "maxOfflineSeconds",
+          "needDecaySeconds",
+          "foodDecay",
+          "waterDecay",
+          "healthTickSeconds",
+          "mealThreshold",
+          "mealCooldown",
+          "portionRestore",
+          "giftInterval",
+          "giftCooldown",
+          "wishCooldown",
+          "wishCoins",
+          "wishBond",
+          "friendGroom",
+          "friendCuddle",
+          "friendMeal",
+          "friendParty",
+          "albumLimit",
+          "diaryLimit",
+          "maxRoomRewards",
+          "rewardCoins",
+          "maxRats",
+          "adoptionCost",
+          "defaultEnergy",
+          "energyDrainBase",
+          "energyDrainActive",
+          "energyRecoverFloor",
+          "energyRecoverFurniture"
+        ]
+      },
+      "家居/参数": {
+        "keys": [
+          "dirtInterval",
+          "maxRoomDirt",
+          "chewInterval",
+          "maxRoomProps",
+          "comfortGiftStep",
+          "comfortGiftReduce",
+          "maxComfortGiftReduce"
+        ]
+      },
+      "行为/参数": {
+        "keys": [
+          "petCooldown",
+          "rareDiscoveryCoins",
+          "peekabooCoins",
+          "gameMinutesPerRealSecond",
+          "startMinute",
+          "wakeEnergyFloor",
+          "sleepMealThreshold",
+          "sleepDecayScale",
+          "sleepWakeTapWindowMs",
+          "awakeGuardMs",
+          "enableDayNightLighting"
+        ]
+      },
+      "饮食/参数": {
+        "keys": [
+          "snackCooldown",
+          "dishMaxFood",
+          "warmHomeAvgLove",
+          "cookDurationMs"
+        ]
+      },
+      "商店/参数": {
+        "keys": [
+          "initialCoins"
+        ]
+      }
+    }
+  },
+  "成长阶段": {
+    "fields": "name:s minAge:i growth:n",
+    "sheet": "养成/成长阶段"
+  },
+  "羁绊阶段": {
+    "fields": "name:s minBond:i",
+    "sheet": "养成/羁绊阶段"
+  },
+  "伙伴关系": {
+    "fields": "name:s minPoints:i weight:n close:b",
+    "sheet": "养成/伙伴关系"
+  },
+  "回忆事件": {
+    "fields": "id:s title:s text:s pose:s album:s diary:b interval:i",
+    "sheet": "养成/回忆事件",
+    "keys": ["welcome","resume","birth","growth","wish","favorite","taste","recipe","room","rare","social_groom","cuddle_pile","meal","party","friend","play_ball","manual"]
+  },
+  "心愿内容": {
+    "fields": "id:s name:s text:s weight:n traits:l? bonusWeight:n specialText:s? initial:l?",
+    "sheet": "养成/心愿内容",
+    "keys": ["pet","follow","snack","dish","clean","addFood","addWater"]
+  },
+  "照顾属性": {
+    "fields": "key:s name:s icon:i color:s careThreshold:i alertLabel:s thought:s priority:i",
+    "keys": [
+      "food",
+      "water",
+      "love",
+      "health"
+    ],
+    "sheet": "养成/照顾属性"
+  },
+  "创始鼠": {
+    "fields": "starterId:i name:s coat:i gender:s traits.primary:s traits.secondary:s? traits.recessive:s behaviorGenes.habits:l behaviorGenes.rareAptitudes:l",
+    "keys": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "sheet": "养成/创始鼠"
+  },
+  "性格": {
+    "fields": "id:s name:s color:s summary:s modifiers.petCooldownScale:n modifiers.loveGainBonus:i modifiers.roamRadiusScale:n modifiers.edgeBias:n modifiers.mealThresholdOffset:i modifiers.chewWeight:n modifiers.energyDrainScale:n modifiers.daySleepBonus:n? petLines.low:l petLines.normal:l petLines.high:l idleLines:l sleepPetLines:l wakeLines:l modifiers.nightActiveBonus:n? modifiers.twilightActiveBonus:n? modifiers.cuddleSleepBonus:n?",
+    "keys": [
+      "timid",
+      "brave",
+      "smart",
+      "affectionate"
+    ],
+    "parts": {
+      "养成/性格": {
+        "fields": "id name color summary modifiers.petCooldownScale modifiers.loveGainBonus modifiers.roamRadiusScale modifiers.edgeBias modifiers.mealThresholdOffset modifiers.chewWeight modifiers.energyDrainScale modifiers.daySleepBonus modifiers.nightActiveBonus modifiers.twilightActiveBonus modifiers.cuddleSleepBonus"
+      },
+      "养成/性格台词": {
+        "fields": "id petLines.low petLines.normal petLines.high idleLines sleepPetLines wakeLines"
+      }
+    }
+  },
+  "昼夜时段": {
+    "fields": "id:s name:s tag:s desc:s start:i end:i sleepThreshold:i energyDrainScale:n lighting.ambientTint:s? lighting.sunbeamAlpha:n lighting.lampGlow:n",
+    "keys": [
+      "dawn",
+      "day",
+      "dusk",
+      "night",
+      "lateNight"
+    ],
+    "sheet": "行为/昼夜时段"
+  },
+  "行为库": {
+    "fields": "id:s name:s layer:s trait:s? priority:i baseWeight:n cooldown:i duration:i minMs:i? maxMs:i? energyRate:n sleep:b? hint:s",
+    "keys": [
+      "eat",
+      "drink",
+      "use_litter",
+      "hand_feed_snack",
+      "hand_feed_dish",
+      "snack_beg",
+      "party_feast",
+      "change_room",
+      "patrol",
+      "groom",
+      "sniff",
+      "nap_floor",
+      "nap_furniture",
+      "chew_decoy",
+      "play_ball",
+      "flee_hide",
+      "peek_out",
+      "high_perch",
+      "bold_explore",
+      "stash_food",
+      "peekaboo",
+      "bowl_knock",
+      "follow_tap",
+      "social_groom",
+      "cuddle_pile",
+      "boggle",
+      "tail_wag",
+      "popcorn",
+      "belly_sleep"
+    ],
+    "sheet": "行为/行为库"
+  },
+  "行为权重": {
+    "fields": "owner:s behavior:s weight:n",
+    "sheet": "行为/行为权重"
+  },
+  "遗传参数": {
+    "fields": "id:s name:s value:n",
+    "keys": [
+      "coatParentChance",
+      "secondaryTraitChance",
+      "habitInheritChance",
+      "rareBothParentsChance",
+      "rareSingleParentChance",
+      "rareMutationChance",
+      "maxHabits",
+      "maxRareAptitudes"
+    ],
+    "sheet": "养成/遗传参数"
+  },
+  "动画": {
+    "fields": "id:s name:s frames:l ms:i mode:s height:n code:s rank:s plan:i",
+    "required": [
+      "boggle",
+      "tail_wag",
+      "popcorn",
+      "belly_sleep",
+      "hand_feed_snack",
+      "hand_feed_dish",
+      "taste_love",
+      "taste_dislike",
+      "use_litter",
+      "sleep_pet",
+      "sleep_wake",
+      "chew_decoy",
+      "play_ball",
+      "peekaboo",
+      "flee_hide",
+      "peek_out",
+      "snack_beg",
+      "party_feast",
+      "cook_watch",
+      "bold_explore",
+      "stash_food",
+      "bowl_knock",
+      "follow_tap",
+      "social_groom",
+      "social_groom_receive",
+      "cuddle_pile",
+      "high_perch",
+      "walk",
+      "run",
+      "drink",
+      "eat",
+      "stand",
+      "happy",
+      "jump",
+      "lick",
+      "wash",
+      "lie",
+      "sleep"
+    ],
+    "sheet": "美术/动画"
+  },
+  "角色帧": {
+    "fields": "id:s coat:s sheet:s x:i y:i w:i h:i",
+    "sheet": "美术/角色帧"
+  },
+  "图片资源": {
+    "fields": "id:s path:s enabled:b width:i height:i desc:s",
+    "sheet": "美术/图片资源"
+  },
+  "毛色": {
+    "fields": "id:s name:s tint:s",
+    "keys": [
+      "cream",
+      "golden",
+      "hooded",
+      "siamese"
+    ],
+    "sheet": "美术/毛色"
+  },
+  "食物插图": {
+    "fields": "id:s name:s sheet:s x:i y:i w:i h:i",
+    "keys": [
+      "sunflower",
+      "oats",
+      "appleCrisp",
+      "yogurtDrop",
+      "eggYolk",
+      "cheeseCube",
+      "chickenFreeze",
+      "strawberryFreeze",
+      "trufflePuff",
+      "cheesePlatter",
+      "egg",
+      "lettuce",
+      "sweetPotato",
+      "broccoli",
+      "corn",
+      "chicken",
+      "cheese",
+      "oatFlour",
+      "eggSalad",
+      "cornCheese",
+      "sweetPotatoCake",
+      "broccoliChicken",
+      "chickenCustard",
+      "superVeggieSalad",
+      "proteinBento",
+      "goldenCheeseBake",
+      "deluxeRatFeast",
+      "homeMix"
+    ],
+    "parts": {
+      "美术/零食插图": {
+        "keys": [
+          "sunflower",
+          "oats",
+          "appleCrisp",
+          "yogurtDrop",
+          "eggYolk",
+          "cheeseCube",
+          "chickenFreeze",
+          "strawberryFreeze",
+          "trufflePuff",
+          "cheesePlatter"
+        ]
+      },
+      "美术/食材插图": {
+        "keys": [
+          "egg",
+          "lettuce",
+          "sweetPotato",
+          "broccoli",
+          "corn",
+          "chicken",
+          "cheese",
+          "oatFlour"
+        ]
+      },
+      "美术/料理插图": {
+        "keys": [
+          "eggSalad",
+          "cornCheese",
+          "sweetPotatoCake",
+          "broccoliChicken",
+          "chickenCustard",
+          "superVeggieSalad",
+          "proteinBento",
+          "goldenCheeseBake",
+          "deluxeRatFeast",
+          "homeMix"
+        ]
+      }
+    }
+  },
+  "通用图标": {
+    "fields": "id:i sheet:s x:i y:i w:i h:i",
+    "keys": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "sheet": "美术/通用图标"
+  },
+  "家具摆放": {
+    "fields": "id:s name:s placement.crop:j? placement.width:i placement.x:i placement.depth:n placement.oldPos:j? views.side:j? views.sideWidth:i? views.back:j? cushions:j? views.backWidth:i?",
+    "keys": [
+      "sofa",
+      "tree",
+      "stool",
+      "plant",
+      "tea",
+      "stove",
+      "sink",
+      "basket",
+      "apple",
+      "flowers",
+      "bed",
+      "nightstand",
+      "bookcase",
+      "lamp",
+      "pillow",
+      "foodBowl",
+      "waterBowl",
+      "litterBox",
+      "chewStick",
+      "cardboardBox",
+      "ball"
+    ],
+    "sheet": "美术/家具摆放"
+  }
+}

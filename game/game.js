@@ -144,13 +144,10 @@
     })
   }
 
-  const assets = [
-    'living.jpg', 'kitchen.jpg', 'bedroom.jpg', 'rat.png', 'items.png', 'pieces.png',
-    'side.png', 'back.png', 'friends.png', 'idle.png'
-  ]
-  Promise.all(assets.map(image)).then(bitmaps => {
+  const assets = Object.entries(model.data.art.assets)
+  Promise.all(assets.map(([, asset]) => image(asset.path))).then(bitmaps => {
     const images = {}
-    assets.forEach((path, i) => { images[path.split('.')[0]] = bitmaps[i] })
+    assets.forEach(([id], i) => { images[id] = bitmaps[i] })
     run(images)
   }).catch(error => {
     console.error(error)

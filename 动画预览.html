@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>养鼠鼠 · 动画预览</title>
+  <link rel="stylesheet" href="tools/preview.css">
+</head>
+<body>
+  <aside>
+    <header><canvas id="logo" width="100" height="100"></canvas><h1>鼠鼠动画室</h1></header>
+    <div class="filters">
+      <input type="search" id="search" placeholder="搜索动作、编号或帧名" aria-label="搜索动画">
+      <div class="line"><strong id="count">动画库</strong><select id="filter" aria-label="筛选动画">
+        <option value="all">全部动作</option><option value="ready">已有动画</option>
+        <option value="multi">多帧动画</option><option value="todo">待制作</option>
+      </select></div>
+    </div>
+    <nav id="list" aria-label="动画列表"><span id="empty" hidden>没有匹配的动作</span></nav>
+  </aside>
+  <main>
+    <p id="error" role="alert">正在读取 game/data.js 与角色图集…</p>
+    <div class="line heading">
+      <div><div class="line title"><h2 id="name"></h2><span id="status"></span></div><code id="key"></code></div>
+      <div id="coats" class="group" aria-label="预览毛色"></div>
+    </div>
+    <section class="player">
+      <div id="stage"><canvas id="scene" aria-label="角色动画预览"></canvas>
+        <div class="line toolbar">
+          <select id="background" aria-label="舞台背景"><option value="living">客厅</option><option value="kitchen">厨房</option><option value="bedroom">卧室</option><option value="grid">透明格</option><option value="dark">深色</option><option value="light">浅色</option></select>
+          <div class="line">
+            <select id="zoom" aria-label="显示比例"><option value="auto">自适应</option><option value="1">原大 1×</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option></select>
+            <button id="flip" aria-pressed="false">左右翻转</button>
+            <button id="guides" aria-pressed="false">辅助线</button>
+          </div>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="line transport">
+          <div class="line">
+            <button id="prev" title="上一帧（←）" aria-label="上一帧">◀│</button>
+            <button id="play" title="播放或暂停（空格）">暂停</button>
+            <button id="next" title="下一帧（→）" aria-label="下一帧">│▶</button>
+            <button id="restart" title="从头播放（R）">↺ 重播</button>
+          </div>
+          <div class="line options">
+            <label><input id="loop" type="checkbox" checked>循环</label>
+            <label><input id="motion" type="checkbox" checked>游戏动效</label>
+            <select id="speed" aria-label="播放速度"><option>0.1×</option><option>0.25×</option><option>0.5×</option><option selected>1×</option><option>1.5×</option><option>2×</option><option>4×</option></select>
+          </div>
+        </div>
+        <div class="line scrub"><output id="time"></output><input id="seek" type="range" min="0" value="0" aria-label="时间轴"><output id="duration"></output></div>
+      </div>
+    </section>
+    <div class="line framebar"><h3>播放帧序 <span id="index"></span></h3><span id="meta"></span></div>
+    <div id="frames" aria-label="点击定位帧"></div>
+    <div class="line source"><strong>当前裁切</strong><span id="crop"></span><button id="atlas">查看图集 ↗</button></div>
+    <footer>空格 播放 / 暂停　　← → 逐帧　　↑ ↓ 切换动作　　R 重播</footer>
+  </main>
+  <dialog id="detail">
+    <div class="line"><h3 id="file"></h3><button id="close">关闭</button></div>
+    <div id="inspect"></div>
+  </dialog>
+  <script src="game/data.js"></script>
+  <script src="game/play.js"></script>
+  <script src="tools/preview.js"></script>
+</body>
+</html>

@@ -3,19 +3,19 @@
 // 自动生成。请编辑 config 下的 Excel，再运行 build.cmd。
 const GAME_DATA = {
   "sim": {
-    "maxOfflineSeconds": 600,
+    "maxOfflineSeconds": 14400,
     "needDecaySeconds": 30,
     "foodDecay": 1,
     "waterDecay": 1.2,
     "healthTickSeconds": 5,
-    "mealThreshold": 82,
+    "mealThreshold": 74,
     "mealCooldown": 60,
     "portionRestore": 20,
-    "dirtInterval": 35,
+    "dirtInterval": 55,
     "chewInterval": 48,
-    "giftInterval": 25,
-    "giftCooldown": 15,
-    "wishCooldown": 180,
+    "giftInterval": 45,
+    "giftCooldown": 35,
+    "wishCooldown": 120,
     "wishCoins": 5,
     "wishBond": 3,
     "friendGroom": 4,
@@ -26,13 +26,13 @@ const GAME_DATA = {
     "diaryLimit": 180,
     "petCooldown": 4,
     "maxRoomDirt": 3,
-    "maxRoomRewards": 3,
+    "maxRoomRewards": 5,
     "rewardCoins": 5,
     "rareDiscoveryCoins": 10,
     "peekabooCoins": 3,
     "maxRats": 12,
     "maxRoomProps": 6,
-    "comfortGiftStep": 4,
+    "comfortGiftStep": 3,
     "comfortGiftReduce": 2,
     "maxComfortGiftReduce": 8,
     "gameMinutesPerRealSecond": 1,
@@ -45,11 +45,11 @@ const GAME_DATA = {
     "awakeGuardMs": 20000,
     "energyDrainBase": 0.5,
     "energyDrainActive": 0.85,
-    "energyRecoverFloor": 2,
-    "energyRecoverFurniture": 2.4,
+    "energyRecoverFloor": 2.5,
+    "energyRecoverFurniture": 3,
     "enableDayNightLighting": true,
-    "snackCooldown": 45,
-    "dishMaxFood": 95,
+    "snackCooldown": 30,
+    "dishMaxFood": 98,
     "warmHomeAvgLove": 80,
     "cookDurationMs": 1200,
     "tasteMilestones": {
@@ -58,22 +58,22 @@ const GAME_DATA = {
         "bond": 8
       },
       "halfSnack": {
-        "coins": 10,
+        "coins": 12,
         "bond": 6,
         "count": 8
       },
       "allSnack": {
-        "coins": 25,
+        "coins": 20,
         "bond": 12,
         "count": 15
       },
       "halfDish": {
-        "coins": 10,
+        "coins": 12,
         "bond": 6,
         "count": 5
       },
       "allDish": {
-        "coins": 25,
+        "coins": 20,
         "bond": 12,
         "count": 9
       }
@@ -150,12 +150,12 @@ const GAME_DATA = {
       },
       {
         "name": "少年",
-        "minAge": 300,
+        "minAge": 900,
         "growth": 1.08
       },
       {
         "name": "成年",
-        "minAge": 1800,
+        "minAge": 5400,
         "growth": 1.15
       }
     ],
@@ -235,7 +235,7 @@ const GAME_DATA = {
       "desc": "慵懒午睡期，偏爱沙发软垫与抱团打盹",
       "start": 540,
       "end": 1020,
-      "sleepThreshold": 45,
+      "sleepThreshold": 36,
       "energyDrainScale": 1.15,
       "lighting": {
         "sunbeamAlpha": 1,
@@ -243,9 +243,9 @@ const GAME_DATA = {
         "ambientTint": null
       },
       "behaviorWeights": {
-        "nap_floor": 2.2,
-        "nap_furniture": 2.2,
-        "cuddle_pile": 2.2,
+        "nap_floor": 1.55,
+        "nap_furniture": 1.55,
+        "cuddle_pile": 1.55,
         "belly_sleep": 1.4,
         "play_ball": 0.75,
         "bold_explore": 0.75,
@@ -313,7 +313,7 @@ const GAME_DATA = {
       "desc": "静谧深眠期，适合安逸深睡",
       "start": 120,
       "end": 360,
-      "sleepThreshold": 45,
+      "sleepThreshold": 38,
       "energyDrainScale": 1.1,
       "lighting": {
         "ambientTint": "#243b82ce",
@@ -321,9 +321,9 @@ const GAME_DATA = {
         "lampGlow": 1
       },
       "behaviorWeights": {
-        "nap_floor": 2.5,
-        "nap_furniture": 2.5,
-        "cuddle_pile": 2.3,
+        "nap_floor": 1.8,
+        "nap_furniture": 1.8,
+        "cuddle_pile": 1.7,
         "belly_sleep": 1.8,
         "play_ball": 0.55,
         "bold_explore": 0.55,
@@ -375,7 +375,7 @@ const GAME_DATA = {
     }
   ],
   "economy": {
-    "adoptionCost": 20,
+    "adoptionCost": 25,
     "initialCoins": 30,
     "shopTabs": [
       {
@@ -435,22 +435,22 @@ const GAME_DATA = {
       ],
       "upgradeCosts": [
         0,
-        30,
-        60,
+        35,
+        75,
         100
       ]
     },
     "litter": {
       "caps": [
         0,
-        6,
         12,
-        20
+        24,
+        40
       ],
       "upgradeCosts": [
         0,
-        30,
-        60,
+        35,
+        75,
         100
       ]
     }
@@ -796,11 +796,11 @@ const GAME_DATA = {
       ],
       "food": 8,
       "love": 9,
-      "bond": 4,
+      "bond": 6,
       "health": 4,
       "energy": 0,
-      "giftReduce": 0,
-      "desc": "松软营养，健康+4"
+      "giftReduce": 4,
+      "desc": "松软营养，健康+4、产便-4s"
     },
     "cheeseCube": {
       "id": "cheeseCube",
@@ -814,11 +814,11 @@ const GAME_DATA = {
       ],
       "food": 7,
       "love": 10,
-      "bond": 5,
+      "bond": 7,
       "health": 0,
       "energy": 0,
-      "giftReduce": 6,
-      "desc": "产便等待缩短 6s"
+      "giftReduce": 8,
+      "desc": "奶香浓郁，产便等待缩短 8s"
     },
     "chickenFreeze": {
       "id": "chickenFreeze",
@@ -832,11 +832,11 @@ const GAME_DATA = {
       ],
       "food": 9,
       "love": 12,
-      "bond": 6,
+      "bond": 9,
       "health": 5,
-      "energy": 6,
-      "giftReduce": 0,
-      "desc": "健康+5、精力+6"
+      "energy": 10,
+      "giftReduce": 6,
+      "desc": "健康+5、精力+10、产便-6s"
     },
     "strawberryFreeze": {
       "id": "strawberryFreeze",
@@ -850,11 +850,11 @@ const GAME_DATA = {
       ],
       "food": 6,
       "love": 13,
-      "bond": 6,
+      "bond": 9,
       "health": 0,
       "energy": 0,
-      "giftReduce": 0,
-      "desc": "60s内稀有行为权重×1.8",
+      "giftReduce": 6,
+      "desc": "产便-6s，60s内稀有行为权重×1.8",
       "rareBoost": {
         "mult": 1.8,
         "seconds": 60
@@ -872,11 +872,11 @@ const GAME_DATA = {
       ],
       "food": 8,
       "love": 16,
-      "bond": 9,
+      "bond": 14,
       "health": 6,
       "energy": 0,
-      "giftReduce": 10,
-      "desc": "健康+6、产便-10s、爱吃易出稀有",
+      "giftReduce": 14,
+      "desc": "健康+6、产便-14s、爱吃易出稀有",
       "triggerRareOnLike": true
     },
     "cheesePlatter": {
@@ -891,11 +891,11 @@ const GAME_DATA = {
       ],
       "food": 8,
       "love": 12,
-      "bond": 6,
+      "bond": 10,
       "health": 0,
       "energy": 0,
-      "giftReduce": 0,
-      "desc": "放地板全房清醒鼠围圈共享",
+      "giftReduce": 10,
+      "desc": "放地板全房清醒鼠围圈共享，产便-10s",
       "party": true,
       "noDislike": true
     },
@@ -947,11 +947,11 @@ const GAME_DATA = {
       ],
       "food": 7,
       "love": 9,
-      "bond": 4,
+      "bond": 6,
       "health": 3,
       "energy": 3,
-      "giftReduce": 0,
-      "desc": "细嫩豆香，健康+3、精力+3"
+      "giftReduce": 4,
+      "desc": "细嫩豆香，健康+3、精力+3、产便-4s"
     },
     "blueberryFreeze": {
       "id": "blueberryFreeze",
@@ -965,11 +965,11 @@ const GAME_DATA = {
       ],
       "food": 6,
       "love": 13,
-      "bond": 6,
+      "bond": 9,
       "health": 2,
       "energy": 4,
-      "giftReduce": 0,
-      "desc": "健康+2、精力+4，45秒内稀有权重×1.4",
+      "giftReduce": 6,
+      "desc": "健康+2、精力+4、产便-6s，45s内稀有×1.4",
       "rareBoost": {
         "mult": 1.4,
         "seconds": 45
@@ -987,11 +987,11 @@ const GAME_DATA = {
       ],
       "food": 9,
       "love": 17,
-      "bond": 9,
+      "bond": 14,
       "health": 4,
-      "energy": 8,
-      "giftReduce": 8,
-      "desc": "健康+4、精力+8、产便等待缩短8秒"
+      "energy": 12,
+      "giftReduce": 12,
+      "desc": "健康+4、精力+12、产便-12s"
     }
   },
   "ingredients": {
@@ -1361,7 +1361,7 @@ const GAME_DATA = {
       "id": "kitchen",
       "name": "厨房",
       "image": "kitchen",
-      "price": 40,
+      "price": 60,
       "wallSeam": 806,
       "rug": [
         "#f9d6bd",
@@ -1387,7 +1387,7 @@ const GAME_DATA = {
       "id": "bedroom",
       "name": "卧室",
       "image": "bedroom",
-      "price": 75,
+      "price": 120,
       "wallSeam": 832,
       "rug": [
         "#d8e6de",
@@ -1547,7 +1547,7 @@ const GAME_DATA = {
       "name": "圆叶盆栽",
       "category": "furniture",
       "price": 12,
-      "comfort": 1,
+      "comfort": 2,
       "icon": 10,
       "tags": [
         "cover",
@@ -1591,8 +1591,8 @@ const GAME_DATA = {
       ],
       "chewRole": "immune",
       "sale": {
-        "start": 720,
-        "end": 1080
+        "start": 660,
+        "end": 1200
       },
       "placement": {
         "width": 116,
@@ -1741,7 +1741,7 @@ const GAME_DATA = {
       "name": "苹果篮子",
       "category": "furniture",
       "price": 15,
-      "comfort": 1,
+      "comfort": 2,
       "icon": 12,
       "tags": [
         "explore"
@@ -1784,8 +1784,8 @@ const GAME_DATA = {
       ],
       "chewRole": "immune",
       "sale": {
-        "start": 360,
-        "end": 720
+        "start": 300,
+        "end": 840
       },
       "placement": {
         "width": 74,
@@ -1960,8 +1960,8 @@ const GAME_DATA = {
       ],
       "chewRole": "immune",
       "sale": {
-        "start": 1080,
-        "end": 120
+        "start": 1020,
+        "end": 360
       },
       "placement": {
         "width": 100,
@@ -2169,7 +2169,7 @@ const GAME_DATA = {
     "shellChair": {
       "name": "珊瑚贝壳椅",
       "category": "furniture",
-      "price": 28,
+      "price": 38,
       "comfort": 3,
       "tags": [
         "cover",
@@ -2223,8 +2223,8 @@ const GAME_DATA = {
     "miniFridge": {
       "name": "薄荷小冰箱",
       "category": "furniture",
-      "price": 26,
-      "comfort": 2,
+      "price": 36,
+      "comfort": 3,
       "tags": [
         "cover",
         "explore"
@@ -2262,7 +2262,7 @@ const GAME_DATA = {
     "petBed": {
       "name": "月牙藤篮床",
       "category": "furniture",
-      "price": 24,
+      "price": 34,
       "comfort": 3,
       "tags": [
         "rest",
@@ -2316,7 +2316,7 @@ const GAME_DATA = {
     "recordConsole": {
       "name": "黑胶唱片柜",
       "category": "furniture",
-      "price": 22,
+      "price": 28,
       "comfort": 2,
       "tags": [
         "explore"
@@ -2392,7 +2392,7 @@ const GAME_DATA = {
     "playTent": {
       "name": "星光小帐篷",
       "category": "furniture",
-      "price": 32,
+      "price": 48,
       "comfort": 4,
       "tags": [
         "cover",
@@ -2994,13 +2994,13 @@ const GAME_DATA = {
       "priority": 15,
       "baseWeight": 1,
       "cooldown": 16,
-      "duration": 30000,
-      "energyRate": 2,
+      "duration": 20000,
+      "energyRate": 2.5,
       "sleep": true,
       "hint": "趴在地板或地毯上打盹",
       "durationRange": [
-        20000,
-        35000
+        15000,
+        25000
       ]
     },
     "nap_furniture": {
@@ -3010,13 +3010,13 @@ const GAME_DATA = {
       "priority": 45,
       "baseWeight": 1.3,
       "cooldown": 22,
-      "duration": 35000,
-      "energyRate": 2.4,
+      "duration": 26000,
+      "energyRate": 3,
       "sleep": true,
       "hint": "跳上沙发或小床美美睡上一觉",
       "durationRange": [
-        25000,
-        45000
+        18000,
+        32000
       ]
     },
     "chew_decoy": {
@@ -3181,13 +3181,13 @@ const GAME_DATA = {
       "priority": 46,
       "baseWeight": 1,
       "cooldown": 34,
-      "duration": 30000,
-      "energyRate": 2.4,
+      "duration": 24000,
+      "energyRate": 3,
       "sleep": true,
       "hint": "和同伴紧紧挨在一起呼吸同步打盹",
       "durationRange": [
-        25000,
-        40000
+        18000,
+        30000
       ]
     },
     "boggle": {
@@ -3242,13 +3242,13 @@ const GAME_DATA = {
       "priority": 74,
       "baseWeight": 0.18,
       "cooldown": 75,
-      "duration": 40000,
-      "energyRate": 2.4,
+      "duration": 28000,
+      "energyRate": 3.2,
       "sleep": true,
       "hint": "高羁绊与完全信任时触发的甜蜜深睡",
       "durationRange": [
-        35000,
-        45000
+        22000,
+        34000
       ]
     }
   },

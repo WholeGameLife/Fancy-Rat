@@ -17,6 +17,7 @@ function createGame(ctx, images, model, raw, save) {
   let selectedRatId = state.rats[state.active] ? state.rats[state.active].id : null
   let wishIndex = 0
   let wishNotice = null
+  let returnSummary = null
   let bookTab = 'album'
   let bookFilter = 0
   let bookPage = 0
@@ -99,8 +100,10 @@ function createGame(ctx, images, model, raw, save) {
       if (granted.some(pet => pet.wish.kind === 'follow')) messageEnd = 0
       const who = granted.length === 1 ? granted[0].name : granted.length + ' 只鼠鼠'
       const bond = granted.length === 1 ? '羁绊' : '各自羁绊'
+      const totalCoins = granted.reduce((sum, pet) => sum + ((pet.wish.lastReward && pet.wish.lastReward.coins) || data.sim.wishCoins), 0)
+      const bondGain = (granted[0].wish.lastReward && granted[0].wish.lastReward.bond) || data.sim.wishBond
       wishNotice = {
-        text: who + '圆梦啦！  +' + granted.length * data.sim.wishCoins + ' 枚 · ' + bond + ' +' + data.sim.wishBond,
+        text: who + '圆梦啦！  +' + totalCoins + ' 枚 · ' + bond + ' +' + bondGain,
         end: now + 3200
       }
     }
@@ -158,9 +161,15 @@ function createGame(ctx, images, model, raw, save) {
     if (event.kind === 'dirt') toast('点棕色便便打扫房间')
     if (event.kind === 'gift') toast('点金色便便，收下礼物吧！')
     if (event.kind === 'return') {
-      toast(event.depletedProps
-        ? '欢迎回来！已结算 ' + event.seconds + ' 秒，有磨牙玩具啃完啦'
-        : '欢迎回来！已结算 ' + event.seconds + ' 秒')
+      if (event.seconds >= 120) {
+        returnSummary = event
+        modal = 'welcomeBack'
+      } else {
+        const bonus = event.newCoins > 0 ? '，攒了 ' + event.newCoins + ' 枚开心便便' : ''
+        toast(event.depletedProps
+          ? '欢迎回来！已结算 ' + event.seconds + ' 秒' + bonus + '，有磨牙玩具啃完啦'
+          : '欢迎回来！已结算 ' + event.seconds + ' 秒' + bonus)
+      }
     }
   }
 
@@ -570,6 +579,12 @@ function createGame(ctx, images, model, raw, save) {
     }
     icon(4, 140, y, 29)
     label(rooms[state.room].name, 170, y, 15, '#704e37')
+    const alerts = model.roomAlerts(state)
+    const otherAlerts = alerts.filter(entry => entry && entry.room !== state.room && entry.hasNotice)
+    if (otherAlerts.length) {
+      const urgent = otherAlerts.some(entry => entry.needsAttention)
+      oval(195, y - 9, 4.5, 4.5, urgent ? '#d95340' : '#e1a83e')
+    }
     zone(127, y - 22, 60, 44, () => { modal = 'rooms' })
     line([[227, y - 10], [227, y + 10]], '#d5ac88', 1.3)
     ctx.save()
@@ -701,22 +716,27 @@ function createGame(ctx, images, model, raw, save) {
       })
     } else {
       const action = wishAction(pet)
+      const reward = model.wishReward(pet)
+      const rerollCd = pet.wish.rerollCooldown || 0
       if (kind === 'snack') drawSnackArt(itemId, 76, y + 194, 37)
       else if (kind === 'dish') drawDishArt(itemId, 76, y + 194, 37)
       else icon({ pet: 7, follow: 2, clean: 3, addFood: 0, addWater: 1 }[kind], 76, y + 194, 34)
       label(wishLine(pet), 214, y + 194, 16)
       label(action.hint, 195, y + 232, 12.5, '#775c50', 'center', false)
       icon(6, 111, y + 278, 25)
-      label('+' + data.sim.wishCoins + ' 枚', 146, y + 278, 14)
+      label('+' + reward.coins + ' 枚', 146, y + 278, 14)
       icon(7, 209, y + 278, 25)
-      label('羁绊 +' + data.sim.wishBond, 255, y + 278, 14)
-      raised(48, y + 305, 112, 36, 16, '#f6e4cf')
-      label('换个心愿', 104, y + 324, 14)
-      zone(48, y + 301, 112, 44, () => model.changeWish(state, wishIndex))
+      label('羁绊 +' + reward.bond, 255, y + 278, 14)
+      raised(48, y + 305, 112, 36, 16, rerollCd ? '#efe6db' : '#f6e4cf')
+      label(rerollCd ? '换愿 ' + rerollCd + 's' : '换个心愿', 104, y + 324, 13.5, rerollCd ? '#9c8a7e' : ink)
+      zone(48, y + 301, 112, 44, () => {
+        if (rerollCd) return toast('刚换过心愿，' + rerollCd + ' 秒后再试吧')
+        model.changeWish(state, wishIndex)
+      })
       button(173, y + 305, 169, action.title, action.run)
     }
     const page = count > 1 ? (wishIndex + 1) + ' / ' + count + '   ·   ' : ''
-    label(page + (remaining ? '圆梦奖励已到账' : '心愿会一直保留，随时可免费更换'), 195, y + 366, 12, '#806a5e', 'center', false)
+    label(page + (remaining ? '圆梦奖励已到账' : '美食心愿奖励加倍 · 首次免费换愿'), 195, y + 366, 12, '#806a5e', 'center', false)
   }
 
   function needsAttention(pet) {
@@ -1653,7 +1673,7 @@ function createGame(ctx, images, model, raw, save) {
     if (kind === 'rats') {
       const profile = profiles[id]
       const pet = state.rats.find(rat => rat.starter === id)
-      return { ...profile, pet, price: model.adoptionCost, status: pet ? '照顾中' : '',
+      return { ...profile, pet, price: model.adoptionPrice(state), status: pet ? '照顾中' : '',
         blocked: !pet && state.rats.length >= data.sim.maxRats ? '家庭已满' : '' }
     }
     if (kind === 'pack') return data.economy.foodPacks[id]
@@ -1689,6 +1709,10 @@ function createGame(ctx, images, model, raw, save) {
     ids.forEach((id, index) => {
       const item = shopItem(kind, id)
       const { mid, cy } = itemCard(kind, id, item, index, y, cardHeight)
+      if (kind === 'furniture' && (id === 'foodBowl' || id === 'waterBowl') && !item.status) {
+        rect(mid - 44, cy + 4, 34, 15, 7, '#e97a63')
+        label('必备', mid - 27, cy + 12, 9.5, '#fffdf9')
+      }
       const note = item.status || item.blocked
       if (note) {
         label(note, mid, cy + cardHeight - 15, 11.5, item.status ? '#50724e' : '#96644c')
@@ -1935,19 +1959,94 @@ function createGame(ctx, images, model, raw, save) {
   }
 
   function roomList(y) {
+    const alerts = model.roomAlerts(state)
     rooms.forEach((room, index) => {
       const row = y + 72 + index * 89
       const locked = index >= state.unlocked
+      const info = alerts[index]
       rect(43, row, 304, 79, 15, '#f3ede4')
       const image = images[room.image]
       ctx.drawImage(image, 50, 176, 1148, 920, 53, row + 10, 74, 59)
-      label(room.name, 172, row + 29, 17)
+      label(room.name, 172, row + 24, 17)
       const countInRoom = locked ? 0 : model.ratsInRoom(state, index).length
       const roomNote = locked ? '未解锁' : (countInRoom ? countInRoom + ' 只鼠鼠在这里' : '暂无鼠鼠')
-      label(roomNote, 172, row + 53, 11.5, countInRoom ? '#547258' : '#8a7366', 'center', false)
+      label(roomNote, 172, row + 46, 11, countInRoom ? '#547258' : '#8a7366', 'center', false)
+      if (!locked && info) {
+        const tags = []
+        if (info.dirtyAlert) tags.push('地板脏了')
+        else if (info.litterFull) tags.push('厕所满了')
+        if (info.totalRewards > 0) tags.push('金便×' + info.totalRewards)
+        if (info.emptyFood) tags.push('食盆空')
+        if (info.emptyWater) tags.push('水盆空')
+        if (tags.length) {
+          const urgent = info.needsAttention
+          label(tags.slice(0, 2).join(' · '), 172, row + 64, 10.5, urgent ? '#b53c29' : '#945529', 'center', false)
+        }
+      }
       const action = index === state.room ? '在这里' : locked ? '解锁 ' + room.price : '前往'
       button(216, row + 20, 117, action, () => switchRoom(index), index !== state.room)
     })
+  }
+
+  function welcomeBackPanel(y) {
+    const summary = returnSummary || {}
+    const mins = summary.awayMinutes || Math.max(1, Math.round((summary.seconds || 0) / 60))
+    const awayText = mins >= 60
+      ? Math.floor(mins / 60) + ' 小时' + (mins % 60 ? ' ' + (mins % 60) + ' 分钟' : '')
+      : mins + ' 分钟'
+    const pet = current()
+    portrait(pet.coat, 195, y + 92, 30)
+    label('离开 ' + awayText + '，鼠鼠们都很想你！', 195, y + 140, 14, '#775c50', 'center', false)
+    rect(44, y + 158, 302, 134, 17, '#fff4e3', '#e5c3a2')
+    const rows = []
+    if (summary.totalPendingCoins > 0) {
+      const extra = summary.newCoins > 0 ? '（本次新产 +' + summary.newCoins + '）' : ''
+      rows.push({ icon: 6, text: '待收开心便便 +' + summary.totalPendingCoins + ' 枚' + extra, color: '#8f521f' })
+    } else {
+      rows.push({ icon: 6, text: '鼠鼠们睡得很香，快去摸摸它们吧', color: '#775c50' })
+    }
+    if (summary.mealsEaten > 0) {
+      rows.push({ icon: 0, text: '自觉干饭 ' + summary.mealsEaten + ' 份主粮', color: '#547258' })
+    }
+    if (summary.grew && summary.grew.length) {
+      const names = summary.grew.map(entry => entry.name + '长成' + entry.stage).join('、')
+      rows.push({ icon: 7, text: names + '啦！', color: '#a04d46' })
+    }
+    if (summary.depletedProps > 0) {
+      rows.push({ icon: 3, text: '啃完了 ' + summary.depletedProps + ' 件磨牙道具', color: '#85654e' })
+    }
+    if (rows.length < 2) {
+      rows.push({ icon: 7, text: '离线期间已开启低代谢与整洁保护', color: '#547258' })
+    }
+    const visible = rows.slice(0, 4)
+    const step = 114 / visible.length
+    visible.forEach((row, idx) => {
+      const ry = y + 168 + (idx + 0.5) * step
+      icon(row.icon, 68, ry, 23)
+      label(row.text, 88, ry, 12.5, row.color, 'left', false, 244)
+    })
+    if (summary.totalPendingRewards > 0) {
+      raised(46, y + 308, 114, 38, 16, '#f6e4cf')
+      label('先看看', 103, y + 327, 14)
+      zone(46, y + 304, 114, 46, () => { modal = null; returnSummary = null })
+      button(172, y + 308, 172, '去收开心便便', () => {
+        const litterRoom = model.sharedRoom(state, 'litterBox')
+        const hasLitterRewards = litterRoom >= 0 && state.litter && state.litter.rewards > 0
+        modal = null
+        returnSummary = null
+        if (hasLitterRewards) {
+          if (state.room !== litterRoom) switchRoom(litterRoom)
+          modal = 'litterBox'
+          return
+        }
+        const alerts = model.roomAlerts(state)
+        const best = alerts.filter(Boolean).sort((a, b) => b.floorRewards - a.floorRewards)[0]
+        if (best && best.floorRewards > 0 && best.room !== state.room) switchRoom(best.room)
+      })
+    } else {
+      button(96, y + 308, 198, '回到小家', () => { modal = null; returnSummary = null })
+    }
+    label('离线最多结算 4 小时 · 升级厕所可囤更多金便', 195, y + 368, 11.5, '#806a5e', 'center', false)
   }
 
   function unlock(y) {
@@ -1990,7 +2089,7 @@ function createGame(ctx, images, model, raw, save) {
       label(a, 91, row - 5, 12, ink, 'left')
       label(b, 91, row + 17, 12, ink, 'left', false)
     })
-    label(saved ? '自动存档 · 离线最多结算 10 分钟' : '设备存储不可用，本次进度无法保存', 195, y + 428, 13)
+    label(saved ? '自动存档 · 离线最多结算 4 小时' : '设备存储不可用，本次进度无法保存', 195, y + 428, 13)
   }
 
   function focusRat(ratId) {
@@ -2058,8 +2157,10 @@ function createGame(ctx, images, model, raw, save) {
     portrait(pet.coat, 70, bodyTop + 30, 21)
     label(pet.name, 102, bodyTop + 18, 17, ink, 'left', true, 55)
     const bondText = model.bondStage(pet)
+    const bondEffect = model.bondBonus(pet)
     rect(162, bodyTop + 8, 72, 20, 10, '#f7e7d6')
     label(bondText, 198, bodyTop + 18, 10.5)
+    zone(162, bodyTop + 6, 72, 24, () => toast(bondText + '（羁绊 ' + (pet.bond || 0) + '）：' + bondEffect.label, 2800))
     if (pet.generation > 0) {
       rect(240, bodyTop + 8, 30, 20, 10, '#dce8f5')
       label('G' + (pet.generation + 1), 255, bodyTop + 18, 10.5, '#4c6582')
@@ -2812,6 +2913,7 @@ function createGame(ctx, images, model, raw, save) {
       stove: '奶油灶台 · 烹饪工坊',
       info: '照顾指南',
       rooms: '我的小家',
+      welcomeBack: '欢迎回家',
       unlock: '解锁' + rooms[targetRoom].name
     }
     const h = {
@@ -2827,6 +2929,7 @@ function createGame(ctx, images, model, raw, save) {
       litterBox: 254,
       info: 463,
       rooms: 356,
+      welcomeBack: 392,
       unlock: 370
     }[modal]
     const y = Math.max(top, (height + top - bottom - h) / 2)
@@ -2838,6 +2941,7 @@ function createGame(ctx, images, model, raw, save) {
 
     if (modal === 'info') info(y)
     if (modal === 'rooms') roomList(y)
+    if (modal === 'welcomeBack') welcomeBackPanel(y)
     if (modal === 'shop') shop(y)
     if (modal === 'shopDetail') shopDetail(y)
     if (modal === 'warehouse') warehousePanel(y)

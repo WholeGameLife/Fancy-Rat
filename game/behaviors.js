@@ -971,10 +971,15 @@ function createBehaviorEngine(data, helpers) {
       }
     } else if (route.partner && route.partnerRole === 'initiator') {
       const grooming = route.behavior === 'social_groom'
+      const pairInfo = helpers.friendship ? helpers.friendship(state, pet, route.partner) : null
+      const pairPoints = pairInfo ? pairInfo.points : 0
+      const bonusBond = pairPoints >= 80 ? 2 : pairPoints >= 35 ? 1 : 0
+      const giftBoost = pairPoints >= 80 ? 8 : pairPoints >= 35 ? 4 : 0
       for (const rat of [pet, route.partner]) {
         rat.love = helpers.clamp(rat.love + (grooming ? 3 : 4))
         if (grooming) rat.health = helpers.clamp(rat.health + 1)
-        rat.bond += 2
+        rat.bond += 2 + bonusBond
+        if (giftBoost && rat.giftTimer) rat.giftTimer = Math.max(0, rat.giftTimer - giftBoost)
       }
       event = helpers.recordFriendship(state, pet, route.partner, route.behavior)
       helpers.clearJourney(state, state.rats.indexOf(route.partner), time, 800)
@@ -1285,16 +1290,18 @@ function createBehaviorEngine(data, helpers) {
     let text = pickPetLine(pet, random)
     let rareEvent = null
     if (!pet.petTimer) {
+      const bond = pet.bond || 0
+      const bondLoveBonus = bond >= 140 ? 3 : bond >= 70 ? 2 : 0
       pet.petTimer = Math.max(2, Math.round(data.sim.petCooldown * mod.petCooldownScale))
-      pet.love = helpers.clamp(pet.love + 8 + mod.loveGainBonus)
+      pet.love = helpers.clamp(pet.love + 8 + mod.loveGainBonus + bondLoveBonus)
       pet.bond = (pet.bond || 0) + 3
+      if (bond >= 140 && pet.giftTimer) pet.giftTimer = Math.max(0, pet.giftTimer - 4)
       if (pet.food >= 40 && pet.water >= 40) pet.health = helpers.clamp(pet.health + 2)
       if (helpers.flavorHint && random() < 0.24) {
         const clue = helpers.flavorHint(pet, random)
         if (clue) text = clue
       }
     } else {
-      pet.bond = (pet.bond || 0) + 1
       text = '吱吱，再摸一下～'
     }
 

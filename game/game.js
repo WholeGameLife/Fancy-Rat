@@ -72,8 +72,47 @@
     frame()
   }
 
+  function postcard(title, paint, notify) {
+    try {
+      const card = wechat ? wx.createCanvas() : document.createElement('canvas')
+      card.width = 1000
+      card.height = 800
+      const target = card.getContext('2d')
+      target.scale(2, 2)
+      paint(target)
+      if (wechat) {
+        card.toTempFilePath({
+          fileType: 'png',
+          success: ({ tempFilePath }) => {
+            if (!wx.shareAppMessage) return notify('当前微信版本暂不支持分享')
+            wx.shareAppMessage({ title: '养鼠鼠 · ' + title, imageUrl: tempFilePath })
+          },
+          fail: () => notify('生成明信片失败，请稍后再试')
+        })
+      } else {
+        const link = document.createElement('a')
+        link.download = '小家来信-' + title + '.png'
+        link.href = card.toDataURL('image/png')
+        link.click()
+      }
+    } catch (error) {
+      notify(error.name === 'SecurityError' ? '请通过本地 HTTP 服务打开网页后再保存' : '当前设备无法导出明信片')
+    }
+  }
+
   function run(images) {
-    game = start(ctx, images, model, load(), save)
+    const platform = { postcard }
+    if (wechat) {
+      platform.cloud = require('./cloud.js')(wx, model, raw => {
+        const restored = model.restore(raw, Date.now(), true)
+        if (!restored || !save(restored)) return false
+        finger = null
+        game = start(ctx, images, model, JSON.stringify(restored), save, platform)
+        resize()
+        return true
+      })
+    }
+    game = start(ctx, images, model, load(), save, platform)
     resize()
     if (wechat) {
       wx.onTouchStart(event => {

@@ -2,6 +2,7 @@
   "projectname": "养鼠鼠",
   "compileType": "game",
   "miniprogramRoot": "game/",
+  "cloudfunctionRoot": "cloudfunctions/",
   "appid": "wx839669f4badb1c6e",
   "setting": {
     "es6": true,

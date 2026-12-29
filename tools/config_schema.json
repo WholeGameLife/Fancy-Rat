@@ -96,7 +96,7 @@
     "sheet": "商店/主粮包"
   },
   "容器升级": {
-    "fields": "level:i bowl:i seats:i cost:i litter:i fee:i",
+    "fields": "level:i bowl:i seats:i cost:i familyLimit:i litter:i fee:i",
     "keys": [
       1,
       2,
@@ -104,7 +104,7 @@
     ],
     "parts": {
       "家居/食水盆升级": {
-        "fields": "level bowl seats cost"
+        "fields": "level bowl seats cost familyLimit"
       },
       "家居/厕所升级": {
         "fields": "level litter fee"
@@ -244,6 +244,7 @@
     "fields": "id:s name:s value:v unit:s",
     "keys": [
       "maxOfflineSeconds",
+      "maxOfflineGrowthSeconds",
       "needDecaySeconds",
       "foodDecay",
       "waterDecay",
@@ -258,6 +259,10 @@
       "wishCooldown",
       "wishCoins",
       "wishBond",
+      "bondPetLimit",
+      "bondFeedLimit",
+      "bondWishLimit",
+      "bondLifeLimit",
       "friendGroom",
       "friendCuddle",
       "friendMeal",
@@ -299,6 +304,7 @@
       "养成/参数": {
         "keys": [
           "maxOfflineSeconds",
+          "maxOfflineGrowthSeconds",
           "needDecaySeconds",
           "foodDecay",
           "waterDecay",
@@ -311,6 +317,10 @@
           "wishCooldown",
           "wishCoins",
           "wishBond",
+          "bondPetLimit",
+          "bondFeedLimit",
+          "bondWishLimit",
+          "bondLifeLimit",
           "friendGroom",
           "friendCuddle",
           "friendMeal",
@@ -401,7 +411,12 @@
       "party",
       "friend",
       "play_ball",
-      "manual"
+      "manual",
+      "hoard",
+      "midnight",
+      "nest",
+      "mischief",
+      "habit"
     ]
   },
   "心愿内容": {

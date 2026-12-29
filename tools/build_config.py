@@ -183,6 +183,8 @@ def parameters(t):
     for key in ('mealThreshold', 'defaultEnergy', 'wakeEnergyFloor', 'dishMaxFood',
                 'warmHomeAvgLove', 'sleepMealThreshold'):
         require(values[key] <= 100, f'{sources[key]} {key} 上限 100')
+    require(0 < values['maxOfflineSeconds'] <= values['maxOfflineGrowthSeconds'],
+            '养成 / 参数 离线结算上限需为正数且不超过单次离线成长上限')
     require(values['startMinute'] < 1440, '行为.xlsx / 参数 startMinute 范围为 0～1439')
     return values
 
@@ -193,10 +195,12 @@ def economy(t, params):
     require(sorted(toys) == sorted(SCHEMA['家具玩具']['parts']['家居/玩具']['keys']),
             '商店页签 请列出家居中的全部玩具，每件一次')
     levels = t['容器升级']
-    for key in ('bowl', 'litter', 'seats'):
+    for key in ('bowl', 'litter', 'seats', 'familyLimit'):
         sheet = '厕所升级' if key == 'litter' else '食水盆升级'
         ascending(levels, key, sheet)
         require(levels[0][key] > 0, f'{sheet} {key} 需大于 0')
+    require(all(x['familyLimit'] * levels[0]['bowl'] >= x['bowl'] for x in levels),
+            '食水盆升级 推荐只数对应的总容量不能小于单鼠容量')
     require(levels[-1]['seats'] <= 4, '食水盆升级 座位布局最多支持 4 只')
     require(all(x['cost'] >= 0 for x in levels), '食水盆升级 费用需非负')
     require(all(x['fee'] >= 0 for x in levels), '厕所升级 费用需非负')
@@ -209,7 +213,8 @@ def economy(t, params):
     return {
         'adoptionCost': params.pop('adoptionCost'), 'initialCoins': params.pop('initialCoins'),
         'shopTabs': tabs, 'toyShopItems': toys, 'foodPacks': t['主粮包'],
-        'bowls': {'caps': column('bowl'), 'seats': column('seats'), 'upgradeCosts': column('cost')},
+        'bowls': {'caps': column('bowl'), 'familyLimits': column('familyLimit'),
+                  'seats': column('seats'), 'upgradeCosts': column('cost')},
         'litter': {'caps': column('litter'), 'upgradeCosts': column('fee')}
     }
 
@@ -460,6 +465,7 @@ def compile_data(t):
     sim = parameters(t)
     econ = economy(t, sim)
     traits, periods, actions = behavior_tables(t)
+    require(len(t['成长阶段']) >= 2, '成长阶段至少需要幼年和成年两个阶段')
     ascending(t['成长阶段'], 'minAge', '成长阶段', True)
     ascending(t['羁绊阶段'], 'minBond', '羁绊阶段', True)
     ascending(t['伙伴关系'], 'minPoints', '伙伴关系', True)

@@ -4,6 +4,7 @@
 const GAME_DATA = {
   "sim": {
     "maxOfflineSeconds": 14400,
+    "maxOfflineGrowthSeconds": 86400,
     "needDecaySeconds": 30,
     "foodDecay": 1,
     "waterDecay": 1.2,
@@ -18,6 +19,10 @@ const GAME_DATA = {
     "wishCooldown": 120,
     "wishCoins": 5,
     "wishBond": 3,
+    "bondPetLimit": 3,
+    "bondFeedLimit": 4,
+    "bondWishLimit": 4,
+    "bondLifeLimit": 3,
     "friendGroom": 4,
     "friendCuddle": 6,
     "friendMeal": 2,
@@ -150,12 +155,12 @@ const GAME_DATA = {
       },
       {
         "name": "少年",
-        "minAge": 900,
+        "minAge": 172800,
         "growth": 1.08
       },
       {
         "name": "成年",
-        "minAge": 5400,
+        "minAge": 604800,
         "growth": 1.15
       }
     ],
@@ -427,6 +432,12 @@ const GAME_DATA = {
         24,
         40
       ],
+      "familyLimits": [
+        0,
+        4,
+        8,
+        12
+      ],
       "seats": [
         0,
         2,
@@ -443,9 +454,9 @@ const GAME_DATA = {
     "litter": {
       "caps": [
         0,
-        12,
-        24,
-        40
+        16,
+        32,
+        48
       ],
       "upgradeCosts": [
         0,
@@ -677,6 +688,51 @@ const GAME_DATA = {
       "album": "每次",
       "diary": true,
       "interval": 5
+    },
+    "hoard": {
+      "id": "hoard",
+      "title": "小金库曝光",
+      "text": "在{房间}发现了{鼠鼠}的小金库！{详情}。",
+      "pose": "stash_food",
+      "album": "首次",
+      "diary": true,
+      "interval": 0
+    },
+    "midnight": {
+      "id": "midnight",
+      "title": "夜宵时间",
+      "text": "夜里，{鼠鼠}摸到{房间}的藏食点，悄悄吃了{详情}。",
+      "pose": "eat",
+      "album": "首次",
+      "diary": true,
+      "interval": 180
+    },
+    "nest": {
+      "id": "nest",
+      "title": "暖乎乎的窝",
+      "text": "{鼠鼠}{详情}。今晚一定会做个好梦。",
+      "pose": "sleep",
+      "album": "每次",
+      "diary": true,
+      "interval": 0
+    },
+    "mischief": {
+      "id": "mischief",
+      "title": "抓到啦",
+      "text": "{鼠鼠}{详情}。一双小爪子还没来得及藏好！",
+      "pose": "flee_hide",
+      "album": "每次",
+      "diary": true,
+      "interval": 0
+    },
+    "habit": {
+      "id": "habit",
+      "title": "原来你喜欢",
+      "text": "{鼠鼠}{详情}。",
+      "pose": "happy",
+      "album": "首次",
+      "diary": true,
+      "interval": 0
     }
   },
   "snackTiers": [

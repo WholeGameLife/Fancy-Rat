@@ -424,47 +424,7 @@ const GAME_DATA = {
         "price": 10,
         "icon": 0
       }
-    ],
-    "bowls": {
-      "caps": [
-        0,
-        12,
-        24,
-        40
-      ],
-      "familyLimits": [
-        0,
-        4,
-        8,
-        12
-      ],
-      "seats": [
-        0,
-        2,
-        3,
-        4
-      ],
-      "upgradeCosts": [
-        0,
-        35,
-        75,
-        100
-      ]
-    },
-    "litter": {
-      "caps": [
-        0,
-        16,
-        32,
-        48
-      ],
-      "upgradeCosts": [
-        0,
-        35,
-        75,
-        100
-      ]
-    }
+    ]
   },
   "wishes": {
     "pet": {
@@ -1410,7 +1370,10 @@ const GAME_DATA = {
         "recordConsole",
         "foodBowl",
         "waterBowl",
-        "litterBox"
+        "litterBox",
+        "cottonNest",
+        "leafNest",
+        "starNest"
       ]
     },
     {
@@ -1436,7 +1399,10 @@ const GAME_DATA = {
         "teaTrolley",
         "foodBowl",
         "waterBowl",
-        "litterBox"
+        "litterBox",
+        "cottonNest",
+        "leafNest",
+        "starNest"
       ]
     },
     {
@@ -1462,7 +1428,10 @@ const GAME_DATA = {
         "playTent",
         "foodBowl",
         "waterBowl",
-        "litterBox"
+        "litterBox",
+        "cottonNest",
+        "leafNest",
+        "starNest"
       ]
     }
   ],
@@ -2103,7 +2072,6 @@ const GAME_DATA = {
     "foodBowl": {
       "name": "食盆",
       "category": "bowl",
-      "price": 8,
       "icon": 0,
       "tags": [
         "bowl"
@@ -2111,16 +2079,42 @@ const GAME_DATA = {
       "chewRole": "immune",
       "shared": true,
       "bowl": "food",
+      "styles": [
+        {
+          "style": "plain",
+          "capacity": 12,
+          "seats": 2,
+          "familyLimit": 4,
+          "name": "陶陶食盆",
+          "price": 8
+        },
+        {
+          "style": "leaf",
+          "capacity": 24,
+          "seats": 3,
+          "familyLimit": 8,
+          "name": "青叶食盆",
+          "price": 43
+        },
+        {
+          "style": "star",
+          "capacity": 40,
+          "seats": 4,
+          "familyLimit": 12,
+          "name": "星月食盆",
+          "price": 118
+        }
+      ],
       "placement": {
         "width": 44,
         "x": 65,
         "depth": 0.91
-      }
+      },
+      "price": 8
     },
     "waterBowl": {
       "name": "水盆",
       "category": "bowl",
-      "price": 8,
       "icon": 1,
       "tags": [
         "bowl"
@@ -2128,27 +2122,178 @@ const GAME_DATA = {
       "chewRole": "immune",
       "shared": true,
       "bowl": "water",
+      "styles": [
+        {
+          "style": "plain",
+          "capacity": 12,
+          "seats": 2,
+          "familyLimit": 4,
+          "name": "陶陶水盆",
+          "price": 8
+        },
+        {
+          "style": "leaf",
+          "capacity": 24,
+          "seats": 3,
+          "familyLimit": 8,
+          "name": "青叶水盆",
+          "price": 43
+        },
+        {
+          "style": "star",
+          "capacity": 40,
+          "seats": 4,
+          "familyLimit": 12,
+          "name": "星月水盆",
+          "price": 118
+        }
+      ],
       "placement": {
         "width": 44,
         "x": 310,
         "depth": 0.91
-      }
+      },
+      "price": 8
     },
     "litterBox": {
       "name": "鼠鼠厕所",
       "category": "litter",
-      "price": 12,
       "tags": [
         "litter"
       ],
       "chewRole": "immune",
       "shared": true,
       "litter": true,
+      "styles": [
+        {
+          "style": "plain",
+          "capacity": 16,
+          "name": "奶油厕所",
+          "price": 12
+        },
+        {
+          "style": "leaf",
+          "capacity": 32,
+          "name": "青叶厕所",
+          "price": 47
+        },
+        {
+          "style": "star",
+          "capacity": 48,
+          "name": "星月厕所",
+          "price": 122
+        }
+      ],
       "placement": {
         "width": 58,
         "x": 195,
         "depth": 0.9
-      }
+      },
+      "price": 12
+    },
+    "cottonNest": {
+      "name": "棉花鼠窝",
+      "category": "furniture",
+      "comfort": 1,
+      "tags": [
+        "rest"
+      ],
+      "chewRole": "immune",
+      "shared": true,
+      "beds": 2,
+      "placement": {
+        "width": 120,
+        "x": 95,
+        "depth": 0.58
+      },
+      "cushions": [
+        [
+          0,
+          12
+        ],
+        [
+          0,
+          12
+        ],
+        [
+          0,
+          12
+        ],
+        [
+          0,
+          12
+        ]
+      ]
+    },
+    "leafNest": {
+      "name": "青叶树屋窝",
+      "category": "furniture",
+      "price": 48,
+      "comfort": 3,
+      "tags": [
+        "rest"
+      ],
+      "chewRole": "immune",
+      "shared": true,
+      "beds": 4,
+      "placement": {
+        "width": 138,
+        "x": 274,
+        "depth": 0.57
+      },
+      "cushions": [
+        [
+          0,
+          12
+        ],
+        [
+          0,
+          12
+        ],
+        [
+          0,
+          12
+        ],
+        [
+          0,
+          12
+        ]
+      ]
+    },
+    "starNest": {
+      "name": "星月城堡窝",
+      "category": "furniture",
+      "price": 128,
+      "comfort": 5,
+      "tags": [
+        "rest"
+      ],
+      "chewRole": "immune",
+      "shared": true,
+      "beds": 6,
+      "placement": {
+        "width": 170,
+        "x": 189,
+        "depth": 0.56
+      },
+      "cushions": [
+        [
+          0,
+          12
+        ],
+        [
+          0,
+          12
+        ],
+        [
+          0,
+          12
+        ],
+        [
+          0,
+          12
+        ]
+      ]
     },
     "chewStick": {
       "name": "苹果木磨牙棒",

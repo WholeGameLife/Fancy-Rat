@@ -25,6 +25,8 @@ function createModel(injectedData, injectedBehaviorFactory) {
         attraction: def.attraction,
         durability: def.durability,
         bowl: def.bowl,
+        styles: def.styles,
+        beds: def.beds,
         litter: Boolean(def.litter),
         category: def.category,
         chewRole: def.chewRole,
@@ -135,7 +137,8 @@ function createModel(injectedData, injectedBehaviorFactory) {
     let total = 0
     for (const id of room.furniture) {
       const def = items[id]
-      if (def && def.comfort && id in state.owned && !stored[id]) total += def.comfort
+      if (def && def.comfort && id in state.owned && !stored[id] &&
+          (!def.shared || sharedRoom(state, id) === roomIndex)) total += def.comfort
     }
     const giftReduce = Math.min(
       data.sim.maxComfortGiftReduce,
@@ -335,6 +338,8 @@ function createModel(injectedData, injectedBehaviorFactory) {
         floor.props[purchase] = purchaseDef.durability
         const seq = Number(purchase.split('#')[1])
         state.nextPropId = Math.max((state.nextPropId || 1) + 1, Number.isSafeInteger(seq) ? seq + 1 : 1)
+      } else if (purchaseDef.styles) {
+        if (!equipContainer(state, purchase, options && options.style)) return false
       } else if (!payForItem(state, purchase)) {
         return false
       }
@@ -398,12 +403,8 @@ function createModel(injectedData, injectedBehaviorFactory) {
   const statMap = {}
   for (const stat of data.stats) statMap[stat.key] = stat
   const stats = data.stats.map(stat => [stat.key, stat.name, stat.icon, stat.color])
-  const bowlCaps = data.economy.bowls.caps
-  const familyLimits = data.economy.bowls.familyLimits
-  const bowlSeats = data.economy.bowls.seats
-  const bowlCosts = data.economy.bowls.upgradeCosts
-  const litterCaps = data.economy.litter.caps
-  const litterCosts = data.economy.litter.upgradeCosts
+  const containerIds = Object.keys(items).filter(id => items[id].styles)
+  const basePortions = items.foodBowl.styles[0].capacity
   const clamp = value => Math.max(0, Math.min(100, value))
   const snackIds = Object.keys(data.snacks || {})
   const ingredientIds = Object.keys(data.ingredients || {})
@@ -560,8 +561,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
   }
 
   function litterCapacity(s) {
-    const level = (s && s.litter && s.litter.level) || 1
-    return litterCaps[level] || litterCaps[1]
+    return containerStyle(s, 'litterBox').capacity
   }
 
   const profiles = data.starters.map(starter => {
@@ -1076,25 +1076,24 @@ function createModel(injectedData, injectedBehaviorFactory) {
   // 清单按实际完成的动作独立打勾，允许先捡金便或先喂零食。
   const starterPack = data.economy.foodPacks[0]
   const trialFood = 4
-  function starterOrder(s, extraFood = 0, foodLevel = s.bowls.food.level) {
+  function starterOrder(s, extraFood = 0) {
     const guide = s.guide
     if (!guide || (guide.food && guide.water)) return null
     const missing = ['foodBowl', 'waterBowl'].filter(id => !s.owned[id])
     const trial = missing.includes('foodBowl') ? trialFood : 0
-    const need = guide.food ? 0 : bowlCapacity(s, 'food', foodLevel) - s.bowls.food.amount
+    const need = guide.food ? 0 : bowlCapacity(s, 'food') - s.bowls.food.amount
     const packs = Math.max(0, Math.ceil((need - s.foodStock - trial - extraFood) / starterPack.amount))
     const cost = missing.reduce((sum, id) => sum + price(s, id), packs * starterPack.price)
     return { cost, missing, packs, trial }
   }
 
-  function starterReserve(s, extraFood, foodLevel) {
-    const order = starterOrder(s, extraFood, foodLevel)
+  function starterReserve(s, extraFood) {
+    const order = starterOrder(s, extraFood)
     return order ? order.cost : 0
   }
 
   function canSpend(s, cost, id) {
     if (!Number.isSafeInteger(cost) || cost < 0 || cost > s.coins) return false
-    if (id === 'foodBowl' || id === 'waterBowl') return true
     return s.coins - cost >= starterReserve(s, id === 'pack' ? starterPack.amount : 0)
   }
 
@@ -1186,8 +1185,8 @@ function createModel(injectedData, injectedBehaviorFactory) {
       owned: { sofa: 1 },
       foodStock: 0,
       familyBowls: true,
-      bowls: { food: { level: 1, amount: 0 }, water: { level: 1, amount: 0 } },
-      litter: { level: 1, dirt: 0, rewards: 0 },
+      bowls: { food: { style: 'plain', purchased: [], amount: 0 }, water: { style: 'plain', purchased: [], amount: 0 } },
+      litter: { style: 'plain', purchased: [], dirt: 0, rewards: 0 },
       snacks: {},
       ingredients: {},
       dishes: {},
@@ -1198,9 +1197,19 @@ function createModel(injectedData, injectedBehaviorFactory) {
       peakTotalLove: firstRat.love,
       unlockedSnackTier: tierForLove(firstRat.love)
     }
+    giveStarterNest(state)
     refreshDay(state, now)
     remember(state, 'welcome', [firstRat])
     return state
+  }
+
+  function giveStarterNest(s) {
+    if (s.owned.cottonNest) return
+    const layout = layoutFor(s, 0)
+    const spot = suggest(layout, 'cottonNest')
+    s.owned.cottonNest = 1
+    if (fits(layout, 'cottonNest', spot)) s.floors[0].layout = { ...layout, cottonNest: spot }
+    else s.storedFurniture.cottonNest = 1
   }
 
   function adoptionPrice(state) {
@@ -1209,9 +1218,9 @@ function createModel(injectedData, injectedBehaviorFactory) {
   }
 
   // 容量随家庭扩展，座位只控制同一批能有几只进食。
-  function bowlCapacity(s, kind, level = s.bowls[kind].level) {
-    const capacity = bowlCaps[level] + Math.max(0, s.rats.length - 1) * bowlCaps[1]
-    return Math.min(capacity, familyLimits[level] * bowlCaps[1])
+  function bowlCapacity(s, kind, spec = containerStyle(s, kind + 'Bowl')) {
+    const capacity = spec.capacity + Math.max(0, s.rats.length - 1) * basePortions
+    return Math.min(capacity, spec.familyLimit * basePortions)
   }
 
   function welcomeRat(s, pet) {
@@ -1233,7 +1242,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     for (const kind of supplies) {
       const bowl = s.bowls[kind]
       const capacity = bowlCapacity(s, kind)
-      const oldCapacity = bowlCaps[bowl.level]
+      const oldCapacity = containerStyle(s, kind + 'Bowl').capacity
       if (bowl.amount <= oldCapacity) {
         bowl.amount = Math.round(bowl.amount * capacity / oldCapacity)
       }
@@ -1483,7 +1492,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
         saved.rats.forEach(pet => { delete pet.caged; delete pet.play })
         saved.version = 3
         saved.foodStock = 0
-        saved.bowls = { food: { level: 1, amount: 0 }, water: { level: 1, amount: 0 } }
+        saved.bowls = { food: { style: 'plain', purchased: [], amount: 0 }, water: { style: 'plain', purchased: [], amount: 0 } }
       }
       if (saved.version === 3 && Array.isArray(saved.rats)) {
         saved.rats.forEach((pet, index) => upgradeRatToV4(pet, index))
@@ -1495,8 +1504,9 @@ function createModel(injectedData, injectedBehaviorFactory) {
         if (saved.nextPropId === undefined) saved.nextPropId = 1
         saved.clock = normalizeClock(saved.clock)
         if (!saved.litter || typeof saved.litter !== 'object') {
-          saved.litter = { level: 1, dirt: 0, rewards: 0 }
+          saved.litter = { style: 'plain', purchased: [], dirt: 0, rewards: 0 }
         }
+        for (const id of containerIds) restoreContainer(saved, id)
         if (Array.isArray(saved.rats)) {
           const fallbackRoom = Number.isInteger(saved.room) && saved.room >= 0 && saved.room < (saved.unlocked || 1)
             ? saved.room : 0
@@ -1604,14 +1614,12 @@ function createModel(injectedData, injectedBehaviorFactory) {
         saved.rats.every(pet => pet.room < saved.unlocked) &&
         saved.rats.every(pet => !('caged' in pet) && !('play' in pet)) &&
         saved.bowls && ['food', 'water'].every(key => saved.bowls[key] &&
-          Number.isInteger(saved.bowls[key].level) && saved.bowls[key].level >= 1 && saved.bowls[key].level < bowlCaps.length &&
           Number.isSafeInteger(saved.bowls[key].amount) && saved.bowls[key].amount >= 0 &&
           saved.bowls[key].amount <= Math.max(40, bowlCapacity(saved, key))) &&
         saved.litter &&
-          Number.isInteger(saved.litter.level) && saved.litter.level >= 1 && saved.litter.level < litterCaps.length &&
           Number.isSafeInteger(saved.litter.dirt) && saved.litter.dirt >= 0 &&
           Number.isSafeInteger(saved.litter.rewards) && saved.litter.rewards >= 0 &&
-          saved.litter.dirt + saved.litter.rewards <= Math.max(20, ...litterCaps) &&
+          saved.litter.dirt + saved.litter.rewards <= Math.max(20, ...items.litterBox.styles.map(spec => spec.capacity)) &&
         new Set(saved.rats.map(pet => pet.id)).size === saved.rats.length &&
         saved.room < saved.unlocked && saved.unlocked <= rooms.length &&
         Array.isArray(saved.floors) && saved.floors.length === rooms.length && saved.floors.every(f =>
@@ -1639,6 +1647,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
         Number.isInteger(saved.unlockedSnackTier) && saved.unlockedSnackTier >= 1 && saved.unlockedSnackTier <= 5
       if (current) {
         for (let index = 0; index < saved.unlocked; index++) restoreLayout(saved, index)
+        giveStarterNest(saved)
         for (const pet of saved.rats) pet.wish = restoreWish(saved, pet)
         restoreFriends(saved)
         restoreJournal(saved)
@@ -2325,7 +2334,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     const groups = { food: [], water: [] }
     for (const { index, kind, bowlRoom: bRoom } of requests) {
       const seats = occupied[kind]
-      if (!available[kind] || seats.size >= bowlSeats[s.bowls[kind].level]) continue
+      if (!available[kind] || seats.size >= containerStyle(s, kind + 'Bowl').seats) continue
       if (journeys.has(s.rats[index]) && !leaving.has(index) && !interruptible.has(index)) continue
       leaving.delete(index)
       interruptible.delete(index)
@@ -2445,7 +2454,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
       const sleptMs = Math.max(0, time - startAt)
       const sleepMinutes = Math.floor((sleptMs / 1000) * (data.sim.gameMinutesPerRealSecond || 1))
       let place = '地板上'
-      if (route.rest) place = pieceName(route.rest.id) + '上'
+      if (route.rest) place = pieceName(route.rest.id) + (itemDef(route.rest.id).beds ? '里' : '上')
       else if (route.behavior === 'cuddle_pile') place = '贴贴鼠球里'
       else if (route.behavior === 'belly_sleep') place = '安逸深睡中'
       const suffix = sleepMinutes > 0 ? '（已睡 ' + sleepMinutes + ' 分钟）' : ''
@@ -2891,13 +2900,83 @@ function createModel(injectedData, injectedBehaviorFactory) {
     return start < end ? minute >= start && minute < end : minute >= start || minute < end
   }
 
-  // 必备容器要有实际落点才能使用。先验证空位，再随布局一起扣款。
-  function buyContainer(s, id, time) {
+  // 布局和在途行程使用固定容器 ID。款式独立购买，换用时原位保留内容物。
+  function container(s, id) {
+    return items[id].litter ? s.litter : s.bowls[items[id].bowl]
+  }
+
+  function containerStyle(s, id) {
+    const styles = items[id].styles
+    const slot = container(s, id)
+    return styles.find(spec => spec.style === slot.style) || styles[0]
+  }
+
+  function restoreContainer(s, id) {
+    const slot = container(s, id)
+    const styles = items[id].styles
+    if (slot.level !== undefined) {
+      const legacy = styles[slot.level - 1]
+      if (!Number.isInteger(slot.level) || !legacy) throw new Error('无效的旧容器等级')
+      slot.style = legacy.style
+      slot.purchased = styles.slice(0, slot.level).map(spec => spec.style)
+      delete slot.level
+    }
+    const active = containerStyle(s, id)
+    slot.style = active.style
+    const purchased = Array.isArray(slot.purchased) ? slot.purchased : []
+    slot.purchased = s.owned[id] ? styles.map(spec => spec.style).filter(key =>
+      key === active.style || purchased.includes(key)) : []
+  }
+
+  function containerOffer(s, id, style) {
     const item = items[id]
-    if (!item || !(item.bowl || item.litter) || !rooms[s.room].furniture.includes(id)) return false
+    if (!item || !item.styles) return null
+    const spec = item.styles.find(entry => entry.style === style)
+    if (!spec) return null
+    const slot = container(s, id)
+    const placed = !!s.owned[id]
+    const active = placed && slot.style === style
+    const owned = slot.purchased.includes(style)
+    const price = owned ? 0 : spec.price
+    const capacity = item.bowl ? bowlCapacity(s, item.bowl, spec) : spec.capacity
+    let blocked = ''
+    if (active) blocked = '使用中'
+    else if (item.litter && litterCount(s) + reservedLitter(s) > capacity) blocked = '请先清空厕所'
+    else if (item.bowl && slot.amount > capacity) blocked = '盆中余量超过容量'
+    else if (item.bowl && s.rats.some(pet => {
+      const route = journeys.get(pet)
+      return route && route.kind === item.bowl && route.seat >= spec.seats
+    })) blocked = '请等鼠鼠用完餐'
+    // 首购的试吃粮和新食盆容量都要计入清单预算。
+    const trial = !placed && id === 'foodBowl' ? trialFood : 0
+    let reserve = 0
+    if (s.guide) {
+      const preview = { ...s, owned: { ...s.owned, [id]: 1 } }
+      if (item.bowl) preview.bowls = { ...s.bowls, [item.bowl]: { ...slot, style } }
+      reserve = starterReserve(preview, trial)
+    }
+    return { ...spec, price, capacity, owned, active, placed, blocked, trial, reserve,
+      affordable: s.coins >= price + reserve }
+  }
+
+  function equipContainer(s, id, style) {
+    const slot = container(s, id)
+    const offer = containerOffer(s, id, style || slot.style)
+    if (!offer || offer.blocked || !offer.affordable) return false
+    s.coins -= offer.price
+    s.foodStock += offer.trial
+    s.owned[id] = 1
+    slot.style = offer.style
+    if (!offer.owned) slot.purchased = slot.purchased.concat(offer.style)
+    return true
+  }
+
+  function buyContainer(s, id, time = s.time, style) {
+    if (!containerIds.includes(id) || !rooms[s.room].furniture.includes(id)) return false
+    if (s.owned[id]) return sharedRoom(s, id) >= 0 && equipContainer(s, id, style)
     const layout = layoutFor(s)
     layout[id] = suggest(layout, id)
-    return commitLayout(s, layout, id, time)
+    return commitLayout(s, layout, id, time, { style })
   }
 
   // 在临时布局中预检两次购买，原档只提交已验证的完整订单。
@@ -2907,7 +2986,9 @@ function createModel(injectedData, injectedBehaviorFactory) {
     const guide = s.guide
     const { cost, missing, packs, trial } = orderDetails
     if (s.coins < cost) return { text: '还差 ' + (cost - s.coins) + ' 枚，先摸摸鼠鼠收金便吧' }
-    const order = { ...s, owned: { ...s.owned }, floors: s.floors.map(f => ({ ...f })), rats: s.rats.map(pet => ({ ...pet })),
+    const order = { ...s, owned: { ...s.owned },
+      bowls: { food: { ...s.bowls.food }, water: { ...s.bowls.water } },
+      floors: s.floors.map(f => ({ ...f })), rats: s.rats.map(pet => ({ ...pet })),
       daily: { ...s.daily, progress: { ...s.daily.progress } } }
     for (const id of missing) {
       if (!buyContainer(order, id, s.time)) return { text: '请长按家具，为食水盆腾出空位' }
@@ -2917,6 +2998,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     }
     if (supplies.some(kind => bowlRoom(order, kind + 'Bowl') < 0)) return { text: '请先摆好食水盆' }
     Object.assign(s.owned, order.owned)
+    s.bowls = order.bowls
     s.floors[s.room].layout = order.floors[s.room].layout
     s.coins = order.coins
     s.foodStock = order.foodStock
@@ -2934,6 +3016,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
   function buy(s, id) {
     const def = items[id]
     if (!def) return false
+    if (def.styles) return buyContainer(s, id)
     if (def.category !== 'toy' && !rooms[s.room].furniture.includes(id)) return false
     if (def.shared && !(id in s.owned)) return false
     return payForItem(s, id)
@@ -2944,7 +3027,6 @@ function createModel(injectedData, injectedBehaviorFactory) {
     if (!cost || !canSpend(s, cost, id) || !onSale(s, id)) return false
     s.coins -= cost
     s.owned[id] = 1
-    if (id === 'foodBowl') s.foodStock += trialFood
     return true
   }
 
@@ -2999,7 +3081,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     if (id in s.owned) return false
     if (!def.shared) {
       const room = furnitureRoom(id)
-      if (room < 0 || room >= s.unlocked || (!def.sale && room !== s.room)) return false
+      if (room < 0 || room >= s.unlocked) return false
     }
     s.coins -= def.price
     s.owned[id] = 1
@@ -3424,32 +3506,6 @@ function createModel(injectedData, injectedBehaviorFactory) {
     return behaviorEngine.triggerFoodLure(s, category, itemId, x, depth, now, random)
   }
 
-  function canUpgradeBowl(s, kind) {
-    const bowl = s.bowls[kind]
-    if (!bowl || bowl.level >= bowlCaps.length - 1 || bowlRoom(s, kind + 'Bowl') !== s.room) return false
-    const foodLevel = kind === 'food' ? bowl.level + 1 : s.bowls.food.level
-    return s.coins - bowlCosts[bowl.level] >= starterReserve(s, 0, foodLevel)
-  }
-
-  function upgradeBowl(s, kind) {
-    if (!canUpgradeBowl(s, kind)) return false
-    const bowl = s.bowls[kind]
-    s.coins -= bowlCosts[bowl.level]
-    bowl.level++
-    return true
-  }
-
-  function upgradeLitter(s) {
-    if (sharedRoom(s, 'litterBox') !== s.room) return false
-    const litter = s.litter
-    if (!litter || litter.level >= litterCaps.length - 1) return false
-    const cost = litterCosts[litter.level]
-    if (!canSpend(s, cost)) return false
-    s.coins -= cost
-    litter.level++
-    return true
-  }
-
   function stageIndex(pet) {
     const stages = data.sim.stages
     for (let i = stages.length - 1; i > 0; i--) {
@@ -3636,12 +3692,13 @@ function createModel(injectedData, injectedBehaviorFactory) {
     starterOrder, starterReserve, starterSetup, canSpend, trialFood, tasks, dailyReady, claimDaily, recipeHint,
     accessories, canDress, dressRat, themes, applyTheme, interactions, useFurniture,
     data, rooms, items, stats, profiles, adoptionCost, adoptionPrice, adopt, needsCare,
-    bowlCapacity, familyLimits, foodRefillPlan, buyAndRefill, bowlCaps, bowlSeats, bowlCosts, buyFood, canUpgradeBowl, upgradeBowl,
-    litterCaps, litterCosts, litterCount, litterCapacity, upgradeLitter,
+    bowlCapacity, foodRefillPlan, buyAndRefill, buyFood, containerIds, containerStyle, containerOffer,
+    litterCount, litterCapacity,
     restore, happy, advance, ratMotion, care, enter, price, buy, stage, growth, bondStage, bondBonus, bondProgress, wishReward, roomAlerts, traitLabel,
     advanceClock, timeInfo, ratStatusInfo, wakeElapsed: behaviorEngine.wakeElapsed,
     interactRat, tapFloor, changeWish, takePhoto, renameRat, breed, behaviorSummary: behaviorEngine.behaviorSummary,
     friendship, friendList, socialStatus: behaviorEngine.socialStatus, inviteFriend: behaviorEngine.inviteFriend,
+    restSlots: behaviorEngine.restSlots,
     behaviorWeight: behaviorEngine.behaviorWeight, isSleepingRoute: behaviorEngine.isSleepingRoute,
     baseType, itemDef, pieceName, getDurability, consumeDurability, roomPropCount, nextPropInstanceId, roomComfort,
     pieces, pieceView, decorNames, boundPosition, fits, suggest, layoutFor, commitLayout, bowlRoom, sharedRoom,

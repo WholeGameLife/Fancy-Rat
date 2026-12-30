@@ -95,24 +95,18 @@
     ],
     "sheet": "商店/主粮包"
   },
-  "容器升级": {
-    "fields": "level:i bowl:i seats:i cost:i familyLimit:i litter:i fee:i",
-    "keys": [
-      1,
-      2,
-      3
-    ],
-    "parts": {
-      "家居/食水盆升级": {
-        "fields": "level bowl seats cost familyLimit"
-      },
-      "家居/厕所升级": {
-        "fields": "level litter fee"
-      }
-    }
+  "食水盆款式": {
+    "fields": "style:s capacity:i seats:i familyLimit:i foodName:s foodPrice:i waterName:s waterPrice:i",
+    "keys": ["plain", "leaf", "star"],
+    "sheet": "家居/食水盆款式"
+  },
+  "厕所款式": {
+    "fields": "style:s capacity:i name:s price:i",
+    "keys": ["plain", "leaf", "star"],
+    "sheet": "家居/厕所款式"
   },
   "家具玩具": {
-    "fields": "id:s name:s category:s price:i? comfort:i? icon:i? tags:l chewRole:s sale.start:i? sale.end:i? shared:b? bowl:s? litter:b? repeatable:b? consumable:b? placeholderArt:b? attraction:i? durability:i? chewBonus.health:i? chewBonus.love:i? chewBonus.bond:i? chewBonus.giftReduce:i? playBonus.love:i? playBonus.health:i? playBonus.bond:i?",
+    "fields": "id:s name:s category:s price:i? comfort:i? icon:i? tags:l chewRole:s sale.start:i? sale.end:i? shared:b? beds:i? bowl:s? litter:b? repeatable:b? consumable:b? placeholderArt:b? attraction:i? durability:i? chewBonus.health:i? chewBonus.love:i? chewBonus.bond:i? chewBonus.giftReduce:i? playBonus.love:i? playBonus.health:i? playBonus.bond:i?",
     "keys": [
       "sofa",
       "tree",
@@ -132,6 +126,9 @@
       "foodBowl",
       "waterBowl",
       "litterBox",
+      "cottonNest",
+      "leafNest",
+      "starNest",
       "chewStick",
       "cardboardBox",
       "ball",
@@ -169,9 +166,12 @@
           "petBed",
           "recordConsole",
           "teaTrolley",
-          "playTent"
+          "playTent",
+          "cottonNest",
+          "leafNest",
+          "starNest"
         ],
-        "fields": "id name category price comfort icon tags chewRole sale.start sale.end"
+        "fields": "id name category price comfort icon tags chewRole sale.start sale.end shared beds"
       },
       "家居/容器": {
         "keys": [
@@ -179,7 +179,7 @@
           "waterBowl",
           "litterBox"
         ],
-        "fields": "id name category price icon tags chewRole shared bowl litter"
+        "fields": "id name category icon tags chewRole shared bowl litter"
       },
       "家居/玩具": {
         "keys": [
@@ -723,6 +723,9 @@
       "foodBowl",
       "waterBowl",
       "litterBox",
+      "cottonNest",
+      "leafNest",
+      "starNest",
       "chewStick",
       "cardboardBox",
       "ball",

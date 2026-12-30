@@ -368,36 +368,53 @@ function createBehaviorEngine(data, helpers) {
     })
   }
 
-  function availableRestFurniture(state, layout, roomIndex = state.room) {
-    const ids = Object.keys(layout).filter(id => {
+  // 路上就预留睡位，离开时随行程释放，避免同一秒出发的鼠鼠挤到一起。
+  function restSlots(state, roomIndex, id) {
+    const beds = data.furniture[helpers.baseType(id)].beds || 1
+    const occupied = new Set()
+    for (const pet of state.rats) {
+      const route = helpers.journeys.get(pet)
+      if (!route || route.room !== roomIndex) continue
+      if (route.rest && route.rest.id === id) occupied.add(route.rest.slot)
+      if (route.targetId === id && route.extra && (route.extra.squatting ||
+          (route.extra.incident && route.extra.incident.kind === 'squat'))) occupied.add(0)
+    }
+    let next = 0
+    while (occupied.has(next)) next++
+    return { beds, next, used: occupied.size }
+  }
+
+  function availableRestFurniture(state, layout, roomIndex) {
+    return Object.keys(layout).filter(id => {
       const pos = layout[id]
       if (!pos || !secrets.restSpot(state.floors[roomIndex].secrets, id, pos)) return false
-      const busy = state.rats.some(other => {
-        const route = helpers.journeys.get(other)
-        if (!route || route.room !== roomIndex) return false
-        if (route.rest) return route.rest.id === id
-        return route.targetId === id && route.extra && (route.extra.squatting ||
-          (route.extra.incident && route.extra.incident.kind === 'squat'))
-      })
-      return !busy
+      const { beds, next } = restSlots(state, roomIndex, id)
+      return next < beds
     })
-    return ids
+  }
+
+  function canPerch(id) {
+    const type = helpers.baseType(id)
+    return type !== 'cardboardBox' && !data.furniture[type].beds
   }
 
   function startFurnitureRest(state, index, time, layout, behaviorId, random = Math.random, preferredId = null) {
     const pet = state.rats[index]
     const roomIndex = petRoom(state, pet)
     const freeIds = availableRestFurniture(state, layout, roomIndex)
-      .filter(id => behaviorId !== 'high_perch' || helpers.baseType(id) !== 'cardboardBox')
+      .filter(id => behaviorId !== 'high_perch' || canPerch(id))
     if (!freeIds.length) return null
-    if (behaviorId === 'nap_furniture' && !preferredId) preferredId = secrets.preferredBed(pet, freeIds)
     const restId = preferredId && freeIds.includes(preferredId)
       ? preferredId
       : freeIds[Math.floor(random() * freeIds.length)]
     const pos = layout[restId]
     const spot = secrets.restSpot(state.floors[roomIndex].secrets, restId, pos)
     const sideOffset = restId === 'sofa' && pos.turn === 0 ? (secrets.leftSide(pet) ? -24 : 24) : 0
-    const targetX = pos.x + spot[0] + sideOffset
+    const { next: slot, beds } = restSlots(state, roomIndex, restId)
+    const columns = beds > 4 ? 3 : Math.min(2, beds)
+    const spacing = Math.min(54, helpers.pieceView(restId, pos.turn).width / columns)
+    const targetX = pos.x + spot[0] + sideOffset + (slot % columns - (columns - 1) / 2) * spacing
+    const height = spot[1] + Math.floor(slot / columns) * 24
     let side = targetX > 195 ? -1 : 1
     if (pos.turn === 1 && targetX >= 84) side = -1
     if (pos.turn === 3 && targetX <= 306) side = 1
@@ -405,7 +422,7 @@ function createBehaviorEngine(data, helpers) {
     const route = helpers.walkTo(state, index, time, base)
     const periodId = helpers.timeInfo ? helpers.timeInfo(state).period : null
     const duration = pickDuration(behaviorId, pet, periodId, random)
-    route.rest = { id: restId, pos: { ...pos }, x: targetX, height: spot[1], end: route.arrival + duration }
+    route.rest = { id: restId, slot, pos: { ...pos }, x: targetX, height, end: route.arrival + duration }
     route.behavior = behaviorId
     route.layer = data.behaviors[behaviorId].layer
     route.bubbleText = behaviorId === 'high_perch' ? '高处风景最好啦！' : null
@@ -818,7 +835,7 @@ function createBehaviorEngine(data, helpers) {
       candidates.push({ id: 'cuddle_pile', weight: behaviorWeight(pet, 'cuddle_pile', 1, periodId) })
     }
     if (canRest) {
-      if (traitMultiplier(pet, 'high_perch') >= 1.5 && isReady(pet, 'high_perch', time)) {
+      if (freeRestIds.some(canPerch) && traitMultiplier(pet, 'high_perch') >= 1.5 && isReady(pet, 'high_perch', time)) {
         candidates.push({ id: 'high_perch', weight: behaviorWeight(pet, 'high_perch', 1, periodId) })
       }
       if (canSleep && isReady(pet, 'nap_furniture', time)) {
@@ -857,7 +874,8 @@ function createBehaviorEngine(data, helpers) {
       return result ? result.discovery : null
     }
     if (picked.id === 'nap_furniture' || picked.id === 'high_perch') {
-      const result = startFurnitureRest(state, index, time, layout, picked.id, random)
+      const preferred = picked.id === 'nap_furniture' && favoriteBed && random() < 0.65 ? favoriteBed : null
+      const result = startFurnitureRest(state, index, time, layout, picked.id, random, preferred)
       return result ? result.discovery : null
     }
     if (picked.id === 'nap_floor') {
@@ -1467,6 +1485,7 @@ function createBehaviorEngine(data, helpers) {
     inviteFriend,
     traitMultiplier,
     behaviorWeight,
+    restSlots,
     isSleepingRoute,
     isWaking,
     wakeElapsed,

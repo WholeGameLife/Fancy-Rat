@@ -194,28 +194,12 @@ def economy(t, params):
     toys = [item for tab in tabs for item in tab.pop('toys', [])]
     require(sorted(toys) == sorted(SCHEMA['家具玩具']['parts']['家居/玩具']['keys']),
             '商店页签 请列出家居中的全部玩具，每件一次')
-    levels = t['容器升级']
-    for key in ('bowl', 'litter', 'seats', 'familyLimit'):
-        sheet = '厕所升级' if key == 'litter' else '食水盆升级'
-        ascending(levels, key, sheet)
-        require(levels[0][key] > 0, f'{sheet} {key} 需大于 0')
-    require(all(x['familyLimit'] * levels[0]['bowl'] >= x['bowl'] for x in levels),
-            '食水盆升级 推荐只数对应的总容量不能小于单鼠容量')
-    require(levels[-1]['seats'] <= 4, '食水盆升级 座位布局最多支持 4 只')
-    require(all(x['cost'] >= 0 for x in levels), '食水盆升级 费用需非负')
-    require(all(x['fee'] >= 0 for x in levels), '厕所升级 费用需非负')
     amounts = [x['amount'] for x in t['主粮包']]
     require(min(amounts) > 0 and len(set(amounts)) == len(amounts), '主粮包 份数需为唯一正整数')
 
-    def column(key):
-        return [0] + [x[key] for x in levels]
-
     return {
         'adoptionCost': params.pop('adoptionCost'), 'initialCoins': params.pop('initialCoins'),
-        'shopTabs': tabs, 'toyShopItems': toys, 'foodPacks': t['主粮包'],
-        'bowls': {'caps': column('bowl'), 'familyLimits': column('familyLimit'),
-                  'seats': column('seats'), 'upgradeCosts': column('cost')},
-        'litter': {'caps': column('litter'), 'upgradeCosts': column('fee')}
+        'shopTabs': tabs, 'toyShopItems': toys, 'foodPacks': t['主粮包']
     }
 
 
@@ -385,6 +369,20 @@ def artwork(t):
 def furniture(t, assets):
     sources = source_files('家具玩具')
     items = by_id(t['家具玩具'])
+    for sheet, fields in [('食水盆款式', ('capacity', 'seats', 'familyLimit', 'foodPrice', 'waterPrice')),
+                          ('厕所款式', ('capacity', 'price'))]:
+        for field in fields:
+            ascending(t[sheet], field, sheet)
+            require(t[sheet][0][field] > 0, f'{sheet} {field} 需大于 0')
+    bowls = t['食水盆款式']
+    require(bowls[-1]['seats'] <= 4, '食水盆款式 座位布局最多支持 4 只')
+    require(all(row['familyLimit'] * bowls[0]['capacity'] >= row['capacity'] for row in bowls),
+            '食水盆款式 推荐只数对应的总容量不能小于单鼠容量')
+    for kind in ('food', 'water'):
+        items[kind + 'Bowl']['styles'] = [
+            dict(style=row['style'], capacity=row['capacity'], seats=row['seats'], familyLimit=row['familyLimit'],
+                 name=row[kind + 'Name'], price=row[kind + 'Price']) for row in bowls]
+    items['litterBox']['styles'] = t['厕所款式']
     for room, first in zip(t['房间解锁'], ['sofa', 'stove', 'bed']):
         ids = room['furniture'] + room['decor']
         require(room['furniture'][0] == first and len(ids) == len(set(ids)) and set(ids) <= items.keys(),
@@ -398,6 +396,11 @@ def furniture(t, assets):
         item = items[key]
         item.pop('id')
         item.update(row)
+        if 'styles' in item:
+            item['price'] = item['styles'][0]['price']
+        if 'beds' in item:
+            require(item.get('shared') and 'rest' in item['tags'] and 1 <= item['beds'] <= 6 and
+                    item.get('cushions') and all(item['cushions']), f'{key} 鼠窝需全家共享、1~6 个睡位及四向坐垫')
         require(item.get('price', 0) >= 0, f'{sources[key]} {key} 价格需非负')
         if 'sale' in item:
             sale = item['sale']
@@ -406,7 +409,7 @@ def furniture(t, assets):
                     sale['start'] != sale['end'], f'{key} 限时家具须有售价和两个不同的起止分钟（0~1439）')
         if key in ('foodBowl', 'waterBowl'):
             require(item.get('bowl') == key[:-4], f'{sources[key]} {key} 请检查盆类型')
-        if key not in ('sofa', 'stove', 'bed') and item['category'] != 'decor':
+        if key not in ('sofa', 'stove', 'bed', 'cottonNest') and item['category'] != 'decor':
             require(item.get('price', 0) > 0, f'{sources[key]} {key} 商品价格需大于零')
         if item.get('consumable'):
             require(item.get('durability', 0) > 0, f'{sources[key]} {key} 缺少使用次数')
@@ -415,7 +418,7 @@ def furniture(t, assets):
             asset = assets.get(pos['sheet'])
             require(asset and asset['width'] == asset['height'] == 1248 and pos.get('crop'),
                     f'家具摆放 {key} 请启用 1248×1248 基准的独立图集并填写正面裁切')
-        if not pos.get('crop') and key not in ('foodBowl', 'waterBowl', 'litterBox', 'chewStick', 'cardboardBox'):
+        if not pos.get('crop') and not item.get('beds') and key not in ('foodBowl', 'waterBowl', 'litterBox', 'chewStick', 'cardboardBox'):
             require('icon' in item, f'{sources[key]} {key} 缺少正面裁切或图标')
         require(0 < pos['width'] <= 390 and 0 <= pos['x'] <= 390 and 0 <= pos['depth'] <= 1, f'家具摆放 {key} 坐标错误')
         view = item.get('views', {})

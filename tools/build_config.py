@@ -190,6 +190,12 @@ def parameters(t):
 
 
 def economy(t, params):
+    for row in t['食材'] + t['家具玩具']:
+        currency = row.pop('currency', '硬币')
+        require(currency in ('硬币', '开心便便'), f"{row['id']} 货币请填硬币或开心便便")
+        if currency == '开心便便':
+            require(row.get('price', 0) > 0, f"{row['id']} 开心便便售价应为正整数")
+            row['currency'] = 'happyPoop'
     tabs = t['商店页签']
     toys = [item for tab in tabs for item in tab.pop('toys', [])]
     require(sorted(toys) == sorted(SCHEMA['家具玩具']['parts']['家居/玩具']['keys']),
@@ -373,7 +379,10 @@ def furniture(t, assets):
                           ('厕所款式', ('capacity', 'price'))]:
         for field in fields:
             ascending(t[sheet], field, sheet)
-            require(t[sheet][0][field] > 0, f'{sheet} {field} 需大于 0')
+            if sheet == '厕所款式' and field == 'price':
+                require(t[sheet][0][field] == 0, '基础厕所随第一餐赠送，价格应为 0')
+            else:
+                require(t[sheet][0][field] > 0, f'{sheet} {field} 需大于 0')
     bowls = t['食水盆款式']
     require(bowls[-1]['seats'] <= 4, '食水盆款式 座位布局最多支持 4 只')
     require(all(row['familyLimit'] * bowls[0]['capacity'] >= row['capacity'] for row in bowls),
@@ -409,7 +418,7 @@ def furniture(t, assets):
                     sale['start'] != sale['end'], f'{key} 限时家具须有售价和两个不同的起止分钟（0~1439）')
         if key in ('foodBowl', 'waterBowl'):
             require(item.get('bowl') == key[:-4], f'{sources[key]} {key} 请检查盆类型')
-        if key not in ('sofa', 'stove', 'bed', 'cottonNest') and item['category'] != 'decor':
+        if key not in ('sofa', 'stove', 'bed', 'cottonNest', 'litterBox') and item['category'] != 'decor':
             require(item.get('price', 0) > 0, f'{sources[key]} {key} 商品价格需大于零')
         if item.get('consumable'):
             require(item.get('durability', 0) > 0, f'{sources[key]} {key} 缺少使用次数')
@@ -460,8 +469,8 @@ def check_life_tables(t, sim, traits, art):
         require(row['album'] in ('每次', '首次', '关闭'), f'回忆事件 {key} 相册收录选项错误')
         require(row['interval'] >= 0, f'回忆事件 {key} 最短间隔不能为负')
         require(len(row['title']) <= 8 and len(row['text']) <= 40, f'回忆事件 {key} 标题最多 8 字，正文最多 40 字')
-        clean = re.sub(r'[{](鼠鼠|伙伴|详情|房间)[}]', '', row['text'])
-        require(not re.search('[{}]', clean), f'回忆事件 {key} 正文变量错误')
+        clean = re.sub(r'[{](鼠鼠|伙伴|详情|房间)[}]', '', row['title'] + row['text'])
+        require(not re.search('[{}]', clean), f'回忆事件 {key} 标题或正文变量错误')
 
 
 def compile_data(t):

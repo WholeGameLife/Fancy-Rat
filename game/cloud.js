@@ -29,7 +29,7 @@ module.exports = function cloudStorage(wx, model, restoreLocal) {
       if (!exists && action === 'load') return notify('还没有云存档')
       const previous = exists && model.restore(backup.raw, Date.now(), true)
       if (exists && !previous) return notify('云存档异常或版本不兼容')
-      const summary = previous ? '云端为第' + previous.clock.day + '天，' + previous.rats.length + '只鼠鼠，' + previous.coins + '枚。' : ''
+      const summary = previous ? '云端为第' + previous.clock.day + '天，' + previous.rats.length + '只鼠鼠，硬币 ' + previous.coins + '，开心便便 ' + previous.happyPoop + '。' : ''
       if (action === 'load') {
         if (!await confirm('恢复小家', summary + '恢复会覆盖本机当前进度，继续吗？')) return
         return notify(restoreLocal(backup.raw) ? '已恢复云存档' : '本机保存失败，恢复已取消')

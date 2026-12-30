@@ -192,6 +192,7 @@ function createBehaviorEngine(data, helpers) {
     if (def.layer === 'rare') {
       helpers.remember(state, 'rare', [pet], { detail: def.name, poses: [behaviorId] })
       state.coins += data.sim.rareDiscoveryCoins
+      state.happyPoop++
       helpers.gainBond(pet, 'life', 12)
       return {
         kind: 'rare',
@@ -199,7 +200,7 @@ function createBehaviorEngine(data, helpers) {
         petName: pet.name,
         behaviorId,
         behaviorName: def.name,
-        coins: data.sim.rareDiscoveryCoins
+        coins: data.sim.rareDiscoveryCoins, happyPoop: 1
       }
     }
     helpers.gainBond(pet, 'life', 3)
@@ -246,12 +247,17 @@ function createBehaviorEngine(data, helpers) {
     return { x: spot.x, depth: spot.depth, right: dir < 0 }
   }
 
-  function hidingSpot(id, pos, faceOut) {
-    const edge = helpers.pieceView(id, pos.turn).width / 2
+  function hidingSpot(id, pos, behavior) {
+    const faceOut = behavior !== 'peekaboo'
     const side = pos.x > 195 ? -1 : 1
-    // 贴墙的掩体也要排在鼠鼠前面。躲猫猫朝内露尾巴，受惊和探头朝外。
+    const gap = helpers.clearance(id, pos)
+    if (gap && behavior === 'flee_hide') {
+      // 趴在前腿之间，留一点爪子露在坐垫下方。
+      return { x: pos.x + side * gap.half * 0.35, depth: gap.entrance, right: side > 0 }
+    }
+    const edge = gap ? gap.half : helpers.pieceView(id, pos.turn).width / 2
     const x = pos.x + side * (edge - 6)
-    const depth = Math.max(0, pos.depth - 0.035)
+    const depth = gap ? gap.middle : Math.max(0, pos.depth - 0.035)
     return { x, depth, right: faceOut ? side > 0 : side < 0 }
   }
 
@@ -261,8 +267,9 @@ function createBehaviorEngine(data, helpers) {
     const roomIndex = petRoom(state, pet)
     const from = options.from || helpers.ratMotion(state, index, time)
     const speed = options.speed || 115
-    const distance = Math.hypot(target.x - from.x, (target.depth - from.depth) * 390)
-    const travelMs = distance < 8 ? 0 : Math.max(600, Math.round((distance / speed) * 1000))
+    const enterId = behaviorId === 'use_litter' || (options.extra && options.extra.squatting) ? options.targetId : null
+    const path = helpers.planPath(state, roomIndex, from, target, enterId)
+    const travelMs = path.distance < 1 ? 0 : Math.max(600, Math.round((path.distance / speed) * 1000))
     const arrival = time + travelMs
     const periodId = helpers.timeInfo ? helpers.timeInfo(state).period : null
     const duration = options.duration !== undefined
@@ -270,8 +277,8 @@ function createBehaviorEngine(data, helpers) {
       : pickDuration(behaviorId, pet, periodId, options.random || Math.random)
     const route = {
       room: roomIndex,
-      from,
-      to: target,
+      ...path,
+      enterId,
       start: time,
       arrival,
       end: arrival + duration,
@@ -358,7 +365,7 @@ function createBehaviorEngine(data, helpers) {
     })
     const targetId = covers[0]
     const pos = layout[targetId]
-    const spot = hidingSpot(targetId, pos, true)
+    const spot = hidingSpot(targetId, pos, 'flee_hide')
     return startBehaviorRoute(state, index, time, 'flee_hide', spot, {
       targetId,
       targetPos: pos,
@@ -623,13 +630,12 @@ function createBehaviorEngine(data, helpers) {
       bubbleText: cuddling ? (close ? '靠着你睡最安心了♡' : '贴在一起好暖和♡') : greeting
     })
     const arrival = lead.route.arrival
-    const waitMove = Math.hypot(targetB.x - posB.x, (targetB.depth - posB.depth) * 390)
+    const waitPath = helpers.planPath(state, roomIndex, posB, { ...targetB, right: faceB })
     const waitRoute = {
       room: roomIndex,
-      from: posB,
-      to: { ...targetB, right: faceB },
+      ...waitPath,
       start: time,
-      arrival: waitMove < 2 ? time : arrival,
+      arrival: waitPath.distance < 1 ? time : arrival,
       pairStart: arrival,
       end: arrival + duration,
       behavior: behaviorId,
@@ -730,6 +736,12 @@ function createBehaviorEngine(data, helpers) {
     }).route
   }
 
+  function preferZone(ids, zone) {
+    if (!zone) return ids
+    const nearby = ids.filter(id => zone.members.has(id))
+    return nearby.length ? nearby : ids
+  }
+
   function chooseAndStartBehavior(state, index, time, layout, random) {
     const pet = state.rats[index]
     const roomIndex = petRoom(state, pet)
@@ -751,6 +763,11 @@ function createBehaviorEngine(data, helpers) {
     const freeRestIds = availableRestFurniture(state, layout, roomIndex)
     const canRest = freeRestIds.length > 0
     const favoriteBed = secrets.preferredBed(pet, freeRestIds)
+    const zones = helpers.activityZones(layout)
+    const litBeds = zones.sleep ? freeRestIds.filter(id => zones.sleep.members.has(id)) : []
+    const sleepBoost = litBeds.length ? 2 : 1
+    const cuddleBoost = zones.sleep ? 1.8 : 1
+    const lampBed = () => litBeds.length ? litBeds[Math.floor(random() * litBeds.length)] : null
 
     if (canSleep && energy <= periodCfg.sleepThreshold) {
       if (favoriteBed && random() < 0.78) {
@@ -762,10 +779,10 @@ function createBehaviorEngine(data, helpers) {
         sleepOptions.push({ id: 'belly_sleep', weight: behaviorWeight(pet, 'belly_sleep', 2.2, periodId) })
       }
       if (sleepPartners.length && helpers.happy(state, pet) && isReady(pet, 'cuddle_pile', time)) {
-        sleepOptions.push({ id: 'cuddle_pile', weight: behaviorWeight(pet, 'cuddle_pile', 1.6, periodId) })
+        sleepOptions.push({ id: 'cuddle_pile', weight: behaviorWeight(pet, 'cuddle_pile', 1.6 * cuddleBoost, periodId) })
       }
       if (canRest) {
-        sleepOptions.push({ id: 'nap_furniture', weight: behaviorWeight(pet, 'nap_furniture', 2.4, periodId) })
+        sleepOptions.push({ id: 'nap_furniture', weight: behaviorWeight(pet, 'nap_furniture', 2.4 * sleepBoost, periodId) })
       }
       sleepOptions.push({ id: 'nap_floor', weight: behaviorWeight(pet, 'nap_floor', 1.3, periodId) })
       const chosenSleep = pickWeighted(sleepOptions, random)
@@ -782,7 +799,7 @@ function createBehaviorEngine(data, helpers) {
           return result ? result.discovery : null
         }
         if (chosenSleep.id === 'nap_furniture') {
-          const result = startFurnitureRest(state, index, time, layout, 'nap_furniture', random)
+          const result = startFurnitureRest(state, index, time, layout, 'nap_furniture', random, lampBed())
           return result ? result.discovery : null
         }
         const result = startFloorSleep(state, index, time, random)
@@ -819,27 +836,27 @@ function createBehaviorEngine(data, helpers) {
       candidates.push({ id: 'peek_out', weight: behaviorWeight(pet, 'peek_out', 1, periodId) })
     }
     if (covers.length && isReady(pet, 'peekaboo', time)) {
-      candidates.push({ id: 'peekaboo', weight: behaviorWeight(pet, 'peekaboo', 1, periodId) })
+      candidates.push({ id: 'peekaboo', weight: behaviorWeight(pet, 'peekaboo', zones.play ? 2 : 1, periodId) })
     }
     if (explores.length && isReady(pet, 'bold_explore', time)) {
       candidates.push({ id: 'bold_explore', weight: behaviorWeight(pet, 'bold_explore', secrets.learned(pet, 'explore') ? 1.6 : 1, periodId) })
     }
     if (toys.length && isReady(pet, 'play_ball', time)) {
       const youngBonus = helpers.isJuvenile(pet) ? 1.5 : 1
-      candidates.push({ id: 'play_ball', weight: behaviorWeight(pet, 'play_ball', youngBonus, periodId) })
+      candidates.push({ id: 'play_ball', weight: behaviorWeight(pet, 'play_ball', youngBonus * (zones.play ? 2 : 1), periodId) })
     }
     if (partners.length && isReady(pet, 'social_groom', time)) {
-      candidates.push({ id: 'social_groom', weight: behaviorWeight(pet, 'social_groom', 1, periodId) })
+      candidates.push({ id: 'social_groom', weight: behaviorWeight(pet, 'social_groom', zones.meal ? 1.8 : 1, periodId) })
     }
     if (canSleep && sleepPartners.length && helpers.happy(state, pet) && isReady(pet, 'cuddle_pile', time)) {
-      candidates.push({ id: 'cuddle_pile', weight: behaviorWeight(pet, 'cuddle_pile', 1, periodId) })
+      candidates.push({ id: 'cuddle_pile', weight: behaviorWeight(pet, 'cuddle_pile', cuddleBoost, periodId) })
     }
     if (canRest) {
       if (freeRestIds.some(canPerch) && traitMultiplier(pet, 'high_perch') >= 1.5 && isReady(pet, 'high_perch', time)) {
         candidates.push({ id: 'high_perch', weight: behaviorWeight(pet, 'high_perch', 1, periodId) })
       }
       if (canSleep && isReady(pet, 'nap_furniture', time)) {
-        candidates.push({ id: 'nap_furniture', weight: behaviorWeight(pet, 'nap_furniture', favoriteBed ? 2 : 1, periodId) })
+        candidates.push({ id: 'nap_furniture', weight: behaviorWeight(pet, 'nap_furniture', (favoriteBed ? 2 : 1) * sleepBoost, periodId) })
       }
     }
     if (canSleep && isReady(pet, 'nap_floor', time) && (periodId === 'day' || periodId === 'lateNight' || energy <= 62)) {
@@ -874,7 +891,8 @@ function createBehaviorEngine(data, helpers) {
       return result ? result.discovery : null
     }
     if (picked.id === 'nap_furniture' || picked.id === 'high_perch') {
-      const preferred = picked.id === 'nap_furniture' && favoriteBed && random() < 0.65 ? favoriteBed : null
+      let preferred = null
+      if (picked.id === 'nap_furniture') preferred = favoriteBed && random() < 0.65 ? favoriteBed : lampBed()
       const result = startFurnitureRest(state, index, time, layout, picked.id, random, preferred)
       return result ? result.discovery : null
     }
@@ -901,9 +919,10 @@ function createBehaviorEngine(data, helpers) {
       return result.discovery
     }
     if (picked.id === 'peek_out' || picked.id === 'peekaboo') {
-      const targetId = covers[Math.floor(random() * covers.length)]
+      const hidingPlaces = preferZone(covers, zones.play)
+      const targetId = hidingPlaces[Math.floor(random() * hidingPlaces.length)]
       const pos = layout[targetId]
-      const spot = hidingSpot(targetId, pos, picked.id === 'peek_out')
+      const spot = hidingSpot(targetId, pos, picked.id)
       const result = startBehaviorRoute(state, index, time, picked.id, spot, {
         targetId,
         targetPos: pos,
@@ -925,7 +944,7 @@ function createBehaviorEngine(data, helpers) {
       return result.discovery
     }
     if (picked.id === 'play_ball') {
-      playBall(state, index, time, layout, toys, random)
+      playBall(state, index, time, layout, preferZone(toys, zones.play), random)
     }
     return null
   }
@@ -1019,7 +1038,7 @@ function createBehaviorEngine(data, helpers) {
 
     if (route.chainTo === 'peek_out' && route.targetId && layout[route.targetId]) {
       const pos = layout[route.targetId]
-      const spot = hidingSpot(route.targetId, pos, true)
+      const spot = hidingSpot(route.targetId, pos, 'peek_out')
       startBehaviorRoute(state, index, time, 'peek_out', spot, {
         targetId: route.targetId,
         targetPos: pos,
@@ -1305,7 +1324,7 @@ function createBehaviorEngine(data, helpers) {
       pet.love = helpers.clamp(pet.love + 6)
       helpers.gainBond(pet, 'pet', 5)
       recordDiscovery(state, pet, 'peekaboo')
-      return { text: '被你找到啦！+' + data.sim.peekabooCoins, pose: 1, icon: 6, bonusCoins: data.sim.peekabooCoins }
+      return { text: '被你找到啦！硬币 +' + data.sim.peekabooCoins, pose: 1, icon: 'coins', bonusCoins: data.sim.peekabooCoins }
     }
 
     if (route && (route.behavior === 'flee_hide' || route.behavior === 'peek_out')) {
@@ -1365,11 +1384,9 @@ function createBehaviorEngine(data, helpers) {
     if (time < arrival) {
       const progress = Math.max(0, Math.min(1, (time - start) / Math.max(1, arrival - start)))
       return {
-        x: from.x + (to.x - from.x) * progress,
-        depth: from.depth + (to.depth - from.depth) * progress,
+        ...helpers.samplePath(route, progress),
         walking: true,
         walkMs: time - route.start,
-        right: to.x >= from.x,
         behavior,
         behaviorMs: 0,
         behaviorDuration: end - arrival,

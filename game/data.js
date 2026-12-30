@@ -12,7 +12,7 @@ const GAME_DATA = {
     "mealThreshold": 74,
     "mealCooldown": 60,
     "portionRestore": 20,
-    "dirtInterval": 55,
+    "dirtInterval": 120,
     "chewInterval": 48,
     "giftInterval": 45,
     "giftCooldown": 35,
@@ -30,7 +30,7 @@ const GAME_DATA = {
     "albumLimit": 80,
     "diaryLimit": 180,
     "petCooldown": 4,
-    "maxRoomDirt": 3,
+    "maxRoomDirt": 5,
     "maxRoomRewards": 5,
     "rewardCoins": 5,
     "rareDiscoveryCoins": 10,
@@ -360,7 +360,7 @@ const GAME_DATA = {
     },
     {
       "key": "love",
-      "name": "好感",
+      "name": "心情",
       "icon": 7,
       "color": "#e7a9a6",
       "careThreshold": 40,
@@ -498,8 +498,8 @@ const GAME_DATA = {
   "memories": {
     "welcome": {
       "id": "welcome",
-      "title": "初来小家",
-      "text": "{鼠鼠}探出小脑袋，今天起，这里就是家啦。",
+      "title": "{鼠鼠}到家了",
+      "text": "门一开，{鼠鼠}就探出了小脑袋。我悄悄叫了一声它的名字。",
       "pose": "happy",
       "album": "每次",
       "diary": true,
@@ -516,8 +516,8 @@ const GAME_DATA = {
     },
     "birth": {
       "id": "birth",
-      "title": "新生命",
-      "text": "小小的{鼠鼠}来到了这个家。",
+      "title": "小爪子来报到",
+      "text": "今天，家里多了一个小小的{鼠鼠}。连打个哈欠都要伸伸爪子。",
       "pose": "lie",
       "album": "每次",
       "diary": true,
@@ -525,8 +525,8 @@ const GAME_DATA = {
     },
     "growth": {
       "id": "growth",
-      "title": "又长大啦",
-      "text": "{鼠鼠}迈进了{详情}，连小爪子都长大了一点。",
+      "title": "{鼠鼠}长大了",
+      "text": "{鼠鼠}进入了{详情}。翻出到家时的照片，小爪子已经大了一圈。",
       "pose": "stand",
       "album": "每次",
       "diary": true,
@@ -534,8 +534,8 @@ const GAME_DATA = {
     },
     "wish": {
       "id": "wish",
-      "title": "小小心愿",
-      "text": "{鼠鼠}的小心愿实现啦，最开心的是「{详情}」。",
+      "title": "替你圆个小心愿",
+      "text": "今天{鼠鼠}惦记的是「{详情}」。看到它心满意足，我也跟着笑了。",
       "pose": "happy",
       "album": "首次",
       "diary": true,
@@ -543,8 +543,8 @@ const GAME_DATA = {
     },
     "favorite": {
       "id": "favorite",
-      "title": "一口就爱上",
-      "text": "尝到{详情}，{鼠鼠}开心得眯起了眼睛。",
+      "title": "原来最爱这一口",
+      "text": "刚尝到{详情}，{鼠鼠}就眯起了眼睛。下次还给它留一份。",
       "pose": "taste_love",
       "album": "每次",
       "diary": true,
@@ -552,8 +552,8 @@ const GAME_DATA = {
     },
     "taste": {
       "id": "taste",
-      "title": "尝鲜记",
-      "text": "{鼠鼠}第一次尝了{详情}。",
+      "title": "第一次尝{详情}",
+      "text": "我把{详情}递到{鼠鼠}嘴边，等它尝了第一口。",
       "pose": "eat",
       "album": "关闭",
       "diary": true,
@@ -561,8 +561,8 @@ const GAME_DATA = {
     },
     "recipe": {
       "id": "recipe",
-      "title": "新菜出锅",
-      "text": "厨房里香喷喷的，学会了做{详情}！",
+      "title": "{详情}出锅了",
+      "text": "厨房里飘出一阵香气。我把{详情}的做法记在了小本子上。",
       "pose": "cook_watch",
       "album": "每次",
       "diary": true,
@@ -570,8 +570,8 @@ const GAME_DATA = {
     },
     "room": {
       "id": "room",
-      "title": "新房间",
-      "text": "打开了{房间}的门，又多了一个探险的地方。",
+      "title": "推开{房间}的门",
+      "text": "又多了一间可以探险的屋子。猜猜谁会第一个溜进{房间}？",
       "pose": "stand",
       "album": "关闭",
       "diary": true,
@@ -579,8 +579,8 @@ const GAME_DATA = {
     },
     "rare": {
       "id": "rare",
-      "title": "难忘一刻",
-      "text": "第一次看到{鼠鼠}{详情}，赶紧记下来！",
+      "title": "第一次见你这样",
+      "text": "第一次见到{鼠鼠}{详情}。幸好手快，留下了这一刻。",
       "pose": "happy",
       "album": "每次",
       "diary": true,
@@ -588,8 +588,8 @@ const GAME_DATA = {
     },
     "social_groom": {
       "id": "social_groom",
-      "title": "理理毛",
-      "text": "{鼠鼠}仔细帮{伙伴}理了理毛。",
+      "title": "耳朵边也要梳",
+      "text": "{鼠鼠}凑到{伙伴}身边，一下一下，连耳朵边的毛也理好了。",
       "pose": "social_groom",
       "album": "首次",
       "diary": true,
@@ -597,8 +597,8 @@ const GAME_DATA = {
     },
     "cuddle_pile": {
       "id": "cuddle_pile",
-      "title": "挤成一团",
-      "text": "{鼠鼠}和{伙伴}挨着睡了一觉，像两颗小汤圆。",
+      "title": "两颗小汤圆",
+      "text": "{鼠鼠}和{伙伴}挨得紧紧的，睡着睡着，就只剩两团小毛球了。",
       "pose": "cuddle_pile",
       "album": "首次",
       "diary": true,
@@ -606,8 +606,8 @@ const GAME_DATA = {
     },
     "meal": {
       "id": "meal",
-      "title": "同桌吃饭",
-      "text": "{鼠鼠}和小伙伴围着食盆，一起吃得好香。",
+      "title": "食盆边的好伙伴",
+      "text": "{鼠鼠}和{伙伴}凑在食盆边。小脑袋一起低下去，又一起抬起来。",
       "pose": "eat",
       "album": "首次",
       "diary": true,
@@ -615,8 +615,8 @@ const GAME_DATA = {
     },
     "party": {
       "id": "party",
-      "title": "拼盘派对",
-      "text": "{鼠鼠}和伙伴们围成一圈，分享星光拼盘。",
+      "title": "大家分着吃",
+      "text": "{鼠鼠}和伙伴们围住了星光拼盘。这顿饭格外热闹。",
       "pose": "party_feast",
       "album": "每次",
       "diary": true,
@@ -624,8 +624,8 @@ const GAME_DATA = {
     },
     "friend": {
       "id": "friend",
-      "title": "友谊升温",
-      "text": "{鼠鼠}和{伙伴}的关系更近了，已经是「{详情}」啦！",
+      "title": "成了{详情}",
+      "text": "从第一次凑到一起，到今天成了「{详情}」，{鼠鼠}和{伙伴}又亲近了一点。",
       "pose": "happy",
       "album": "每次",
       "diary": true,
@@ -633,8 +633,8 @@ const GAME_DATA = {
     },
     "play_ball": {
       "id": "play_ball",
-      "title": "追着球跑",
-      "text": "{鼠鼠}把{详情}推得滚来滚去。",
+      "title": "球又滚远了",
+      "text": "{鼠鼠}用鼻尖顶了顶{详情}，又追着它一路跑。",
       "pose": "play_ball",
       "album": "首次",
       "diary": true,
@@ -642,8 +642,8 @@ const GAME_DATA = {
     },
     "manual": {
       "id": "manual",
-      "title": "随手一拍",
-      "text": "给{鼠鼠}留了一张纪念照，记住今天的模样。",
+      "title": "{房间}的留影",
+      "text": "按下快门，把{鼠鼠}今天的模样留了下来。",
       "pose": "stand",
       "album": "每次",
       "diary": true,
@@ -651,8 +651,8 @@ const GAME_DATA = {
     },
     "hoard": {
       "id": "hoard",
-      "title": "小金库曝光",
-      "text": "在{房间}发现了{鼠鼠}的小金库！{详情}。",
+      "title": "{房间}的宝贝",
+      "text": "找到了！{鼠鼠}在{房间}藏着{详情}。",
       "pose": "stash_food",
       "album": "首次",
       "diary": true,
@@ -660,8 +660,8 @@ const GAME_DATA = {
     },
     "midnight": {
       "id": "midnight",
-      "title": "夜宵时间",
-      "text": "夜里，{鼠鼠}摸到{房间}的藏食点，悄悄吃了{详情}。",
+      "title": "夜里谁在嚼东西",
+      "text": "循着窸窣声，发现{鼠鼠}正在{房间}偷吃{详情}。",
       "pose": "eat",
       "album": "首次",
       "diary": true,
@@ -669,8 +669,8 @@ const GAME_DATA = {
     },
     "nest": {
       "id": "nest",
-      "title": "暖乎乎的窝",
-      "text": "{鼠鼠}{详情}。今晚一定会做个好梦。",
+      "title": "今晚睡新窝",
+      "text": "{鼠鼠}{详情}。最后一层也铺好了，今晚一定很暖和。",
       "pose": "sleep",
       "album": "每次",
       "diary": true,
@@ -678,8 +678,8 @@ const GAME_DATA = {
     },
     "mischief": {
       "id": "mischief",
-      "title": "抓到啦",
-      "text": "{鼠鼠}{详情}。一双小爪子还没来得及藏好！",
+      "title": "小爪子露馅了",
+      "text": "{鼠鼠}{详情}。我刚走近，它就想把小爪子藏起来。",
       "pose": "flee_hide",
       "album": "每次",
       "diary": true,
@@ -687,10 +687,19 @@ const GAME_DATA = {
     },
     "habit": {
       "id": "habit",
-      "title": "原来你喜欢",
-      "text": "{鼠鼠}{详情}。",
+      "title": "记住你的小习惯",
+      "text": "观察了好几天，终于发现{鼠鼠}{详情}。",
       "pose": "happy",
       "album": "首次",
+      "diary": true,
+      "interval": 0
+    },
+    "anniversary": {
+      "id": "anniversary",
+      "title": "相伴{详情}天",
+      "text": "从第一次见面到今天，我和{鼠鼠}已经一起度过了{详情}天。",
+      "pose": "happy",
+      "album": "每次",
       "diary": true,
       "interval": 0
     }
@@ -706,7 +715,7 @@ const GAME_DATA = {
       "tier": 2,
       "name": "暖心果蔬铺",
       "loveRequired": 85,
-      "desc": "单鼠好感里程碑永久解锁"
+      "desc": "单鼠心情里程碑永久解锁"
     },
     {
       "tier": 3,
@@ -1075,11 +1084,12 @@ const GAME_DATA = {
       "id": "cheese",
       "name": "鲜切达乳酪",
       "shortName": "乳酪",
-      "price": 4,
+      "price": 1,
       "tags": [
         "乳品",
         "咸香"
-      ]
+      ],
+      "currency": "happyPoop"
     },
     "oatFlour": {
       "id": "oatFlour",
@@ -2169,7 +2179,7 @@ const GAME_DATA = {
           "style": "plain",
           "capacity": 16,
           "name": "奶油厕所",
-          "price": 12
+          "price": 0
         },
         {
           "style": "leaf",
@@ -2189,7 +2199,7 @@ const GAME_DATA = {
         "x": 195,
         "depth": 0.9
       },
-      "price": 12
+      "price": 0
     },
     "cottonNest": {
       "name": "棉花鼠窝",
@@ -2263,7 +2273,7 @@ const GAME_DATA = {
     "starNest": {
       "name": "星月城堡窝",
       "category": "furniture",
-      "price": 128,
+      "price": 10,
       "comfort": 5,
       "tags": [
         "rest"
@@ -2271,6 +2281,7 @@ const GAME_DATA = {
       "chewRole": "immune",
       "shared": true,
       "beds": 6,
+      "currency": "happyPoop",
       "placement": {
         "width": 170,
         "x": 189,
@@ -2370,13 +2381,14 @@ const GAME_DATA = {
     "shellChair": {
       "name": "珊瑚贝壳椅",
       "category": "furniture",
-      "price": 38,
+      "price": 4,
       "comfort": 3,
       "tags": [
         "cover",
         "rest"
       ],
       "chewRole": "immune",
+      "currency": "happyPoop",
       "placement": {
         "crop": [
           42,
@@ -2593,13 +2605,14 @@ const GAME_DATA = {
     "playTent": {
       "name": "星光小帐篷",
       "category": "furniture",
-      "price": 48,
+      "price": 6,
       "comfort": 4,
       "tags": [
         "cover",
         "rest"
       ],
       "chewRole": "immune",
+      "currency": "happyPoop",
       "placement": {
         "crop": [
           46,
@@ -3229,7 +3242,7 @@ const GAME_DATA = {
       "cooldown": 26,
       "duration": 4000,
       "energyRate": -0.5,
-      "hint": "啃咬磨牙玩具解压，回健康、涨好感并加速产便"
+      "hint": "啃咬磨牙玩具解压，回健康、涨心情并加速产便"
     },
     "play_ball": {
       "id": "play_ball",
@@ -3240,7 +3253,7 @@ const GAME_DATA = {
       "cooldown": 26,
       "duration": 8000,
       "energyRate": -0.85,
-      "hint": "追着小球玩耍，涨好感、回健康并提升羁绊",
+      "hint": "追着小球玩耍，涨心情、回健康并提升羁绊",
       "durationRange": [
         6000,
         10000
@@ -3368,7 +3381,7 @@ const GAME_DATA = {
       "cooldown": 30,
       "duration": 4500,
       "energyRate": -0.5,
-      "hint": "主动走向同伴面对面梳毛，一起涨好感",
+      "hint": "主动走向同伴面对面梳毛，一起涨心情",
       "durationRange": [
         4000,
         5000
@@ -3501,17 +3514,17 @@ const GAME_DATA = {
         "height": 1248
       },
       "pieces": {
-        "path": "pieces.png",
+        "path": "furniture/pieces.png",
         "width": 1248,
         "height": 1248
       },
       "side": {
-        "path": "side.png",
+        "path": "furniture/side.png",
         "width": 1248,
         "height": 1248
       },
       "back": {
-        "path": "back.png",
+        "path": "furniture/back.png",
         "width": 1248,
         "height": 1248
       },
@@ -3541,17 +3554,17 @@ const GAME_DATA = {
         "height": 1044
       },
       "litter": {
-        "path": "litter.png",
+        "path": "furniture/litter.png",
         "width": 1600,
         "height": 960
       },
       "nook": {
-        "path": "nook.png",
+        "path": "furniture/nook.png",
         "width": 1248,
         "height": 1248
       },
       "cottage": {
-        "path": "cottage.png",
+        "path": "furniture/cottage.png",
         "width": 1248,
         "height": 1248
       },

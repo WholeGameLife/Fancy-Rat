@@ -28,7 +28,7 @@ function createSecretSystem(data, helpers) {
   const timers = ['carryAfter', 'stashAfter', 'waitAfter', 'supperAfter']
 
   function newPet() {
-    return { notes: {}, feed: null, waitingSpot: null, bed: null, materials: [], snacks: [],
+    return { habitCalendar: 'beijing', notes: {}, feed: null, waitingSpot: null, bed: null, materials: [], snacks: [],
       carryAfter: 0, stashAfter: 0, waitAfter: 0, supperAfter: 0 }
   }
 
@@ -38,23 +38,29 @@ function createSecretSystem(data, helpers) {
 
   function restore(s) {
     const layouts = s.floors.map((_, r) => r < s.unlocked ? layoutFor(s, r) : {})
-    const validDay = day => Number.isInteger(day) && day > 0 && day <= s.clock.day
+    const today = s.daily.day
     const validSpot = spot => spot && Number.isInteger(spot.room) && spot.room >= 0 && spot.room < s.unlocked &&
       Number.isFinite(spot.x) && spot.x >= 0 && spot.x <= 390 && Number.isFinite(spot.depth) && spot.depth >= 0 && spot.depth <= 1
     const list = (value, validate, max) => Array.isArray(value) ? value.filter(validate).slice(0, max) : []
     for (const pet of s.rats) {
       const raw = pet.secret || {}
       const mem = pet.secret = newPet()
+      // 旧档只有游戏日。用最后存档的现实日期作锚，保留已经积累的观察次数。
+      const legacy = raw.habitCalendar !== 'beijing'
+      const validDay = day => Number.isSafeInteger(day) && (legacy ? day > 0 && day <= s.clock.day : day <= today)
+      const restoredDay = day => legacy ? Math.min(today, helpers.calendarDay(s.time)) : day
       for (const field of timers) {
         if (Number.isSafeInteger(raw[field])) mem[field] = Math.max(0, Math.min(raw[field], pet.simSeconds + 600))
       }
       for (const key of Object.keys(habits)) {
         const row = raw.notes && raw.notes[key]
         if (row && validDay(row.day) && Number.isInteger(row.days) && row.days > 0) {
-          mem.notes[key] = { days: Math.min(row.days, 3), day: row.day }
+          mem.notes[key] = { days: Math.min(row.days, 3), day: restoredDay(row.day) }
         }
       }
-      if (validSpot(raw.feed) && validDay(raw.feed.day) && [1, 2, 3].includes(raw.feed.days)) mem.feed = raw.feed
+      if (validSpot(raw.feed) && validDay(raw.feed.day) && [1, 2, 3].includes(raw.feed.days)) {
+        mem.feed = { ...raw.feed, day: restoredDay(raw.feed.day) }
+      }
       if (validSpot(raw.waitingSpot) && learned(pet, 'feed')) mem.waitingSpot = raw.waitingSpot
       if (raw.bed && Number.isInteger(raw.bed.room) && layouts[raw.bed.room] &&
           Object.keys(layouts[raw.bed.room]).includes(raw.bed.id) && canNest(raw.bed.id)) mem.bed = raw.bed
@@ -97,12 +103,12 @@ function createSecretSystem(data, helpers) {
 
   function observe(s, pet, key, streak) {
     const mem = pet.secret
-    const day = s.clock.day
+    const day = s.daily.day
     const old = mem.notes[key]
     if (learned(pet, key) || (old && old.day === day && !streak)) return
     const days = streak || (old ? old.days + 1 : 1)
     mem.notes[key] = { day, days }
-    if (days === 3) remember(s, 'habit', [pet], { detail: habitText(pet, key) })
+    if (days === 3) remember(s, 'habit', [pet], { detail: habitText(pet, key), habit: key })
   }
 
   function habitText(pet, key) {
@@ -121,7 +127,7 @@ function createSecretSystem(data, helpers) {
     const { x, depth } = helpers.ratMotion(s, index, time)
     const point = { room: pet.room, x: Math.max(26, Math.min(364, x)), depth: Math.max(0.06, Math.min(0.95, depth)) }
     const last = mem.feed
-    const day = s.clock.day
+    const day = s.daily.day
     const nearby = last && last.room === point.room && Math.hypot(point.x - last.x, (point.depth - last.depth) * 390) <= 62
     if (last && last.day === day) return
     const repeats = nearby && last.day === day - 1

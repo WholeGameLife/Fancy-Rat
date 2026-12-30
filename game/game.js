@@ -183,15 +183,30 @@
     })
   }
 
-  const assets = Object.entries(model.data.art.assets)
-  Promise.all(assets.map(([, asset]) => image(asset.path))).then(bitmaps => {
+  function loadFurniture() {
+    if (!wechat || !wx.loadSubpackage) return Promise.resolve()
+    return new Promise((resolve, reject) => {
+      wx.loadSubpackage({ name: 'furniture', success: resolve, fail: reject })
+    })
+  }
+
+  async function loadImages() {
+    const furniture = loadFurniture()
     const images = {}
-    assets.forEach(([id], i) => { images[id] = bitmaps[i] })
-    run(images)
-  }).catch(error => {
+    await Promise.all(Object.entries(model.data.art.assets).map(async ([id, asset]) => {
+      if (asset.path.startsWith('furniture/')) await furniture
+      images[id] = await image(asset.path)
+    }))
+    return images
+  }
+
+  if (wechat && wx.showLoading) wx.showLoading({ title: '正在布置小家' })
+  loadImages().then(run).catch(error => {
     console.error(error)
     ctx.fillStyle = '#744320'
     ctx.font = '14px sans-serif'
     ctx.fillText('小家加载失败，请重新打开游戏', 14, 65)
+  }).then(() => {
+    if (wechat && wx.hideLoading) wx.hideLoading()
   })
 })()

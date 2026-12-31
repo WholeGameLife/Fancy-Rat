@@ -1202,7 +1202,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
   const calendarDay = time => Math.floor((time + 8 * 3600000) / 86400000)
   const tasks = {
     pet: { title: '轻轻摸摸鼠鼠', count: 2 },
-    collect: { title: '收下金色便便', count: 1 },
+    collect: { title: '收集硬币', count: 1 },
     snack: { title: '分享一口零食', count: 1 },
     pack: { title: '买一袋主粮', count: 1 },
     photo: { title: '随手拍张合照', count: 1 },
@@ -3129,7 +3129,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     if (!orderDetails) return { text: '食水已经备好啦' }
     const guide = s.guide
     const { cost, missing, packs, trial } = orderDetails
-    if (s.coins < cost) return { text: '还差 ' + (cost - s.coins) + ' 枚，先摸摸鼠鼠收金便吧' }
+    if (s.coins < cost) return { text: '还差 ' + (cost - s.coins) + ' 枚，先摸摸鼠鼠收硬币吧' }
     const order = { ...s, owned: { ...s.owned },
       bowls: { food: { ...s.bowls.food }, water: { ...s.bowls.water } },
       floors: s.floors.map(f => ({ ...f })), rats: s.rats.map(pet => ({ ...pet })),
@@ -3200,7 +3200,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     if (bowlRoom(s, 'foodBowl') !== s.room || !plan || plan.cost !== quotedCost) {
       return { text: '食盆余量已变化，请重新确认' }
     }
-    if (s.coins - plan.cost < starterReserve(s, plan.amount)) return { text: '余额不足，先收集金便吧' }
+    if (s.coins - plan.cost < starterReserve(s, plan.amount)) return { text: '余额不足，先收集硬币吧' }
     s.coins -= plan.cost
     s.foodStock += plan.amount
     recordTask(s, 'pack')
@@ -3738,13 +3738,13 @@ function createModel(injectedData, injectedBehaviorFactory) {
     if (id === 'miniFridge') {
       const food = ingredientIds[Math.floor(random() * ingredientIds.length)]
       s.ingredients[food] = (s.ingredients[food] || 0) + 1
-      return { ok: true, text: '打开保鲜格 · ' + data.ingredients[food].name + ' +1' }
+      return { ok: true, ingredient: food, text: '打开保鲜格 · ' + data.ingredients[food].name + ' +1' }
     }
     if (id === 'teaTrolley') {
       const food = random() < 0.5 ? 'sunflower' : 'oats'
       s.snacks[food] = (s.snacks[food] || 0) + 1
       lureWithFood(s, 'snack', food, spot.x, spot.depth, now, random)
-      return { ok: true, text: '下午茶时间 · ' + data.snacks[food].name + ' +1' }
+      return { ok: true, snack: food, text: '下午茶时间 · ' + data.snacks[food].name + ' +1' }
     }
     const lamp = id === 'lamp'
     const key = lamp ? 'energy' : 'love'

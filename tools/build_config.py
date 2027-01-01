@@ -445,8 +445,7 @@ def furniture(t, assets):
 
 
 def check_life_tables(t, sim, traits, art):
-    for key in ('albumLimit', 'diaryLimit'):
-        require(1 <= sim[key] <= 300, f'养成 / 参数 {key} 范围为 1～300')
+    require(1 <= sim['albumLimit'] <= 300, '养成 / 参数 albumLimit 范围为 1～300')
     for stage in t['伙伴关系']:
         require(stage['weight'] > 0, '伙伴关系 选择权重需大于 0')
     initial = []

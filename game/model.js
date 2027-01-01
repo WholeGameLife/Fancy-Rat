@@ -646,18 +646,11 @@ function createModel(injectedData, injectedBehaviorFactory) {
     return { entries: [], last: {}, nextId: 1, unread: false }
   }
 
-  // 同一件事只存一份快照，相册与日记各自轮换。收藏的照片优先保留。
+  // 按时间倒序保留照片，已收藏的照片不参与淘汰。
   function trimJournal(book) {
-    let photos = 0
-    let notes = 0
-    for (const entry of book.entries) {
-      if (entry.photo && entry.starred) photos++
-      if (entry.diary && ++notes > data.sim.diaryLimit) entry.diary = false
-    }
-    for (const entry of book.entries) {
-      if (entry.photo && !entry.starred && ++photos > data.sim.albumLimit) entry.photo = false
-    }
-    book.entries = book.entries.filter(entry => entry.photo || entry.diary)
+    if (book.entries.length <= data.sim.albumLimit) return
+    let slots = data.sim.albumLimit - book.entries.filter(entry => entry.starred).length
+    book.entries = book.entries.filter(entry => entry.starred || slots-- > 0)
   }
 
   function restoreJournal(s) {
@@ -671,7 +664,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     const ids = new Set()
     const rats = new Set(s.rats.map(pet => pet.id))
     for (const entry of saved.entries) {
-      if (!entry || !Number.isSafeInteger(entry.id) || entry.id < 1 || ids.has(entry.id) ||
+      if (!entry || entry.photo !== true || !Number.isSafeInteger(entry.id) || entry.id < 1 || ids.has(entry.id) ||
           typeof entry.kind !== 'string' || !Object.prototype.hasOwnProperty.call(data.memories, entry.kind) ||
           !Number.isSafeInteger(entry.day) || entry.day < 1 || !Number.isInteger(entry.minute) ||
           entry.minute < 0 || entry.minute >= 1440 || !Number.isInteger(entry.room) || !rooms[entry.room] ||
@@ -683,14 +676,24 @@ function createModel(injectedData, injectedBehaviorFactory) {
       if (subjects.length !== entry.subjects.length) continue
       ids.add(entry.id)
       book.nextId = Math.max(book.nextId, entry.id + 1)
-      book.entries.push({ ...entry, subjects, photo: entry.photo === true, diary: entry.diary === true,
-        starred: entry.photo === true && entry.starred === true })
+      const { id, kind, day, minute, room, theme, recordedAt, first, wholeFamily, title, text, dish, snack, prank } = entry
+      const furniture = Array.isArray(entry.furniture) ? entry.furniture.filter(piece => piece &&
+        Object.prototype.hasOwnProperty.call(pieces, piece.id) && Number.isFinite(piece.x) &&
+        Number.isFinite(piece.depth) && piece.depth >= 0 && piece.depth <= 1) : undefined
+      book.entries.push({ id, kind, day, minute, room, theme, recordedAt, first, wholeFamily, title, text,
+        subjects, furniture, dish, snack, prank, photo: true, starred: entry.starred === true })
     }
     book.entries.sort((a, b) => b.id - a.id)
     trimJournal(book)
-    book.unread = saved.unread === true
+    if (Number.isSafeInteger(saved.nextId)) book.nextId = Math.max(book.nextId, saved.nextId)
+    book.unread = saved.unread === true && book.entries.length > 0 && saved.entries[0] &&
+      saved.entries[0].id === book.entries[0].id
     for (const [key, stamp] of Object.entries(saved.last || {})) {
-      if (key.startsWith('[') && Number.isSafeInteger(stamp) && stamp >= 0) book.last[key] = stamp
+      if (!key.startsWith('[') || !Number.isSafeInteger(stamp) || stamp < 0) continue
+      let parts
+      try { parts = JSON.parse(key) } catch { continue }
+      const rule = Array.isArray(parts) && data.memories[parts[0]]
+      if (rule && rule.album !== '关闭' && (rule.interval || rule.album === '首次')) book.last[key] = stamp
     }
   }
 
@@ -715,6 +718,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
 
   function remember(s, kind, pets, options = {}) {
     const rule = data.memories[kind]
+    if (rule.album === '关闭') return null
     const book = s.journal
     const { day, minute } = s.clock
     const stamp = day * 1440 + minute
@@ -722,18 +726,27 @@ function createModel(injectedData, injectedBehaviorFactory) {
     if (options.habit) keyParts.push(options.habit)
     const key = JSON.stringify(keyParts)
     const previous = book.last[key]
-    if (previous !== undefined && stamp - previous < rule.interval) return null
-    const photo = rule.album === '每次' || (rule.album === '首次' && previous === undefined)
-    if (kind === 'manual' && !photo) return null
-    if (!photo && !rule.diary) return null
+    if (previous !== undefined && (rule.album === '首次' || stamp - previous < rule.interval)) return null
+    if (book.entries.length >= data.sim.albumLimit && book.entries.filter(e => e.starred).length >= data.sim.albumLimit) return null
     const room = options.room === undefined ? (pets.length ? petRoom(s, pets[0]) : s.room) : options.room
     const values = { 鼠鼠: pets.length ? pets[0].name : '大家', 伙伴: pets[1] ? pets[1].name : '伙伴们',
       房间: rooms[room].name, 详情: options.detail || '' }
-    const subjects = pets.map((pet, i) => ({
-      id: pet.id, name: pet.name, coat: pet.coat, growth: growth(pet), accessory: pet.accessory,
-      pose: options.poses && Object.prototype.hasOwnProperty.call(data.art.clips, options.poses[i])
-        ? options.poses[i] : rule.pose
-    }))
+    const furniture = Object.entries(layoutFor(s, room)).map(([key, pos]) => {
+      const id = baseType(key)
+      const piece = { id, ...pos }
+      if (items[id] && items[id].styles) piece.style = containerStyle(s, id).style
+      return piece
+    })
+    const subjects = pets.map((pet, i) => {
+      const index = s.rats.indexOf(pet)
+      const pos = journeys.has(pet) || roams.has(pet) ? ratMotion(s, index, options.now || s.time) : roamTarget(s, index, 0)
+      return {
+        id: pet.id, name: pet.name, coat: pet.coat, growth: growth(pet), accessory: pet.accessory,
+        x: Math.round(pos.x), depth: Math.round(pos.depth * 1000) / 1000, right: Boolean(pos.right),
+        pose: options.poses && Object.prototype.hasOwnProperty.call(data.art.clips, options.poses[i])
+          ? options.poses[i] : rule.pose
+      }
+    })
     const format = template => template.replace(/[{](鼠鼠|伙伴|房间|详情)[}]/g, (_, name) => values[name])
     const first = rule.album === '首次' && previous === undefined
     let title = format(rule.title)
@@ -745,27 +758,34 @@ function createModel(injectedData, injectedBehaviorFactory) {
     const entry = {
       id: book.nextId++, kind, day, minute, room, subjects, theme: s.floors[room].theme,
       recordedAt: options.recordedAt === undefined ? s.time : options.recordedAt, first, wholeFamily, title, text: format(rule.text),
-      photo, diary: rule.diary, starred: false, dish: options.dish || null
+      photo: true, furniture, starred: false, dish: options.dish || null, snack: options.snack
     }
     book.entries.unshift(entry)
     trimJournal(book)
-    if (!entry.photo && !entry.diary) return null
     if (rule.interval || rule.album === '首次') book.last[key] = stamp
     book.unread = true
     return entry
   }
 
-  function takePhoto(s, poses) {
+  function takePhoto(s, poses, now = s.time) {
     const pets = ratsInRoom(s).map(entry => entry.pet)
     if (!pets.length) return { text: '这个房间里还没有鼠鼠哦' }
     if (data.memories.manual.album === '关闭') return { text: '随手拍已关闭' }
     if (s.journal.entries.filter(entry => entry.starred).length >= data.sim.albumLimit) {
       return { text: '相册已被收藏占满，先取消一张收藏吧' }
     }
-    const entry = remember(s, 'manual', pets, { poses })
+    const entry = remember(s, 'manual', pets, { poses, now })
     if (!entry) return { text: data.memories.manual.album === '首次' ? '已经收录过这组鼠鼠啦' : '刚拍过啦，稍后再试吧' }
-    recordTask(s, 'photo')
     return { entry, text: '已收入回忆相册' }
+  }
+
+  function deletePhoto(s, id) {
+    const book = s.journal
+    const index = book.entries.findIndex(entry => entry.id === id)
+    if (index < 0) return false
+    book.entries.splice(index, 1)
+    if (!book.entries.length) book.unread = false
+    return true
   }
 
   const friendStages = data.sim.friendStages
@@ -854,14 +874,15 @@ function createModel(injectedData, injectedBehaviorFactory) {
     const fallback = firstWish(pet.traits.primary, count)
     if (!wish || !Number.isSafeInteger(wish.remaining) || wish.remaining < 0) return fallback
     const { kind, room, itemId } = wish
-    const rerollCooldown = Number.isSafeInteger(wish.rerollCooldown) && wish.rerollCooldown > 0
-      ? Math.min(wish.rerollCooldown, 45) : 0
     const restored = {
       kind,
       completed: count,
-      remaining: Math.min(wish.remaining, data.sim.wishCooldown),
-      rerolled: Boolean(wish.rerolled),
-      rerollCooldown
+      remaining: Math.min(wish.remaining, data.sim.wishCooldown)
+    }
+    const reward = wish.lastReward
+    if (restored.remaining && reward && Number.isSafeInteger(reward.coins) && reward.coins >= 0 &&
+        Number.isSafeInteger(reward.bond) && reward.bond >= 0) {
+      restored.lastReward = { coins: reward.coins, bond: reward.bond }
     }
     if (kind === 'pet' || kind === 'follow') return restored
     if (kind === 'snack' && snackIds.includes(itemId) && !data.snacks[itemId].party &&
@@ -873,7 +894,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     return fallback
   }
 
-  // 与今日小目标共用北京时间日期。每只鼠鼠分别累计，自动行为只使用生活发现额度。
+  // 每只鼠鼠分别累计，自动行为只使用生活发现额度。
   const bondLimits = {
     pet: data.sim.bondPetLimit,
     feed: data.sim.bondFeedLimit,
@@ -933,7 +954,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
   }
 
   // 只在许愿时查看库存和房间。走动、切房和读档都保留原来的心愿。
-  function nextWish(s, pet, random, rerollMeta = null) {
+  function nextWish(s, pet, random) {
     const previous = pet.wish
     const room = petRoom(s, pet)
     const trait = pet.traits.primary
@@ -975,18 +996,8 @@ function createModel(injectedData, injectedBehaviorFactory) {
       kind,
       ...targets[kind],
       completed: previous.completed,
-      remaining: 0,
-      rerolled: rerollMeta ? Boolean(rerollMeta.rerolled) : false,
-      rerollCooldown: rerollMeta ? (rerollMeta.rerollCooldown || 0) : 0
+      remaining: 0
     }
-  }
-
-  function changeWish(s, index, random = Math.random) {
-    const pet = s.rats[index]
-    if (!pet || pet.wish.remaining || (pet.wish.rerollCooldown || 0) > 0) return false
-    const nextCooldown = pet.wish.rerolled ? 45 : 0
-    nextWish(s, pet, random, { rerolled: true, rerollCooldown: nextCooldown })
-    return true
   }
 
   function fulfillWish(s, pet, kind, itemId) {
@@ -996,8 +1007,6 @@ function createModel(injectedData, injectedBehaviorFactory) {
     const reward = wishReward(pet)
     wish.completed++
     wish.remaining = data.sim.wishCooldown
-    wish.rerolled = false
-    wish.rerollCooldown = 0
     wish.lastReward = reward
     s.coins += reward.coins
     reward.bond = gainBond(pet, 'wish', reward.bond)
@@ -1193,64 +1202,27 @@ function createModel(injectedData, injectedBehaviorFactory) {
     s.goldProgress = progress % goldPerHappyPoop
     s.coins += coins
     s.happyPoop += happyPoop
-    recordTask(s, 'collect', count)
+    recordGuide(s, 'collect')
     const text = '硬币 +' + coins + (happyPoop ? ' · 开心便便 +' + happyPoop : '')
     return { coins, happyPoop, text, icon: happyPoop ? 6 : 'coins' }
   }
 
-  // 北京时间自然日与游戏内昼夜分开。调慢时钟时保留已领记录。
+  // 羁绊、习惯和食谱按北京时间换日，回拨时钟时保留当天进度。
   const calendarDay = time => Math.floor((time + 8 * 3600000) / 86400000)
-  const tasks = {
-    pet: { title: '轻轻摸摸鼠鼠', count: 2 },
-    collect: { title: '收集硬币', count: 1 },
-    snack: { title: '分享一口零食', count: 1 },
-    pack: { title: '买一袋主粮', count: 1 },
-    photo: { title: '随手拍张合照', count: 1 },
-    cook: { title: '在厨房做道菜', count: 1 }
-  }
 
   function refreshDay(s, time) {
     const day = calendarDay(time)
-    const last = s.daily
-    if (last && last.day >= day) return
+    if (Number.isSafeInteger(s.calendarDay) && s.calendarDay >= day) return
+    s.calendarDay = day
     for (const pet of s.rats) pet.bondToday = {}
-    const treats = isKitchenUnlocked(s) ? ['snack', 'pack', 'cook'] : ['snack', 'pack']
-    const photo = day % 2 && data.memories.manual.album !== '关闭' &&
-      s.journal.entries.filter(e => e.starred).length < data.sim.albumLimit
-    s.daily = {
-      day, streak: last && last.day === day - 1 ? last.streak + 1 : 1,
-      ids: ['pet', photo ? 'photo' : 'collect', treats[Math.abs(day) % treats.length]], progress: {}, claimed: false
-    }
   }
 
-  function recordTask(s, action, count = 1) {
+  function recordGuide(s, action) {
     const guide = s.guide
-    if (guide) {
-      if (action === 'collect' && !guide.collect) s.snacks.sunflower = (s.snacks.sunflower || 0) + 1
-      if (['pet', 'food', 'water', 'collect', 'snack'].includes(action)) guide[action] = true
-      if (guide.pet && guide.food && guide.water && guide.collect && guide.snack) s.guide = null
-    }
-    const { ids, progress } = s.daily
-    if (ids.includes(action)) progress[action] = Math.min(tasks[action].count, (progress[action] || 0) + count)
-  }
-
-  function dailyReady({ daily }) {
-    return !daily.claimed && daily.ids.every(id => daily.progress[id] >= tasks[id].count)
-  }
-
-  function dailyReward(s) {
-    const treats = snackIds.filter(id => data.snacks[id].tier >= 4 && !data.snacks[id].party)
-    return { coins: 12, happyPoop: 1, snack: treats[Math.abs(s.daily.day) % treats.length] || 'oats' }
-  }
-
-  function claimDaily(s) {
-    if (!dailyReady(s)) return false
-    s.daily.claimed = true
-    const reward = dailyReward(s)
-    s.coins += reward.coins
-    s.happyPoop += reward.happyPoop
-    s.snacks[reward.snack] = (s.snacks[reward.snack] || 0) + 1
-    return true
+    if (!guide) return
+    if (action === 'collect' && !guide.collect) s.snacks.sunflower = (s.snacks.sunflower || 0) + 1
+    guide[action] = true
+    if (guide.pet && guide.food && guide.water && guide.collect && guide.snack) s.guide = null
   }
 
   const clues = {
@@ -1262,7 +1234,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
   function recipeHint(s) {
     const locked = signatureDishIds.filter(id => !s.recipesUnlocked.includes(id))
     if (!locked.length) return null
-    const dish = data.dishes[locked[Math.abs(s.daily.day) % locked.length]]
+    const dish = data.dishes[locked[Math.abs(s.calendarDay) % locked.length]]
     return dish.recipe.map((id, i) => i === dish.recipe.length - 1 && clues[id]
       ? clues[id] : data.ingredients[id].shortName).join(' + ')
   }
@@ -1548,14 +1520,9 @@ function createModel(injectedData, injectedBehaviorFactory) {
         for (const key of flags) if (guide[key] === true) s.guide[key] = true
       }
     }
-    const d = s.daily
-    if (d && Number.isSafeInteger(d.day) && Number.isSafeInteger(d.streak) && d.streak > 0 &&
-        Array.isArray(d.ids) && d.ids.length === 3 && new Set(d.ids).size === 3 &&
-        d.ids.every(id => Object.keys(tasks).includes(id))) {
-      d.progress = cleanStockMap(d.progress, d.ids)
-      for (const id of d.ids) d.progress[id] = Math.min(d.progress[id] || 0, tasks[id].count)
-      d.claimed = d.claimed === true
-    } else s.daily = null
+    // 旧档沿用当天的羁绊和习惯记录。
+    if (!Number.isSafeInteger(s.calendarDay) && s.daily) s.calendarDay = s.daily.day
+    delete s.daily
     refreshDay(s, now)
     for (const pet of s.rats) {
       pet.bondToday = cleanStockMap(pet.bondToday, bondSources)
@@ -2479,7 +2446,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
       if (entry.minAge <= pet.age || entry.minAge > end) continue
       pet.age = entry.minAge
       remember(s, 'growth', [pet], { detail: entry.name, recordedAt: s.time - (end - entry.minAge) * 1000 })
-      grew.push({ name: pet.name, stage: entry.name })
+      grew.push({ name: pet.name, stage: entry.name, coat: pet.coat })
     }
     pet.age = end
     if (Math.floor(previousAge / 86400) !== Math.floor(end / 86400)) {
@@ -2668,7 +2635,6 @@ function createModel(injectedData, injectedBehaviorFactory) {
         pet.foodTimer = Math.max(0, pet.foodTimer - dt)
         pet.waterTimer = Math.max(0, pet.waterTimer - dt)
         pet.snackTimer = Math.max(0, (pet.snackTimer || 0) - dt)
-        if (pet.wish.rerollCooldown > 0) pet.wish.rerollCooldown = Math.max(0, pet.wish.rerollCooldown - dt)
         if (pet.wish.remaining > 0) {
           pet.wish.remaining = Math.max(0, pet.wish.remaining - dt)
           if (pet.wish.remaining === 0) nextWish(s, pet, random)
@@ -2838,7 +2804,6 @@ function createModel(injectedData, injectedBehaviorFactory) {
       }
       s.rats.forEach((pet, idx) => advanceRat(s, pet, idx, time, online, periodDef, grew))
       for (const pet of s.rats) {
-        if (pet.wish.rerollCooldown > 0) pet.wish.rerollCooldown--
         if (pet.wish.remaining === 0) continue
         pet.wish.remaining--
         if (pet.wish.remaining === 0) nextWish(s, pet, random)
@@ -2933,7 +2898,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     const effect = behaviorEngine.onPetInteract(s, index, now, layout, random)
     if (!effect.wokeUp) {
       fulfillWish(s, pet, 'pet')
-      recordTask(s, 'pet')
+      recordGuide(s, 'pet')
     }
     effect.gift = effect.sleepPet ? false : gift(s, pet, now, index, random, true)
     effect.tierUnlock = syncLoveProgress(s)
@@ -2989,10 +2954,10 @@ function createModel(injectedData, injectedBehaviorFactory) {
       const space = bowlCapacity(s, item.bowl) - bowl.amount
       if (space <= 0) return { text: item.name + '已经满啦' }
       const amount = food ? Math.min(space, s.foodStock) : space
-      if (!amount) return { text: '先购买食物吧' }
+      if (!amount) return { text: '主粮用完啦' }
       if (food) s.foodStock -= amount
       bowl.amount += amount
-      if (amount === space) recordTask(s, item.bowl)
+      if (amount === space) recordGuide(s, item.bowl)
       effect = { text: food ? '添加了 ' + amount + ' 份食物' : '水盆已加满清水', icon: item.icon }
     } else if (action === 'pet') {
       return interactRat(s, s.active, s.time)
@@ -3132,8 +3097,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     if (s.coins < cost) return { text: '还差 ' + (cost - s.coins) + ' 枚，先摸摸鼠鼠收硬币吧' }
     const order = { ...s, owned: { ...s.owned },
       bowls: { food: { ...s.bowls.food }, water: { ...s.bowls.water } },
-      floors: s.floors.map(f => ({ ...f })), rats: s.rats.map(pet => ({ ...pet })),
-      daily: { ...s.daily, progress: { ...s.daily.progress } } }
+      floors: s.floors.map(f => ({ ...f })), rats: s.rats.map(pet => ({ ...pet })) }
     for (const id of missing) {
       if (!buyContainer(order, id, s.time)) return { text: '请长按家具，为食水盆腾出空位' }
     }
@@ -3147,7 +3111,6 @@ function createModel(injectedData, injectedBehaviorFactory) {
     refreshPaths(s, s.time)
     s.coins = order.coins
     s.foodStock = order.foodStock
-    s.daily = order.daily
     const room = s.room
     // 旧档家具较多时可以稍后在商店免费取用，不阻塞第一餐。
     const needsLitter = !s.owned.litterBox
@@ -3203,7 +3166,6 @@ function createModel(injectedData, injectedBehaviorFactory) {
     if (s.coins - plan.cost < starterReserve(s, plan.amount)) return { text: '余额不足，先收集硬币吧' }
     s.coins -= plan.cost
     s.foodStock += plan.amount
-    recordTask(s, 'pack')
     return care(s, 'addFood', null, now)
   }
 
@@ -3214,7 +3176,6 @@ function createModel(injectedData, injectedBehaviorFactory) {
     if (s.coins - cost < starterReserve(s, amount)) return false
     s.coins -= cost
     s.foodStock += amount
-    recordTask(s, 'pack')
     return true
   }
 
@@ -3304,7 +3265,6 @@ function createModel(injectedData, injectedBehaviorFactory) {
         }
       }
     }
-    recordTask(s, 'cook')
     behaviorEngine.notifyKitchenCook(s, now)
     return { ok: true, dish, newRecipe, recipeMilestone }
   }
@@ -3330,7 +3290,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     }
     const limit = maxCraftable(s, dishId)
     if (!Number.isInteger(count) || count <= 0 || count > limit) {
-      return { ok: false, text: limit > 0 ? '食材最多可做 ' + limit + ' 份' : '食材不足，先去商店买菜吧' }
+      return { ok: false, text: limit > 0 ? '食材最多可做 ' + limit + ' 份' : '食材不足' }
     }
     for (const ingId of dish.recipe) {
       s.ingredients[ingId] -= count
@@ -3338,7 +3298,6 @@ function createModel(injectedData, injectedBehaviorFactory) {
     }
     if (!s.dishes) s.dishes = {}
     s.dishes[dishId] = (s.dishes[dishId] || 0) + count
-    recordTask(s, 'cook', count)
     behaviorEngine.notifyKitchenCook(s, now)
     return { ok: true, dish, count }
   }
@@ -3511,7 +3470,9 @@ function createModel(injectedData, injectedBehaviorFactory) {
     bondGain = gainBond(pet, 'feed', bondGain)
     const bubbleText = tasteBubble(taste, item.shortName || item.name, isDish)
     if (newlyDiscovered && !item.party) {
-      remember(s, taste === 'favorite' ? 'favorite' : 'taste', [pet], { detail: item.name })
+      remember(s, taste === 'favorite' ? 'favorite' : 'taste', [pet], {
+        detail: item.name, dish: isDish ? item.id : null, snack: isDish ? undefined : item.id, now
+      })
     }
     const milestones = checkTasteMilestones(s, pet, taste)
     const tierUnlock = syncLoveProgress(s)
@@ -3550,7 +3511,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     s.active = index
     secrets.observeFeed(s, index, now)
     s.snacks[snackId]--
-    recordTask(s, 'snack')
+    recordGuide(s, 'snack')
     if (s.snacks[snackId] <= 0) delete s.snacks[snackId]
     const outcome = applyFeedEffects(s, index, snack, 'snack', now, random)
     fulfillWish(s, pet, 'snack', snackId)
@@ -3608,7 +3569,7 @@ function createModel(injectedData, injectedBehaviorFactory) {
     })
     if (!awakeIndices.length) return { ok: false, reason: 'all_sleeping', text: '大家都在睡觉，等醒了再开零食派对吧～' }
     s.snacks.cheesePlatter--
-    recordTask(s, 'snack')
+    recordGuide(s, 'snack')
     if (s.snacks.cheesePlatter <= 0) delete s.snacks.cheesePlatter
     const participants = []
     const milestones = []
@@ -3834,14 +3795,14 @@ function createModel(injectedData, injectedBehaviorFactory) {
   return {
     secrets,
     goldPerHappyPoop,
-    starterOrder, starterReserve, starterSetup, canSpend, trialFood, tasks, dailyReady, dailyReward, claimDaily, recipeHint,
+    starterOrder, starterReserve, starterSetup, canSpend, trialFood, recipeHint,
     accessories, canDress, dressRat, themes, applyTheme, interactions, useFurniture,
     data, rooms, items, stats, profiles, adoptionCost, adoptionPrice, adopt, needsCare,
     bowlCapacity, foodRefillPlan, buyAndRefill, buyFood, containerIds, containerStyle, containerOffer,
     litterCount, litterCapacity,
     restore, happy, advance, ratMotion, care, enter, price, buy, stage, growth, bondStage, bondBonus, bondProgress, wishReward, roomAlerts, traitLabel,
     advanceClock, timeInfo, ratStatusInfo, wakeElapsed: behaviorEngine.wakeElapsed,
-    interactRat, tapFloor, changeWish, takePhoto, memoryLabel, isHighlight, renameRat, breed, behaviorSummary: behaviorEngine.behaviorSummary,
+    interactRat, tapFloor, takePhoto, deletePhoto, memoryLabel, isHighlight, renameRat, breed, behaviorSummary: behaviorEngine.behaviorSummary,
     friendship, friendList, socialStatus: behaviorEngine.socialStatus, inviteFriend: behaviorEngine.inviteFriend,
     restSlots: behaviorEngine.restSlots,
     behaviorWeight: behaviorEngine.behaviorWeight, isSleepingRoute: behaviorEngine.isSleepingRoute,

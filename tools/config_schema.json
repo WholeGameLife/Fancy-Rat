@@ -268,7 +268,6 @@
       "friendMeal",
       "friendParty",
       "albumLimit",
-      "diaryLimit",
       "petCooldown",
       "maxRoomDirt",
       "maxRoomRewards",
@@ -326,7 +325,6 @@
           "friendMeal",
           "friendParty",
           "albumLimit",
-          "diaryLimit",
           "maxRoomRewards",
           "rewardCoins",
           "maxRats",
@@ -392,7 +390,7 @@
     "sheet": "养成/伙伴关系"
   },
   "回忆事件": {
-    "fields": "id:s title:s text:s pose:s album:s diary:b interval:i",
+    "fields": "id:s title:s text:s pose:s album:s interval:i",
     "sheet": "养成/回忆事件",
     "keys": [
       "welcome",

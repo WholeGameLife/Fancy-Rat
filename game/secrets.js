@@ -38,7 +38,7 @@ function createSecretSystem(data, helpers) {
 
   function restore(s) {
     const layouts = s.floors.map((_, r) => r < s.unlocked ? layoutFor(s, r) : {})
-    const today = s.daily.day
+    const today = s.calendarDay
     const validSpot = spot => spot && Number.isInteger(spot.room) && spot.room >= 0 && spot.room < s.unlocked &&
       Number.isFinite(spot.x) && spot.x >= 0 && spot.x <= 390 && Number.isFinite(spot.depth) && spot.depth >= 0 && spot.depth <= 1
     const list = (value, validate, max) => Array.isArray(value) ? value.filter(validate).slice(0, max) : []
@@ -103,7 +103,7 @@ function createSecretSystem(data, helpers) {
 
   function observe(s, pet, key, streak) {
     const mem = pet.secret
-    const day = s.daily.day
+    const day = s.calendarDay
     const old = mem.notes[key]
     if (learned(pet, key) || (old && old.day === day && !streak)) return
     const days = streak || (old ? old.days + 1 : 1)
@@ -127,7 +127,7 @@ function createSecretSystem(data, helpers) {
     const { x, depth } = helpers.ratMotion(s, index, time)
     const point = { room: pet.room, x: Math.max(26, Math.min(364, x)), depth: Math.max(0.06, Math.min(0.95, depth)) }
     const last = mem.feed
-    const day = s.daily.day
+    const day = s.calendarDay
     const nearby = last && last.room === point.room && Math.hypot(point.x - last.x, (point.depth - last.depth) * 390) <= 62
     if (last && last.day === day) return
     const repeats = nearby && last.day === day - 1

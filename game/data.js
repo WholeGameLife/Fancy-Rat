@@ -28,7 +28,6 @@ const GAME_DATA = {
     "friendMeal": 2,
     "friendParty": 3,
     "albumLimit": 80,
-    "diaryLimit": 180,
     "petCooldown": 4,
     "maxRoomDirt": 5,
     "maxRoomRewards": 5,
@@ -502,7 +501,6 @@ const GAME_DATA = {
       "text": "门一开，{鼠鼠}就探出了小脑袋。我悄悄叫了一声它的名字。",
       "pose": "happy",
       "album": "每次",
-      "diary": true,
       "interval": 0
     },
     "resume": {
@@ -511,7 +509,6 @@ const GAME_DATA = {
       "text": "翻开新本子，开始记录和{鼠鼠}一起的日子。",
       "pose": "stand",
       "album": "每次",
-      "diary": true,
       "interval": 0
     },
     "birth": {
@@ -520,7 +517,6 @@ const GAME_DATA = {
       "text": "今天，家里多了一个小小的{鼠鼠}。连打个哈欠都要伸伸爪子。",
       "pose": "lie",
       "album": "每次",
-      "diary": true,
       "interval": 0
     },
     "growth": {
@@ -529,7 +525,6 @@ const GAME_DATA = {
       "text": "{鼠鼠}进入了{详情}。翻出到家时的照片，小爪子已经大了一圈。",
       "pose": "stand",
       "album": "每次",
-      "diary": true,
       "interval": 0
     },
     "wish": {
@@ -538,7 +533,6 @@ const GAME_DATA = {
       "text": "今天{鼠鼠}惦记的是「{详情}」。看到它心满意足，我也跟着笑了。",
       "pose": "happy",
       "album": "首次",
-      "diary": true,
       "interval": 0
     },
     "favorite": {
@@ -547,7 +541,6 @@ const GAME_DATA = {
       "text": "刚尝到{详情}，{鼠鼠}就眯起了眼睛。下次还给它留一份。",
       "pose": "taste_love",
       "album": "每次",
-      "diary": true,
       "interval": 0
     },
     "taste": {
@@ -556,7 +549,6 @@ const GAME_DATA = {
       "text": "我把{详情}递到{鼠鼠}嘴边，等它尝了第一口。",
       "pose": "eat",
       "album": "关闭",
-      "diary": true,
       "interval": 15
     },
     "recipe": {
@@ -565,7 +557,6 @@ const GAME_DATA = {
       "text": "厨房里飘出一阵香气。我把{详情}的做法记在了小本子上。",
       "pose": "cook_watch",
       "album": "每次",
-      "diary": true,
       "interval": 0
     },
     "room": {
@@ -574,7 +565,6 @@ const GAME_DATA = {
       "text": "又多了一间可以探险的屋子。猜猜谁会第一个溜进{房间}？",
       "pose": "stand",
       "album": "关闭",
-      "diary": true,
       "interval": 0
     },
     "rare": {
@@ -583,7 +573,6 @@ const GAME_DATA = {
       "text": "第一次见到{鼠鼠}{详情}。幸好手快，留下了这一刻。",
       "pose": "happy",
       "album": "每次",
-      "diary": true,
       "interval": 0
     },
     "social_groom": {
@@ -592,7 +581,6 @@ const GAME_DATA = {
       "text": "{鼠鼠}凑到{伙伴}身边，一下一下，连耳朵边的毛也理好了。",
       "pose": "social_groom",
       "album": "首次",
-      "diary": true,
       "interval": 60
     },
     "cuddle_pile": {
@@ -601,7 +589,6 @@ const GAME_DATA = {
       "text": "{鼠鼠}和{伙伴}挨得紧紧的，睡着睡着，就只剩两团小毛球了。",
       "pose": "cuddle_pile",
       "album": "首次",
-      "diary": true,
       "interval": 90
     },
     "meal": {
@@ -610,7 +597,6 @@ const GAME_DATA = {
       "text": "{鼠鼠}和{伙伴}凑在食盆边。小脑袋一起低下去，又一起抬起来。",
       "pose": "eat",
       "album": "首次",
-      "diary": true,
       "interval": 120
     },
     "party": {
@@ -619,7 +605,6 @@ const GAME_DATA = {
       "text": "{鼠鼠}和伙伴们围住了星光拼盘。这顿饭格外热闹。",
       "pose": "party_feast",
       "album": "每次",
-      "diary": true,
       "interval": 0
     },
     "friend": {
@@ -628,7 +613,6 @@ const GAME_DATA = {
       "text": "从第一次凑到一起，到今天成了「{详情}」，{鼠鼠}和{伙伴}又亲近了一点。",
       "pose": "happy",
       "album": "每次",
-      "diary": true,
       "interval": 0
     },
     "play_ball": {
@@ -637,7 +621,6 @@ const GAME_DATA = {
       "text": "{鼠鼠}用鼻尖顶了顶{详情}，又追着它一路跑。",
       "pose": "play_ball",
       "album": "首次",
-      "diary": true,
       "interval": 120
     },
     "manual": {
@@ -646,7 +629,6 @@ const GAME_DATA = {
       "text": "按下快门，把{鼠鼠}今天的模样留了下来。",
       "pose": "stand",
       "album": "每次",
-      "diary": true,
       "interval": 5
     },
     "hoard": {
@@ -655,7 +637,6 @@ const GAME_DATA = {
       "text": "找到了！{鼠鼠}在{房间}藏着{详情}。",
       "pose": "stash_food",
       "album": "首次",
-      "diary": true,
       "interval": 0
     },
     "midnight": {
@@ -664,7 +645,6 @@ const GAME_DATA = {
       "text": "循着窸窣声，发现{鼠鼠}正在{房间}偷吃{详情}。",
       "pose": "eat",
       "album": "首次",
-      "diary": true,
       "interval": 180
     },
     "nest": {
@@ -673,7 +653,6 @@ const GAME_DATA = {
       "text": "{鼠鼠}{详情}。最后一层也铺好了，今晚一定很暖和。",
       "pose": "sleep",
       "album": "每次",
-      "diary": true,
       "interval": 0
     },
     "mischief": {
@@ -682,7 +661,6 @@ const GAME_DATA = {
       "text": "{鼠鼠}{详情}。我刚走近，它就想把小爪子藏起来。",
       "pose": "flee_hide",
       "album": "每次",
-      "diary": true,
       "interval": 0
     },
     "habit": {
@@ -691,7 +669,6 @@ const GAME_DATA = {
       "text": "观察了好几天，终于发现{鼠鼠}{详情}。",
       "pose": "happy",
       "album": "首次",
-      "diary": true,
       "interval": 0
     },
     "anniversary": {
@@ -700,7 +677,6 @@ const GAME_DATA = {
       "text": "从第一次见面到今天，我和{鼠鼠}已经一起度过了{详情}天。",
       "pose": "happy",
       "album": "每次",
-      "diary": true,
       "interval": 0
     }
   },

@@ -101,7 +101,7 @@
   }
 
   function run(images) {
-    const platform = { postcard }
+    const platform = { postcard, makeCanvas: () => wechat ? wx.createCanvas() : document.createElement('canvas') }
     if (wechat) {
       platform.cloud = require('./cloud.js')(wx, model, raw => {
         const restored = model.restore(raw, Date.now(), true)

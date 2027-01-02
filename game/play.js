@@ -42,10 +42,12 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
   let warehouseSelection = null
   let warehousePage = 0
   let warehouseBadge = false
-  let stoveTab = 'free'
+  let stoveBook = false
+  let stoveGroup = null
   let stoveSlots = []
   let stoveCooking = null
-  let batchDishId = null
+  let stoveClue = null
+  let shoppingForStove = false
   let batchQty = 1
   let feedTray = null
   let scentFx = null
@@ -160,15 +162,11 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
   }
 
   // 拾取时即入账并存档，顶栏等每笔硬币飞到后再显示对应金额。
-  function collectReward(action, index, x, y, size) {
-    const first = state.guide && !state.guide.collect
-    const result = model.care(state, action, index, now)
+  function collectReward(action, x, y, size) {
+    const result = model.care(state, action, null, now)
     if (!result || !result.coins) return result
+    messageEnd = 0
     coinFlights.push({ x, y, size, coins: result.coins, start: now })
-    if (first || result.happyPoop || action === 'collectLitter') {
-      showRewards(first ? '首次收集硬币' : '收集奖励', { ...result, snack: first ? 'sunflower' : null })
-      return { ...result, popup: true }
-    }
     return result
   }
 
@@ -178,17 +176,17 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     if (bond) cards.push({ name: '羁绊', qty: bond, icon: 7 })
     if (happyPoop) cards.push({ name: '开心便便', qty: happyPoop, icon: 6 })
     if (food) cards.push({ name: '主粮', qty: food, icon: 0 })
-    if (ingredient) cards.push({ name: data.ingredients[ingredient].name, qty: 1, kind: 'ingredient', id: ingredient })
-    if (snack) cards.push({ name: data.snacks[snack].name, qty: 1, kind: 'snack', id: snack })
+    if (ingredient) cards.push({ name: data.ingredients[ingredient].name, qty: count || 1, kind: 'ingredient', id: ingredient })
+    if (snack) cards.push({ name: data.snacks[snack].name, qty: count || 1, kind: 'snack', id: snack })
     if (dish) cards.push({ name: dish.name, qty: count || 1, kind: 'dish', id: dish.id })
     if (cards.length) showNotice(title, source, cards)
   }
 
-  function showNotice(title, source, cards) {
+  function showNotice(title, source, cards, layout) {
     release(true)
     messageEnd = 0
     for (let i = 0; i < cards.length; i += 3) {
-      rewardQueue.push({ title, source, cards: cards.slice(i, i + 3) })
+      rewardQueue.push({ title, source, cards: cards.slice(i, i + 3), layout })
     }
   }
 
@@ -220,8 +218,39 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     rect(112, y - 31, 166, 42, 15, '#ed9151', '#ffe3a0', 1.5)
     label(title, 195, y - 7, 26, '#ab512b', 'center', true, 150)
     label(title, 195, y - 10, 26, '#fff5bc', 'center', true, 150)
-    label(source, 195, y + 36, 14, '#935421', 'center', true, 232)
+    const pulse = Math.sin(now / 240)
+    if (reward.layout === 'friendship') {
+      cards.forEach((pet, i) => {
+        const x = i === 0 ? 121 : 269
+        oval(x, y + 83, 42, 42, '#efbc75')
+        oval(x, y + 82, 40, 40, '#fffbeb')
+        portrait(pet.coat, x, y + 82, 37)
+        label(pet.name, x, y + 142, 15, '#714029', 'center', true, 112)
+      })
+      icon(7, 195, y + 82, 54 + pulse * 3)
+      label(source, 195, y + 188, 21, '#a05052', 'center', true, 122)
+    } else {
+      drawRewardCards(cards, source, y)
+      oval(195, y + 222, 42, 6, '#e6b97465')
+      rat(art.frames.loveCheeks[current().coat], 195, y + 225, 70 + pulse * 1.5, false)
+    }
+    for (const dir of [-1, 1]) {
+      for (const [dx, dy, size] of [[110, -32, 9], [142, -9, 5], [72, 190, 7], [51, 173, 4]]) {
+        const x = 195 + dir * dx
+        const cy = y + dy
+        const r = size + dir * pulse * 1.5
+        oval(x, cy, r, r * 0.23, '#ffbd3d')
+        oval(x, cy, r * 0.23, r, '#ffda68')
+      }
+    }
+    rect(124, y + 255, 142, 42, 16, '#b45d27')
+    rect(124, y + 251, 142, 42, 16, '#ffb94d', '#ffe49c', 2)
+    label('确定', 195, y + 273, 18, '#773711')
+    label('点击空白处关闭', 195, y + 320, 12, '#fff9ee', 'center', false)
+  }
 
+  function drawRewardCards(cards, source, y) {
+    label(source, 195, y + 36, 14, '#935421', 'center', true, 232)
     cards.forEach((card, i) => {
       const x = 195 + (i - (cards.length - 1) / 2) * 92
       const rare = card.icon === 6
@@ -239,23 +268,6 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
       }
       label(card.name, x, y + 141, 13, '#714029', 'center', true, 88)
     })
-
-    const pulse = Math.sin(now / 240)
-    for (const dir of [-1, 1]) {
-      for (const [dx, dy, size] of [[110, -32, 9], [142, -9, 5], [72, 190, 7], [51, 173, 4]]) {
-        const x = 195 + dir * dx
-        const cy = y + dy
-        const r = size + dir * pulse * 1.5
-        oval(x, cy, r, r * 0.23, '#ffbd3d')
-        oval(x, cy, r * 0.23, r, '#ffda68')
-      }
-    }
-    oval(195, y + 222, 42, 6, '#e6b97465')
-    rat(art.frames.loveCheeks[current().coat], 195, y + 225, 70 + pulse * 1.5, false)
-    rect(124, y + 255, 142, 42, 16, '#b45d27')
-    rect(124, y + 251, 142, 42, 16, '#ffb94d', '#ffe49c', 2)
-    label('确定', 195, y + 273, 18, '#773711')
-    label('点击空白处关闭', 195, y + 320, 12, '#fff9ee', 'center', false)
   }
 
   function showRareReward(event) {
@@ -278,7 +290,7 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
   function handleFeedMilestones(milestones, discovery) {
     if (!Array.isArray(milestones) || !milestones.length) return
     const names = { firstFav: '首次发现最爱', halfSnack: '零食探索过半', allSnack: '集齐零食图鉴',
-      halfDish: '鲜食探索过半', allDish: '集齐鲜食图鉴' }
+      halfDish: '菜系探索过半', allDish: '尝遍所有菜系' }
     for (const [i, milestone] of milestones.entries()) {
       const source = milestone.petName + ' · ' + names[milestone.kind] + (milestone.title ? ' · ' + milestone.title : '')
       showRewards(source, milestone, '口味成就', i === 0 ? discovery : null)
@@ -287,9 +299,7 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
 
   function showFriendship(event) {
     if (!event.stage) return toast(event.names + '  亲密度 +' + event.gained)
-    showNotice('友谊升级', event.names + '成为「' + event.stage + '」啦！', [
-      { name: '亲密度', icon: 7, qty: event.gained }
-    ])
+    showNotice('友谊升级', '「' + event.stage + '」', event.pair, 'friendship')
   }
 
   function growthNotice(grew) {
@@ -301,7 +311,7 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     const event = model.advance(state, now)
     announceShopUnlocks()
     if (!event || edit || modal === 'roster' || modal === 'journal') return
-    if (event.grew && event.grew.length && (event.kind !== 'return' || event.seconds < 120)) {
+    if (event.grew && event.grew.length && (event.kind !== 'return' || event.seconds < data.sim.summaryAfter)) {
       showNotice('成长纪念', growthNotice(event.grew), event.grew.map(pet => ({
         name: pet.name + ' · ' + pet.stage + '期', coat: pet.coat
       })))
@@ -312,7 +322,7 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     if (event.kind === 'rat_entered_room') toast(event.petName + '自己走进' + rooms[event.room].name + '啦～', 2200)
     if (event.kind === 'prop_used') toast(model.pieceName(event.typeId) + '啃完啦，去玩具页再放一个吧')
     if (event.kind === 'explore_find') {
-      if (event.reward === 'food') showRewards(event.petName + '的探险收获', { food: 2 })
+      if (event.reward === 'food') showRewards(event.petName + '的探险收获', { food: event.amount })
       else toast(event.petName + '探险带回了硬币！')
     }
     if (event.kind === 'litter_full') toast('鼠鼠厕所满啦，快点厕所收集清空吧！', 3000)
@@ -323,7 +333,7 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     }
     if (event.kind === 'gift') toast('点硬币，收下礼物吧！')
     if (event.kind === 'return') {
-      if (event.seconds >= 120) {
+      if (event.seconds >= data.sim.summaryAfter) {
         returnSummary = event
         modal = 'welcomeBack'
       } else {
@@ -521,112 +531,26 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     ctx.restore()
   }
 
+  const foodPainter = typeof createFoodPainter !== 'undefined' ? createFoodPainter : require('./ingredients.js')
+  const paintFood = foodPainter(ctx, platform.makeCanvas)
+
   function drawIngredientArt(id, x, y, size) {
     if (art.food[id]) return drawRegion(art.food[id], x - size / 2, y - size / 2, size, size)
-    ctx.save()
-    ctx.translate(x, y)
-    const s = size / 44
-    ctx.scale(s, s)
-    oval(0, 14, 14, 4, '#8a654f20')
-    if (id === 'egg') {
-      oval(-5, 3, 7, 9, '#f8ebd2')
-      oval(6, 1, 7.5, 9.5, '#f2dcb4')
-      oval(4, -3, 2, 3, '#fff9ec')
-    } else if (id === 'lettuce') {
-      oval(-5, 2, 9, 8, '#7eb86d')
-      oval(5, 1, 9, 8, '#95cc7f')
-      oval(0, -3, 8, 7, '#b5df9c')
-    } else if (id === 'sweetPotato') {
-      oval(-2, 2, 13, 8.5, '#a84d69')
-      oval(6, 2, 6.5, 7, '#f5a94c')
-      oval(6, 2, 4.5, 5, '#ffd06b')
-    } else if (id === 'broccoli') {
-      rect(-3, 2, 6, 11, 3, '#97bd7d', outline, 1.1)
-      for (const [dx, dy, r] of [[-7, -2, 6], [7, -2, 6], [0, -7, 7]]) {
-        oval(dx, dy, r, r * 0.9, '#5d9852')
-      }
-      oval(-2, -8, 3, 2.5, '#81bc6f')
-    } else if (id === 'corn') {
-      rect(-9, -9, 18, 20, 8, '#f6cb4d', outline, 1.2)
-      for (const [dx, dy] of [[-4, -4], [3, -4], [-4, 2], [3, 2], [0, 7]]) oval(dx, dy, 2.2, 2, '#ffe78a')
-      polygon([[-10, 4], [-13, 12], [-4, 11]], '#7db06a')
-      polygon([[10, 4], [13, 12], [4, 11]], '#7db06a')
-    } else if (id === 'chicken') {
-      rect(-14, -6, 28, 18, 5, '#fff6e8', '#d5c1a9', 1)
-      oval(0, 2, 11, 7, '#f3b7ae')
-      oval(-3, 0, 6, 3.5, '#fad3cd')
-    } else if (id === 'cheese') {
-      polygon([[-12, 9], [12, 9], [10, -7], [-8, -2]], '#f8ca55', outline, 1.3)
-      oval(-2, 3, 2.5, 2.2, '#d89a2c')
-      oval(5, 1, 1.8, 1.8, '#d89a2c')
-    } else {
-      rect(-11, -7, 22, 20, 6, '#e8d4b7', outline, 1.3)
-      polygon([[-9, -7], [-12, -13], [12, -13], [9, -7]], '#dfc49f', outline, 1.2)
-      line([[-10, -7], [10, -7]], '#b97e56', 2.2)
-      oval(0, 3, 6, 4.5, '#fff7e8')
-    }
-    ctx.restore()
+    paintFood(id, x, y, size)
   }
 
   function drawDishArt(id, x, y, size) {
     if (art.food[id]) return drawRegion(art.food[id], x - size / 2, y - size / 2, size, size)
-    ctx.save()
-    ctx.translate(x, y)
-    const s = size / 44
-    ctx.scale(s, s)
-    oval(0, 14, 16, 4.5, '#8a654f22')
-    if (id === 'proteinBento') {
-      rect(-15, -9, 30, 22, 5, '#cfa071', outline, 1.4)
-      rect(-12, -6, 11, 16, 3, '#fff4df')
-      rect(1, -6, 11, 16, 3, '#fff4df')
-      oval(-6, 1, 4.5, 5, '#f2b7a5')
-      oval(6, -1, 4, 4, '#6aa35b')
-      oval(6, 6, 4, 3.5, '#f6c954')
-    } else if (id === 'sweetPotatoCake') {
-      for (const [dx, dy] of [[-5, 5], [6, 4], [0, -3]]) {
-        oval(dx, dy, 9, 6.5, '#e89b44')
-        oval(dx, dy - 1, 7, 4.5, '#f8be68')
-      }
-    } else if (id === 'goldenCheeseBake') {
-      oval(0, 4, 16, 9, '#a84d69')
-      oval(0, 2, 13, 6.5, '#f7c954')
-      oval(-4, 1, 2.5, 2, '#ffe88e')
-      oval(4, 2, 2.5, 2, '#ffe88e')
-    } else {
-      const bowlCol = id === 'chickenCustard' ? '#fff4e3' : id === 'cornCheese' ? '#d98c65' : '#d7ae82'
-      rect(-14, -1, 28, 13, 7, bowlCol, outline, 1.3)
-      oval(0, -1, 15, 6.5, '#fff8ec')
-      if (id === 'eggSalad') {
-        oval(-4, -3, 7, 4.5, '#86be71')
-        oval(4, -3, 6.5, 4.5, '#9ed088')
-        oval(0, -5, 5.5, 4, '#fffaf0')
-        oval(0, -5, 2.8, 2.2, '#f6b93d')
-      } else if (id === 'cornCheese') {
-        oval(0, -2, 11, 5, '#f7c851')
-        for (const [dx, dy] of [[-5, -3], [1, -4], [6, -2], [-2, 0]]) oval(dx, dy, 2.2, 1.8, '#ffe98c')
-      } else if (id === 'broccoliChicken') {
-        oval(-5, -4, 6, 5, '#619d55')
-        oval(5, -3, 6.5, 4.5, '#eac18d')
-      } else if (id === 'chickenCustard') {
-        oval(0, -2, 11.5, 5, '#f9d678')
-        oval(-3, -3, 3, 1.6, '#f4baa8')
-        oval(4, -2, 2.5, 1.5, '#7cb36a')
-      } else if (id === 'superVeggieSalad') {
-        oval(-6, -4, 6, 5, '#5d9852')
-        oval(5, -4, 6, 5, '#f5a94c')
-        oval(0, -6, 5, 4, '#f8d25c')
-      } else if (id === 'deluxeRatFeast') {
-        oval(-6, -3, 6, 4.5, '#8cc475')
-        oval(5, -3, 6, 4.5, '#e8b985')
-        oval(0, -6, 4.5, 3.5, '#fffaf0')
-        oval(0, -6, 2.3, 1.8, '#f6b93d')
-      } else {
-        oval(-5, -3, 5.5, 4, '#88be72')
-        oval(4, -3, 5.5, 4, '#f3b768')
-        oval(0, -5, 4.5, 3.5, '#e88b76')
-      }
+    const dish = data.dishes[id]
+    paintFood(dish.baseId || id, x, y, size)
+    if (dish.baseId) {
+      const extra = dish.recipe.slice(data.dishes[dish.baseId].recipe.length)
+      extra.forEach((item, i) => {
+        const cx = x + size * (0.31 - 0.29 * i)
+        oval(cx, y + size * 0.3, size * 0.18, size * 0.18, paper)
+        drawIngredientArt(item, cx, y + size * 0.3, size * 0.35)
+      })
     }
-    ctx.restore()
   }
 
   const current = () => state.rats[state.active]
@@ -818,12 +742,13 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
   function achievementsPanel(y) {
     const snacks = new Set(state.rats.flatMap(pet => pet.snackDiscovered))
     const rare = new Set(state.rats.flatMap(pet => model.behaviorSummary(pet).discoveredRare.map(def => def.id)))
-    const rows = [
-      ['温馨小家', '解锁全部房间', state.unlocked, rooms.length, 4],
-      ['零食鉴赏家', '尝遍所有零食', snacks.size, model.snackIds.length, 12],
-      ['厨房小能手', '研发全部招牌菜', state.recipesUnlocked.length, model.signatureDishIds.length, 0],
-      ['鼠鼠观察员', '发现全部稀有行为', rare.size, model.behaviorSummary(current()).totalRare, 7]
-    ]
+    const progress = {
+      rooms: [state.unlocked, rooms.length],
+      snacks: [snacks.size, model.snackIds.length],
+      kitchen: [model.recipeGroupCount(state.recipesUnlocked), model.signatureDishIds.length],
+      rare: [rare.size, model.behaviorSummary(current()).totalRare]
+    }
+    const rows = data.achievements.map(({ id, name, hint, icon }) => [name, hint, ...progress[id], icon])
     const completed = rows.filter(([, , value, total]) => value >= total).length
     label('全家共同达成  ' + completed + ' / ' + rows.length, 195, y + 70, 14, '#92582b')
     rows.forEach(([name, hint, value, total, symbol], i) => {
@@ -878,7 +803,7 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     }
     if (kind === 'dish' && !state.dishes[itemId]) {
       if (state.room !== 1) switchRoom(1)
-      openStove()
+      openStove(itemId)
       return
     }
 
@@ -1083,27 +1008,25 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
       toast('家具位置重叠了，请挪开一点')
       return
     }
-    const placedFromStorage = edit.fromStorage
-    const active = Object.values(model.activityZones(edit.layout)).map(area => area.name)
     edit = null
-    if (active.length) {
-      toast('已摆好 · ' + active.join('、') + '生效中')
-    } else if (placedFromStorage) {
-      toast('已从仓库取出并摆好' + model.pieceName(placedFromStorage))
-    } else {
-      toast('已摆好家具')
-    }
+    messageEnd = 0
   }
 
-  function openStove() {
+  function openStove(requestedDish) {
     if (!model.isKitchenUnlocked(state)) return
     modal = 'stove'
     feedTray = null
     messageEnd = 0
-    if (!batchDishId && state.recipesUnlocked && state.recipesUnlocked.length) {
-      batchDishId = state.recipesUnlocked[0]
-      batchQty = Math.max(1, Math.min(batchQty, model.maxCraftable(state, batchDishId) || 1))
-    }
+    stoveBook = false
+    if (!stoveCooking && requestedDish) chooseRecipe(requestedDish)
+  }
+
+  function chooseRecipe(id) {
+    const known = state.recipesUnlocked.includes(id)
+    stoveSlots = known ? data.dishes[id].recipe.slice() : []
+    stoveClue = !known && model.recipeIds.includes(id) ? id : null
+    batchQty = 1
+    stoveBook = false
   }
 
   // 存档和行走路线用地面坐标。投影后，靠墙的一排比前沿窄，排距也更小。
@@ -1710,7 +1633,7 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
       if (tab === 'snack' && itemId === 'cheesePlatter') {
         const res = model.servePartyPlatter(state, worldX, depth, now)
         if (!res.ok) return toast(res.text)
-        partyFx = { x: worldX, depth, end: now + (data.sim.partyFeastDurationMs || 4500) }
+        partyFx = { x: worldX, depth, end: now + data.sim.partyFeastDurationMs }
         if (res.milestones && res.milestones.length) handleFeedMilestones(res.milestones)
         if (res.friendEvent && res.friendEvent.stage) showFriendship(res.friendEvent)
         toast(res.partyCheer
@@ -1959,12 +1882,11 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     if (!dirt && !rewards) return []
     const drops = []
     const addList = (list, gold) => {
-      ;(list || []).forEach((spot, index) => {
+      ;(list || []).forEach(spot => {
         const foot = project(spot)
         const drop = {
           drop: true,
           gold,
-          spotIndex: index,
           x: foot.x,
           y: foot.y,
           scale: foot.scale,
@@ -1979,7 +1901,7 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     return drops
   }
 
-  function drawDrop({ x, y, scale, gold, spotIndex }) {
+  function drawDrop({ x, y, scale, gold }) {
     const s = scale || 1
     const coinY = y - 13 * s + Math.sin(now / 240 + x) * 2
     oval(x, y + 2 * s, 13 * s, 4 * s, '#76471738')
@@ -1992,10 +1914,9 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
       oval(x - 2 * s, y - 11.5 * s, 2.8 * s, 1.4 * s, '#e4b48b')
     }
     zone(x - 24, y - 30, 48, 44, () => {
-      const result = gold ? collectReward('collect', spotIndex, x, coinY, 30 * s) : model.care(state, 'clean', null, now)
-      if (!result || result.popup) return
+      const result = gold ? collectReward('collect', x, coinY, 30 * s) : model.care(state, 'clean', null, now)
+      if (!result || gold) return
       messageEnd = 0
-      if (gold) return
       if (result.cleaned) cleanCheers = { room: state.room, end: now + 1400 }
       floorFeedback = { x, y, text: '打扫干净啦', end: now + 1400 }
     })
@@ -2434,8 +2355,8 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     const currency = item.currency || 'coins'
     const balance = state[currency]
     const reserve = currency === 'coins' ? model.starterReserve(state) : 0
-    const affordable = item.price ? Math.floor((balance - reserve) / item.price) : 9999
-    const max = Math.max(1, Math.min(9999, affordable))
+    const affordable = item.price ? Math.floor((balance - reserve) / item.price) : data.sim.shopQuantityLimit
+    const max = Math.max(1, Math.min(data.sim.shopQuantityLimit, affordable))
     const total = item.price * qty
     const valid = model.canSpend(state, total, id, currency)
     const edge = '#dba852'
@@ -2637,8 +2558,7 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     if (shopFoodSub === 'pack') {
       shopGrid('pack', data.economy.foodPacks.map((_, i) => i), gridY, gridEnd, previewY)
     } else if (shopFoodSub === 'ingredient') {
-      shopGrid('ingredient', model.ingredientIds, gridY, footerY - 9, previewY)
-      button(119, foodFooter, 152, '去厨房烹饪', openStove)
+      shopGrid('ingredient', model.ingredientIds, gridY, gridEnd, previewY)
     } else {
       const ids = shopSnacks()
       const pageSize = 9
@@ -2723,10 +2643,10 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     containerMeter(y, '已用', count, capacity, count >= capacity ? '#dd6241' : '#8cb88a')
     label('金色 ' + state.litter.rewards + ' · 普通 ' + state.litter.dirt, 195, y + 113, 13, '#547258')
     button(105, y + 136, 180, count ? '收集' : '已清空', count ? (tapX, tapY) => {
-      const result = collectReward('collectLitter', null, tapX, tapY, 30)
+      const result = collectReward('collectLitter', tapX, tapY, 30)
       if (result.cleaned) cleanCheers = { room: state.room, end: now + 1400 }
       if (result.collected) modal = null
-      if (!result.popup) toast(result.text)
+      if (!result.coins) toast(result.text)
     } : null, count > 0)
   }
 
@@ -2941,11 +2861,11 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     }
     if (typeof wx !== 'undefined' && wx.showModal) {
       wx.showModal({
-        title: '给鼠鼠取名', editable: true, content: pet.name, placeholderText: '最多 6 个字',
+        title: '给鼠鼠取名', editable: true, content: pet.name, placeholderText: '最多 ' + data.sim.nameLimit + ' 个字',
         success: res => { if (res.confirm) apply(res.content) },
         fail: () => toast('暂时无法编辑名字')
       })
-    } else if (typeof window !== 'undefined') apply(window.prompt('给鼠鼠取名（最多 6 个字）', pet.name))
+    } else if (typeof window !== 'undefined') apply(window.prompt('给鼠鼠取名（最多 ' + data.sim.nameLimit + ' 个字）', pet.name))
   }
 
   function infoRows(y, rows) {
@@ -3215,7 +3135,7 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
         drawSnackArt(id, 101, row, 37)
         label(secrets.foodName(id) + ' ×' + state.snacks[id], 163, row, 13, ink, 'center', true, 86)
         bookButton(210, row - 15, 78, '留一份', () => {
-          if (state.guide && !state.guide.snack && id === 'sunflower' && state.snacks[id] === 1) return toast('最后一颗葵花籽留给鼠鼠手喂吧')
+          if (state.guide && !state.guide.snack && id === data.sim.guideSnack && state.snacks[id] === 1) return toast('最后一份' + secrets.foodName(id) + '留给鼠鼠手喂吧')
           if (n + mem.snacks.length >= secrets.capacity) return toast('先收回一些藏粮，或等它吃夜宵吧')
           if (secrets.provide(state, pet, id)) toast('已放进篮子，等' + pet.name + '来叼走')
           else toast('篮子满了，先等它搬走吧')
@@ -3248,10 +3168,10 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
         const done = secrets.learned(pet, key)
         const days = !done && key === 'feed' && state.calendarDay - note.day > 1 ? 0 : note.days
         label(secrets.habitText(pet, key), 55, cy, 13, done ? '#49714b' : ink, 'left', done, 221)
-        label(done ? '已发现' : days + '/3 天', 331, cy, 12, done ? '#49714b' : '#a56b42', 'right')
+        label(done ? '已发现' : days + '/' + data.sim.habitDays + ' 天', 331, cy, 12, done ? '#49714b' : '#a56b42', 'right')
       })
       if (pages > 1) bookPager(y + h - 12, habitPage, pages, page => { habitPage = page })
-      else hint('连续三天在同一处首次手喂，它就会记住这里')
+      else hint('连续' + data.sim.habitDays + '天在同一处首次手喂，它就会记住这里')
     }
     rosterButton(footer, '去' + roomName + '看' + pet.name, () => focusRat(pet.id))
   }
@@ -3533,161 +3453,225 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     button(232, py - 4, 86, '下一页', () => { warehousePage = (warehousePage + 1) % totalPages })
   }
 
-  function stovePanel(y) {
-    const tabs = [
-      { key: 'free', name: '自由研发' },
-      { key: 'batch', name: '食谱批量制作 (' + (state.recipesUnlocked || []).length + '/' + model.signatureDishIds.length + ')' }
-    ]
-    panelTabs(43, y + 57, 304, tabs, stoveTab, key => {
-      stoveTab = key
-      if (key === 'batch' && !batchDishId && state.recipesUnlocked && state.recipesUnlocked.length) {
-        batchDishId = state.recipesUnlocked[0]
-        batchQty = Math.max(1, Math.min(batchQty, model.maxCraftable(state, batchDishId) || 1))
-      }
-    })
-    if (stoveTab === 'batch') return stoveBatchView(y)
+  function shopForIngredients(id) {
+    shoppingForStove = true
+    shopCategory = 'food'
+    shopFoodSub = 'ingredient'
+    shopIndex = Math.max(0, model.ingredientIds.indexOf(id))
+    modal = 'shop'
+  }
 
-    const slotLabels = ['必填食材 1', '必填食材 2', '选填食材 3']
-    for (let i = 0; i < 3; i++) {
-      const sx = 54 + i * 96
-      const sy = y + 98
-      const ingId = stoveSlots[i]
-      rect(sx, sy, 86, 74, 14, ingId ? '#fdf5e4' : '#f2ece4', ingId ? '#c89b5d' : '#d2c2b2', 1.2)
-      if (ingId) {
-        drawIngredientArt(ingId, sx + 43, sy + 30, 38)
-        label(data.ingredients[ingId].shortName, sx + 43, sy + 60, 11.5, ink)
-        zone(sx, sy, 86, 74, () => {
-          if (!stoveCooking) stoveSlots.splice(i, 1)
-        })
-      } else {
-        label('+', sx + 43, sy + 28, 22, '#a89688')
-        label(slotLabels[i], sx + 43, sy + 58, 10, '#968477', 'center', false)
-      }
-    }
-
-    const cookingNow = stoveCooking && now < stoveCooking.end
-    if (cookingNow) {
-      const progress = 1 - (stoveCooking.end - now) / (data.sim.cookDurationMs || 1200)
-      rect(43, y + 182, 304, 48, 14, '#fff1d4', '#d4a356', 1.2)
-      for (let sIdx = 0; sIdx < 3; sIdx++) {
-        const sx = 128 + sIdx * 66 + Math.sin(now / 150 + sIdx) * 4
-        const sy = y + 206 - ((progress * 26 + sIdx * 8) % 24)
-        oval(sx, sy, 6, 4, 'rgba(255,255,255,0.85)')
-      }
-      label('奶油灶台咕嘟咕嘟烹煮中…', 195, y + 206, 13.5, '#7a4e1c')
-    } else {
-      const canFire = stoveSlots.length >= 2
-      button(43, y + 186, 198, canFire ? '开火烹饪（' + stoveSlots.length + '种食材）' : '请先放入 2~3 种食材', canFire ? () => {
-        stoveCooking = { slots: stoveSlots.slice(), end: now + (data.sim.cookDurationMs || 1200) }
-      } : null, canFire)
-      button(250, y + 186, 97, '清空', () => { stoveSlots = [] }, stoveSlots.length > 0)
-    }
-
-    const clue = model.recipeHint(state)
-    const match = model.matchRecipe(stoveSlots)
-    rect(43, y + 229, 304, 24, 10, '#fff0cf')
-    label(clue ? '今日食谱灵感  ·  ' + clue : '招牌菜已集齐！可切换到食谱批量制作', 195, y + 241, 12, '#86532b', 'center', true, 290)
-    const hint = match && match.fallback ? '现在开火会做出家常小拌菜' : '点击食材放入灶台 · 不限顺序'
-    label(hint, 195, y + 450, 11.5, match && match.fallback ? '#ab4c36' : '#7a6357')
-
-    const usedCount = {}
-    for (const id of stoveSlots) usedCount[id] = (usedCount[id] || 0) + 1
-    model.ingredientIds.forEach((id, idx) => {
-      const ing = data.ingredients[id]
-      const col = idx % 4
-      const rowIdx = Math.floor(idx / 4)
-      const cx = 43 + col * 77
-      const cy = y + 258 + rowIdx * 90
-      const totalStock = (state.ingredients && state.ingredients[id]) || 0
-      const avail = Math.max(0, totalStock - (usedCount[id] || 0))
-      const canPick = avail > 0 && stoveSlots.length < 3 && !cookingNow && !stoveSlots.includes(id)
-      rect(cx, cy, 72, 82, 12, avail > 0 ? '#f5ede4' : '#efeae4', canPick ? '#c8b19c' : '#dfd5cb', 1.1)
-      drawIngredientArt(id, cx + 36, cy + 28, 34)
-      label(ing.shortName, cx + 36, cy + 54, 11, avail > 0 ? ink : '#a09085')
-      label('余 ' + avail, cx + 36, cy + 70, 10, avail > 0 ? '#547258' : '#a99a90', 'center', false)
-      zone(cx, cy, 72, 82, () => {
-        if (cookingNow) return
-        if (stoveSlots.includes(id)) return toast('每道菜使用不同食材搭配哦')
-        if (avail <= 0) return toast(ing.name + '不足')
-        if (stoveSlots.length >= 3) return toast('最多放入 3 种食材，点上方槽位可取下')
-        stoveSlots.push(id)
+  function stovePanel(close) {
+    const h = 426
+    const y = Math.max(top, (height + top - bottom - h) / 2)
+    zone(20, y, 350, h, () => {})
+    raised(20, y, 350, h, 28, '#fff9ed')
+    if (stoveBook) return stoveRecipes(y)
+    closeButton(340, y + 30, close)
+    if (!stoveCooking) {
+      rect(38, y + 15, 74, 31, 15, '#efe2c9')
+      rect(51, y + 23, 13, 15, 3, '#ae7546')
+      rect(54, y + 23, 11, 13, 2, '#d89d62')
+      line([[57, y + 27], [62, y + 27]], '#fff5cf', 1.6)
+      label('食谱', 86, y + 31, 14, '#734930')
+      zone(32, y + 8, 86, 44, () => {
+        stoveBook = true
+        stoveGroup = null
       })
+    }
+    stovePot(y + 68)
+    const dish = model.matchRecipe(stoveSlots)
+    const amounts = model.recipeAmounts(stoveSlots)
+    const missing = Object.keys(amounts).find(id => (state.ingredients[id] || 0) < amounts[id])
+    const max = model.recipeLimit(state, stoveSlots)
+    const known = dish && state.recipesUnlocked.includes(dish.id)
+    let caption = stoveSlots.length ? '再选一种食材' : '选 2～3 种食材下锅'
+    if (dish) caption = known || dish.fallback ? dish.name : '新搭配，试试看！'
+    if (stoveClue && (!dish || dish.id !== stoveClue)) caption = model.recipeHint(state, stoveClue)
+    if (missing) caption = '还缺' + data.ingredients[missing].shortName + ' ×' + (amounts[missing] - (state.ingredients[missing] || 0))
+    if (stoveCooking) caption = '烹饪中 · ' + stoveCooking.count + ' 份'
+    label(caption, 195, y + 147, 16, '#774328', 'center', true, 302)
+    stoveIngredients(y + 166, amounts)
+
+    const footer = y + 361
+    if (stoveCooking) {
+      const progress = 1 - (stoveCooking.end - now) / data.sim.cookDurationMs
+      meter(80, footer + 16, 230, progress, '#eea050')
+      return
+    }
+    const available = model.ingredientIds.filter(id => state.ingredients[id])
+    if (missing || available.length < 2) {
+      const buy = missing || model.ingredientIds.find(id => !state.ingredients[id])
+      return stoveAction(82, footer, 226, '买食材', () => shopForIngredients(buy))
+    }
+    if (!dish) {
+      label('点下方加料，点锅里减料', 195, footer + 21, 14, '#956b4a')
+      return
+    }
+    stoveQuantity(footer, max)
+    stoveAction(218, footer, 132, '开火', () => {
+      if (known) {
+        const result = model.batchCook(state, dish.id, batchQty, now)
+        if (!result.ok) return toast(result.text)
+        batchQty = 1
+        stoveClue = null
+        if (!model.maxCraftable(state, dish.id)) stoveSlots = []
+        showRewards('料理出锅啦', result)
+      } else {
+        stoveCooking = { slots: stoveSlots.slice(), count: batchQty, end: now + data.sim.cookDurationMs }
+      }
     })
   }
 
-  function stoveBatchView(y) {
-    const unlocked = state.recipesUnlocked || []
-    model.signatureDishIds.forEach((dishId, idx) => {
-      const dish = data.dishes[dishId]
-      const col = idx % 3
-      const rowIdx = Math.floor(idx / 3)
-      const cx = 43 + col * 103
-      const cy = y + 96 + rowIdx * 66
-      const isOpen = unlocked.includes(dishId)
-      const selected = batchDishId === dishId
-      const stock = (state.dishes && state.dishes[dishId]) || 0
-      rect(cx, cy, 98, 60, 12, selected ? '#e4efdb' : (isOpen ? '#f5ede4' : '#efeae4'),
-        selected ? '#63845e' : '#d6bdb0', selected ? 1.8 : 1)
-      if (isOpen) {
-        drawDishArt(dishId, cx + 24, cy + 28, 32)
-        label(dish.shortName, cx + 44, cy + 22, 10.5, ink, 'left')
-        label('存 ' + stock, cx + 44, cy + 41, 10, '#547258', 'left', false)
-        zone(cx, cy, 98, 60, () => {
-          batchDishId = dishId
-          const maxC = model.maxCraftable(state, dishId)
-          batchQty = maxC > 0 ? Math.min(Math.max(1, batchQty), maxC) : 1
-        })
-      } else {
-        label('???', cx + 49, cy + 22, 13, '#9d8e84')
-        label(dish.recipe.length + '种食材', cx + 49, cy + 42, 10, '#a6968c', 'center', false)
-        zone(cx, cy, 98, 60, () => toast('在「自由研发」用 ' + dish.recipe.length + ' 种食材研发解锁！'))
-      }
-    })
+  function stoveAction(x, y, w, text, action) {
+    const fill = action ? '#ffbd61' : '#eee2ce'
+    const edge = action ? '#be752e' : '#dac9b0'
+    rect(x, y + 3, w, 43, 21, edge)
+    rect(x, y, w, 43, 21, fill, edge, 1.2)
+    label(text, x + w / 2, y + 22, 17, action ? '#723d19' : '#907b63')
+    if (action) zone(x, y - 3, w, 49, action)
+  }
 
-    if (!batchDishId || !unlocked.includes(batchDishId)) {
-      label(unlocked.length ? '选择已解锁的食谱批量制作' : '先在「自由研发」做出第一道招牌菜', 195, y + 378, 14, '#7a6357')
+  function stovePot(rim) {
+    oval(195, rim + 49, 77, 9, '#c992563c')
+    const edge = '#884638'
+    const depth = 50
+    for (const x of [105, 258]) {
+      rect(x, rim + 3, 27, 13, 6, '#bf5437', edge, 1.5)
+      rect(x + 5, rim + 6, 17, 4, 2, '#ffce83')
+    }
+    rect(124, rim - 5, 142, depth + 5, 24, '#b9402a', edge, 1.7)
+    rect(125, rim - 5, 140, depth, 23, '#df6441')
+    oval(195, rim, 73, 19, edge)
+    oval(195, rim, 71, 17, '#ffdfab')
+    oval(195, rim + 1, 67, 14, '#ae6146')
+    oval(195, rim + 4, 62, 11, stoveSlots.length ? '#f7ba58' : '#c2805e')
+    const flowerY = rim + (depth + 16) / 2
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3
+      oval(195 + Math.cos(a) * 5, flowerY + Math.sin(a) * 5, 3, 3, '#fff6dd')
+    }
+    oval(195, flowerY, 3.2, 3.2, '#f5bb3d')
+    for (const side of [-1, 1]) {
+      oval(195 + side * 17, flowerY, 5, 2, '#fce4ad')
+      oval(195 + side * 27, flowerY, 1.6, 1.6, '#fce4ad')
+    }
+    const portions = Object.entries(model.recipeAmounts(stoveSlots))
+    portions.forEach(([id, qty], i) => {
+      const x = 195 + (i - (portions.length - 1) / 2) * 43
+      const bob = stoveCooking ? Math.sin(now / 90 + i * 2) * 3 : 0
+      drawIngredientArt(id, x, rim - 10 + bob, 49)
+      rect(x - 13, rim + 5, 26, 17, 8, qty === 2 ? '#954224' : '#fff2d2')
+      label('×' + qty, x, rim + 14, 12, qty === 2 ? '#fff' : '#774328')
+      if (!stoveCooking) zone(x - 21, rim - 35, 42, 58, () => {
+        stoveSlots.splice(stoveSlots.indexOf(id), 1)
+        batchQty = 1
+      })
+    })
+    if (stoveCooking) {
+      for (let i = 0; i < 3; i++) {
+        const t = (now / 740 + i / 3) % 1
+        const x = 157 + i * 38 + Math.sin(t * 6) * 5
+        oval(x, rim - 20 - t * 38, 5 + t * 5, 6 + t * 6, 'rgba(255,255,255,' + (1 - t) + ')')
+      }
+    }
+  }
+
+  function addIngredient(id) {
+    const amounts = model.recipeAmounts(stoveSlots)
+    if (amounts[id] === 2) return toast('每种最多放 2 个，点锅里的食材减量')
+    if (!amounts[id] && Object.keys(amounts).length === 3) return toast('点锅里的食材就能取出')
+    if ((state.ingredients[id] || 0) <= (amounts[id] || 0)) return shopForIngredients(id)
+    stoveSlots.push(id)
+    batchQty = 1
+  }
+
+  function stoveIngredients(y, amounts) {
+    model.ingredientIds.forEach((id, index) => {
+      const x = 75 + index % 4 * 80
+      const mid = y + Math.floor(index / 4) * 90 + 32
+      const stock = state.ingredients[id] || 0
+      const chosen = Boolean(amounts[id])
+      if (chosen) oval(x, mid, 32, 32, '#e0edcb')
+      drawIngredientArt(id, x, mid, 60)
+      const quantity = chosen ? ' ' + amounts[id] * batchQty + '/' + stock : ' ×' + stock
+      const color = chosen && stock < amounts[id] ? '#ad4028' : chosen ? '#4f7238' : '#76553e'
+      label(data.ingredients[id].shortName + quantity, x, mid + 39, 12.5, color, 'center', chosen, 75)
+      if (!stock || (chosen && amounts[id] < 2)) {
+        oval(x + 22, mid - 19, 9, 9, stock ? '#70964d' : '#ce7937')
+        label('+', x + 22, mid - 19, 15, '#fff')
+      }
+      if (!stoveCooking) zone(x - 39, mid - 32, 78, 86, () => addIngredient(id))
+    })
+  }
+
+  function stoveRecipes(y) {
+    const group = model.recipeGroups[stoveGroup]
+    const ids = group || model.recipeIds
+    const count = ids.filter(id => state.recipesUnlocked.includes(id)).length
+    label(group ? '配比' : '食谱', 195, y + 34, 20)
+    label(count + '/' + ids.length, 247, y + 35, 13, '#936847')
+    label('‹ 返回', 67, y + 34, 15, '#86502e')
+    zone(30, y + 10, 78, 48, () => {
+      if (group) stoveGroup = null
+      else stoveBook = false
+    })
+    if (group) return stoveRecipeGroup(y, group)
+    model.signatureDishIds.forEach((id, index) => {
+      const entries = model.recipeGroups[id]
+      const learned = entries.filter(key => state.recipesUnlocked.includes(key))
+      const x = 90 + index % 3 * 105
+      const mid = y + 97 + Math.floor(index / 3) * 99
+      if (learned.length) {
+        drawDishArt(id, x, mid, 69)
+        label(data.dishes[id].shortName, x, mid + 40, 14, ink, 'center', true, 95)
+        label(learned.length + '/' + entries.length, x + 34, mid - 26, 11, '#826449')
+      } else {
+        oval(x, mid, 24, 24, '#f5ead9')
+        label('?', x, mid, 22, '#b99972')
+        label(data.dishes[id].recipe.length + ' 种食材', x, mid + 40, 13, '#917358')
+      }
+      zone(x - 50, mid - 36, 100, 92, () => { stoveGroup = id })
+    })
+    const hint = model.recipeHint(state)
+    label(hint ? '今日灵感 · ' + hint : '招牌食谱已集齐', 195, y + 389, 13, '#8a5737', 'center', true, 310)
+  }
+
+  function stoveRecipeGroup(y, group) {
+    const step = group.length > 4 ? 43 : 70
+    group.forEach((id, index) => {
+      const dish = data.dishes[id]
+      const mid = y + 61 + (index + 0.5) * step
+      const known = state.recipesUnlocked.includes(id)
+      if (index % 2 === 0) rect(35, mid - step / 2, 320, step, 12, '#f9edd8')
+      label(known ? dish.shortName : '待发现', 47, mid, 13, known ? ink : '#997756', 'left', true, 90)
+      const amounts = Object.entries(model.recipeAmounts(dish.recipe))
+      amounts.forEach(([item, qty], i) => {
+        const x = 159 + i * 65
+        drawIngredientArt(item, x, mid, 35)
+        label('×' + qty, x + 28, mid, 13, qty > 1 ? '#ac4f23' : '#786049')
+      })
+      label('›', 342, mid, 19, '#966b41')
+      zone(35, mid - step / 2, 320, step, () => chooseRecipe(id))
+    })
+  }
+
+  function stoveQuantity(y, max) {
+    rect(39, y + 2, 115, 36, 17, '#f6ead9')
+    label(batchQty + '份', 96, y + 20, 15, ink, 'center', true, 40)
+    for (const step of [-1, 1]) {
+      const x = 96 + step * 40
+      const enabled = batchQty + step >= 1 && batchQty + step <= max
+      label(step < 0 ? '−' : '+', x, y + 20, 20, enabled ? ink : '#cbbba9')
+      if (enabled) zone(x - 19, y - 2, 38, 44, () => { batchQty += step })
+    }
+    if (max === 1) {
+      label('限 1 份', 186, y + 21, 12, '#94684a')
       return
     }
-
-    const dish = data.dishes[batchDishId]
-    const maxC = model.maxCraftable(state, batchDishId)
-    if (maxC > 0 && batchQty > maxC) batchQty = maxC
-    if (batchQty < 1) batchQty = 1
-    rect(43, y + 298, 304, 184, 15, '#fdf7ea', '#d8c2a5', 1.2)
-    drawDishArt(batchDishId, 76, y + 332, 42)
-    label(dish.name, 106, y + 318, 15, ink, 'left')
-    label('饱食+' + dish.food + ' 健康+' + dish.health + ' 心情+' + dish.love, 106, y + 338, 11, '#547258', 'left', false)
-    const recipeText = dish.recipe.map(id => data.ingredients[id].shortName + '(' + ((state.ingredients && state.ingredients[id]) || 0) + ')').join(' + ')
-    label('配方：' + recipeText, 55, y + 364, 11.5, '#7a6357', 'left', false)
-    label('当前最多可做 ' + maxC + ' 份', 336, y + 364, 11.5, maxC > 0 ? '#547258' : '#b53c29', 'right')
-
-    raised(55, y + 382, 34, 28, 12, '#f2e5d5')
-    label('−', 72, y + 396, 16)
-    zone(53, y + 380, 38, 32, () => { batchQty = Math.max(1, batchQty - 1) })
-    label(batchQty + ' 份', 114, y + 396, 14)
-    raised(138, y + 382, 34, 28, 12, '#f2e5d5')
-    label('+', 155, y + 396, 16)
-    zone(136, y + 380, 38, 32, () => { batchQty = Math.min(Math.max(1, maxC), batchQty + 1) })
-
-    const quickBtns = [
-      { text: '×1', val: 1 },
-      { text: '×5', val: Math.min(5, Math.max(1, maxC)) },
-      { text: 'MAX', val: Math.max(1, maxC) }
-    ]
-    quickBtns.forEach((btn, idx) => {
-      const bx = 184 + idx * 52
-      raised(bx, y + 382, 46, 28, 12, '#f5d9a8')
-      label(btn.text, bx + 23, y + 396, 11.5)
-      zone(bx, y + 380, 46, 32, () => { batchQty = btn.val })
-    })
-
-    button(55, y + 424, 280, maxC > 0 ? '批量制作 ' + dish.name + ' ×' + batchQty : '食材不足', maxC > 0 ? () => {
-      const res = model.batchCook(state, batchDishId, batchQty, now)
-      if (!res.ok) return toast(res.text)
-      showRewards('批量制作完成', res)
-      const nextMax = model.maxCraftable(state, batchDishId)
-      batchQty = nextMax > 0 ? Math.min(batchQty, nextMax) : 1
-    } : null, maxC > 0)
+    const all = batchQty === max
+    label(all ? '一份' : '最多', 186, y + 21, 14, '#83592f')
+    zone(159, y - 2, 54, 44, () => { batchQty = all ? 1 : max })
   }
 
   function roster() {
@@ -4000,7 +3984,7 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     icon(6, 68, y + 166, 38)
     label('开心便便   ' + state.happyPoop, 98, y + 167, 17, ink, 'left')
     label('可兑换稀有家具和食材。', 52, y + 200, 14, ink, 'left', false)
-    label('每只鼠鼠首次发现一种稀有行为可获得 1 枚。', 52, y + 223, 14, ink, 'left', false)
+    label('每只鼠鼠首次发现一种稀有行为可获得 ' + data.sim.rarePoop + ' 枚。', 52, y + 223, 14, ink, 'left', false)
     const goal = model.goldPerHappyPoop
     label('再收集 ' + (goal - state.goldProgress) + ' 份硬币，额外获得 1 枚', 52, y + 260, 14, '#547258', 'left')
     label(state.goldProgress + ' / ' + goal, 336, y + 260, 14, '#547258', 'right')
@@ -4015,12 +3999,18 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     zones = []
     const close = () => {
       if (modal === 'wallet') modal = 'shop'
+      else if (modal === 'shop' && shoppingForStove) {
+        shoppingForStove = false
+        modal = 'stove'
+        messageEnd = 0
+      }
       else if (modal === 'journal') modal = journalReturn
       else if (['dress', 'marks', 'bond', 'feelings'].includes(modal)) modal = 'roster'
       else if (modal === 'warehouseDetail') modal = 'warehouse'
       else modal = null
     }
     zone(0, 0, 390, height, close)
+    if (modal === 'stove') return stovePanel(close)
     if (modal === 'roster') return roster()
     if (model.containerIds.includes(modal)) {
       const panelHeight = modal === 'litterBox' ? 194 : 170
@@ -4047,7 +4037,6 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
       warehouseDetail: '物品详情',
       wishes: '鼠鼠心愿',
       journal: '鼠鼠回忆录',
-      stove: '奶油灶台 · 烹饪工坊',
       rooms: '我的小家',
       welcomeBack: '欢迎回家',
       unlock: '解锁' + rooms[targetRoom].name
@@ -4066,7 +4055,6 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
       warehouseDetail: 474,
       wishes: 302 + (state.rats.length > 1 ? 22 : 0) + (state.rats[wishIndex].wish.remaining ? 21 : 0),
       journal: 464,
-      stove: 480,
       rooms: platform.cloud ? 426 : 382,
       welcomeBack: 392,
       unlock: 370
@@ -4093,7 +4081,6 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     if (modal === 'warehouseDetail') warehouseDetail(y)
     if (modal === 'wishes') wishPanel(y)
     if (modal === 'journal') journalPanel(y)
-    if (modal === 'stove') stovePanel(y)
     if (modal === 'unlock') unlock(y)
   }
 
@@ -4369,16 +4356,15 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     }
     tick()
     if (stoveCooking && now >= stoveCooking.end) {
-      const slots = stoveCooking.slots
+      const { slots, count } = stoveCooking
       stoveCooking = null
-      const res = model.cook(state, slots, now)
+      const res = model.cook(state, slots, now, count)
       if (res.ok) {
         stoveSlots = []
-        if (res.newRecipe) {
-          warehouseBadge = true
-          batchDishId = res.dish.id
-        }
-        showRewards(res.newRecipe ? '解锁新食谱' : '料理出锅啦', { dish: res.dish, coins: res.recipeMilestone && res.recipeMilestone.coins })
+        if (res.newRecipe) warehouseBadge = true
+        batchQty = 1
+        if (stoveClue === res.dish.id) stoveClue = null
+        showRewards(res.newRecipe ? '解锁新食谱' : '料理出锅啦', { dish: res.dish, count: res.count, coins: res.recipeMilestone && res.recipeMilestone.coins })
         persist()
       } else {
         toast(res.text)
@@ -4391,7 +4377,10 @@ function createGame(ctx, images, model, raw, save, platform = {}) {
     drawRoom(light)
     drawScene(light)
     updateCoinFlights()
-    if (modal !== 'shop' && modal !== 'wallet') shopIndex = 0
+    if (modal !== 'shop' && modal !== 'wallet') {
+      shopIndex = 0
+      shoppingForStove = false
+    }
     if (edit) {
       editorControls()
     } else if (modal) {

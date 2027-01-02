@@ -56,6 +56,224 @@ const GAME_DATA = {
     "dishMaxFood": 98,
     "warmHomeAvgLove": 80,
     "cookDurationMs": 1200,
+    "adoptionStep": 15,
+    "trialFood": 4,
+    "looseFoodPerCoin": 4,
+    "goldPerHappyPoop": 10,
+    "guideAwakeSeconds": 90,
+    "guideSnack": "sunflower",
+    "guideSpareSnack": "oats",
+    "initialFood": 72,
+    "initialWater": 82,
+    "initialLove": 55,
+    "initialHealth": 95,
+    "babyBond": 5,
+    "energyOffsets": [
+      0,
+      -14,
+      12,
+      -26,
+      -8,
+      8
+    ],
+    "anniversaries": [
+      7,
+      30,
+      100
+    ],
+    "extraFood": 3,
+    "wishFoodCoins": 4,
+    "wishSnackScale": 0.7,
+    "wishDishScale": 0.8,
+    "wishFoodBond": 3,
+    "wishMixCost": 5,
+    "warmSnackBonus": 1,
+    "feedRareHealth": 70,
+    "favoriteRareHealth": 75,
+    "favoriteRareChance": 0.45,
+    "dishGiftReduce": 6,
+    "partyLove": 2,
+    "appetiteParentChance": 0.4,
+    "tasteParentChance": 0.35,
+    "dirtyGiftDelay": 10,
+    "loveFloor": 60,
+    "loveDecay": 0.25,
+    "awayLoveDecay": 0.1,
+    "criticalNeed": 20,
+    "hungerDamage": 1,
+    "hungerLoveLoss": 0.4,
+    "dirtyGrace": 600,
+    "dirtyHealth": 80,
+    "dirtyDamagePeriod": 60,
+    "dirtyDamage": 1,
+    "healthRecovery": 1,
+    "cleanHealth": 5,
+    "cleanLove": 2,
+    "careHealth": 2,
+    "metabolismBase": 0.9,
+    "metabolismSpread": 0.2,
+    "highEnergy": 75,
+    "sleepNeed": 35,
+    "offlineHourlyCoins": 10,
+    "offlineComfortBonus": 0.025,
+    "offlineFriendBonus": 0.1,
+    "offlineUnhappyScale": 0.25,
+    "offlineMetabolism": 0.35,
+    "offlineDirtCap": 2,
+    "offlineDirtShare": 0.5,
+    "offlineHealthFloor": 25,
+    "offlineDamage": 0.5,
+    "shortRestSleep": 55,
+    "shortRestWake": 92,
+    "shortRestRecover": 2.2,
+    "shortRecover": 1.8,
+    "shortDrain": 0.55,
+    "offlineRestSleep": 50,
+    "offlineRestWake": 90,
+    "offlineRestRecover": 2.4,
+    "offlineRecover": 2,
+    "offlineDrain": 0.5,
+    "awayWakeEnergy": 85,
+    "habitDays": 3,
+    "feedRadius": 62,
+    "nestLayers": 4,
+    "stashCapacity": 6,
+    "carryCooldown": 10,
+    "offlineCarry": 30,
+    "stashCooldownScale": 3,
+    "snackStashCooldown": 12,
+    "supperCooldown": 180,
+    "waitCooldown": 180,
+    "waitMargin": 2,
+    "supperFood": 94,
+    "stashFood": 65,
+    "boxChance": 0.6,
+    "wakeBallWeight": 0.33,
+    "watchedStashWeight": 0.35,
+    "stashChanceCap": 0.6,
+    "habitStashWeight": 0.26,
+    "stashWeight": 0.17,
+    "firstPrank": 60,
+    "prankCooldown": 200,
+    "prankRetry": 30,
+    "bravePrankChance": 0.18,
+    "prankChance": 0.11,
+    "prankMs": 1900,
+    "escapeMs": 1800,
+    "pickupMs": 700,
+    "takeSnackMs": 800,
+    "waitMs": 6500,
+    "supperMs": 2600,
+    "squatMs": 12000,
+    "buildNestMs": 2200,
+    "stashMs": 3000,
+    "rarePoop": 1,
+    "rareBond": 12,
+    "discoverBond": 3,
+    "exploreChance": 0.28,
+    "exploreFood": 2,
+    "rareLove": 4,
+    "rareGiftReduce": 6,
+    "groomLove": 3,
+    "cuddleLove": 4,
+    "groomHealth": 1,
+    "socialBond": 2,
+    "happyFood": 72,
+    "happyWater": 72,
+    "happyLove": 78,
+    "happyHealth": 80,
+    "boggleLove": 82,
+    "wagLove": 80,
+    "lureFood": 75,
+    "knockNeed": 75,
+    "napEnergy": 62,
+    "roamEnergy": 8,
+    "lowLove": 45,
+    "highLove": 75,
+    "minPetCooldown": 2,
+    "sleepRepeatBond": 1,
+    "tapWindow": 1400,
+    "petWindow": 4500,
+    "firstDecision": 2500,
+    "decisionStagger": 1800,
+    "decisionInterval": 5000,
+    "decisionJitter": 5000,
+    "peekChance": 0.75,
+    "foodieVisitChance": 0.5,
+    "visitChance": 0.25,
+    "sleepBedChance": 0.78,
+    "restBedChance": 0.65,
+    "fleeChance": 0.45,
+    "popcornChance": 0.35,
+    "clueChance": 0.24,
+    "multiRareChance": 0.65,
+    "petRareChance": 0.22,
+    "femaleChance": 0.5,
+    "secondaryScale": 0.5,
+    "edgeCap": 0.85,
+    "habitScale": 2,
+    "rareScale": 2.6,
+    "chewFloor": 0.2,
+    "zoneSleep": 2,
+    "zoneCuddle": 1.8,
+    "zonePlay": 2,
+    "zoneGroom": 1.8,
+    "sleepBelly": 2.2,
+    "sleepCuddle": 1.6,
+    "sleepBed": 2.4,
+    "sleepFloor": 1.3,
+    "joyAction": 1.2,
+    "youngJump": 1.8,
+    "restBelly": 1.1,
+    "knockWeight": 1.4,
+    "exploreHabit": 1.6,
+    "youngBall": 1.5,
+    "favoriteBedWeight": 2,
+    "restFloor": 0.85,
+    "braveRoam": 1.35,
+    "timidRoam": 0.65,
+    "idleWeight": 2.4,
+    "followHabit": 2,
+    "followMin": 1.8,
+    "perchMin": 1.5,
+    "startleMin": 1.5,
+    "fleeMin": 2,
+    "multiBoggle": 2.4,
+    "multiWag": 2,
+    "primaryWeight": 4,
+    "secondaryWeight": 2,
+    "recessiveWeight": 1.4,
+    "lightNapMin": 15000,
+    "dawnNapMax": 25000,
+    "nightNapMax": 20000,
+    "lateNapMin": 30000,
+    "lateNapMax": 50000,
+    "fatigueStart": 75,
+    "fatigueSpan": 60,
+    "fatigueScale": 0.65,
+    "napJitter": 0.55,
+    "nameLimit": 6,
+    "shopQuantityLimit": 9999,
+    "summaryAfter": 120,
+    "onlineWindow": 5,
+    "fastForwardAfter": 60,
+    "returnAfter": 30,
+    "roamSpeed": 68,
+    "walkMinMs": 1400,
+    "idleMs": 4000,
+    "sleepObserveMs": 1800,
+    "routeSpeed": 115,
+    "fleeSpeed": 175,
+    "feedSpeed": 135,
+    "favoriteSpeed": 165,
+    "sniffSpeed": 95,
+    "partySpeed": 155,
+    "visitSpeed": 120,
+    "routeMinMs": 600,
+    "sniffMs": 2400,
+    "dislikeMs": 1800,
+    "enterMs": 1200,
+    "escapeSpeed": 195,
     "tasteMilestones": {
       "firstFav": {
         "coins": 8,
@@ -166,19 +384,43 @@ const GAME_DATA = {
     "bondStages": [
       {
         "name": "初来乍到",
-        "minBond": 0
+        "minBond": 0,
+        "giftReduce": 0,
+        "wishBonus": 0,
+        "petLove": 0,
+        "petGiftReduce": 0,
+        "unlocked": false,
+        "label": "多互动可解锁羁绊加成"
       },
       {
         "name": "渐渐熟悉",
-        "minBond": 25
+        "minBond": 25,
+        "giftReduce": 0,
+        "wishBonus": 0,
+        "petLove": 0,
+        "petGiftReduce": 0,
+        "unlocked": true,
+        "label": "解锁深睡与风味线索"
       },
       {
         "name": "贴身小跟班",
-        "minBond": 70
+        "minBond": 70,
+        "giftReduce": 3,
+        "wishBonus": 0,
+        "petLove": 2,
+        "petGiftReduce": 0,
+        "unlocked": true,
+        "label": "产便-3s · 摸摸心情+2"
       },
       {
         "name": "灵魂鼠伴",
-        "minBond": 140
+        "minBond": 140,
+        "giftReduce": 6,
+        "wishBonus": 1,
+        "petLove": 3,
+        "petGiftReduce": 4,
+        "unlocked": true,
+        "label": "产便-6s · 圆梦+1枚"
       }
     ],
     "friendStages": [
@@ -186,28 +428,50 @@ const GAME_DATA = {
         "name": "初次见面",
         "minPoints": 0,
         "weight": 1,
-        "close": false
+        "close": false,
+        "bonusBond": 0,
+        "giftBoost": 0
       },
       {
         "name": "熟悉玩伴",
         "minPoints": 10,
         "weight": 2,
-        "close": false
+        "close": false,
+        "bonusBond": 0,
+        "giftBoost": 0
       },
       {
         "name": "好朋友",
         "minPoints": 35,
         "weight": 3,
-        "close": true
+        "close": true,
+        "bonusBond": 1,
+        "giftBoost": 4
       },
       {
         "name": "形影不离",
         "minPoints": 80,
         "weight": 4,
-        "close": true
+        "close": true,
+        "bonusBond": 2,
+        "giftBoost": 8
       }
     ],
-    "partyFeastDurationMs": 4500
+    "partyFeastDurationMs": 4500,
+    "offlineIncome": [
+      {
+        "seconds": 0,
+        "scale": 1
+      },
+      {
+        "seconds": 7200,
+        "scale": 0.6
+      },
+      {
+        "seconds": 10800,
+        "scale": 0.3
+      }
+    ]
   },
   "timePeriods": {
     "dawn": {
@@ -222,7 +486,10 @@ const GAME_DATA = {
       "lighting": {
         "ambientTint": "#ffbbbe42",
         "sunbeamAlpha": 0.85,
-        "lampGlow": 0.08
+        "lampGlow": 0.08,
+        "daylight": 0.65,
+        "fadeIn": 60,
+        "fadeOut": 105
       },
       "behaviorWeights": {
         "groom": 1.4,
@@ -244,6 +511,9 @@ const GAME_DATA = {
       "lighting": {
         "sunbeamAlpha": 1,
         "lampGlow": 0,
+        "daylight": 1,
+        "fadeIn": 60,
+        "fadeOut": 105,
         "ambientTint": null
       },
       "behaviorWeights": {
@@ -269,7 +539,10 @@ const GAME_DATA = {
       "lighting": {
         "ambientTint": "#f68d6e78",
         "sunbeamAlpha": 0.75,
-        "lampGlow": 0.38
+        "lampGlow": 0.38,
+        "daylight": 0.45,
+        "fadeIn": 60,
+        "fadeOut": 105
       },
       "behaviorWeights": {
         "play_ball": 1.5,
@@ -295,7 +568,10 @@ const GAME_DATA = {
       "lighting": {
         "ambientTint": "#3852a5ba",
         "sunbeamAlpha": 0,
-        "lampGlow": 0.9
+        "lampGlow": 0.9,
+        "daylight": 0.08,
+        "fadeIn": 0,
+        "fadeOut": 105
       },
       "behaviorWeights": {
         "bold_explore": 1.8,
@@ -322,7 +598,10 @@ const GAME_DATA = {
       "lighting": {
         "ambientTint": "#243b82ce",
         "sunbeamAlpha": 0,
-        "lampGlow": 1
+        "lampGlow": 1,
+        "daylight": 0,
+        "fadeIn": 60,
+        "fadeOut": 105
       },
       "behaviorWeights": {
         "nap_floor": 1.8,
@@ -1284,6 +1563,69 @@ const GAME_DATA = {
       "desc": "零失败保底，同样可喂可探索喜好",
       "fallback": true,
       "recipe": null
+    }
+  },
+  "recipeVariants": {
+    "eggSalad": {
+      "egg": "双蛋生菜卷",
+      "lettuce": "脆叶鸡蛋盏",
+      "egg+lettuce": "厚蛋蔬菜叠"
+    },
+    "cornCheese": {
+      "corn": "金粒玉米饼",
+      "cheese": "浓芝士玉米盅",
+      "corn+cheese": "芝士玉米厚烤"
+    },
+    "sweetPotatoCake": {
+      "sweetPotato": "蜜薯燕麦球",
+      "oatFlour": "红薯燕麦酥",
+      "sweetPotato+oatFlour": "燕麦红薯方糕"
+    },
+    "broccoliChicken": {
+      "broccoli": "花菜鸡茸羹",
+      "chicken": "翠绿鸡肉丸",
+      "broccoli+chicken": "花菜鸡肉排"
+    },
+    "chickenCustard": {
+      "egg": "鸡丝厚蛋烧",
+      "chicken": "蛋香鸡肉饼",
+      "egg+chicken": "鸡肉蛋包卷"
+    },
+    "superVeggieSalad": {
+      "sweetPotato": "田园红薯泥",
+      "broccoli": "花椰蔬菜盏",
+      "corn": "玉米蔬菜杯",
+      "sweetPotato+broccoli": "翠花薯泥塔",
+      "sweetPotato+corn": "金粒红薯丸",
+      "broccoli+corn": "花菜玉米饼",
+      "sweetPotato+broccoli+corn": "田园三色糕"
+    },
+    "proteinBento": {
+      "egg": "花菜鸡蛋卷",
+      "chicken": "滑蛋鸡肉排",
+      "broccoli": "翠花蒸蛋盏",
+      "egg+chicken": "厚蛋鸡肉堡",
+      "egg+broccoli": "翠绿蛋饼",
+      "chicken+broccoli": "花菜鸡肉串",
+      "egg+chicken+broccoli": "三色能量盒"
+    },
+    "goldenCheeseBake": {
+      "sweetPotato": "芝士薯泥球",
+      "corn": "玉米脆薯盏",
+      "cheese": "拉丝甜薯杯",
+      "sweetPotato+corn": "甜玉米薯饼",
+      "sweetPotato+cheese": "芝士薯泥派",
+      "corn+cheese": "金粒奶酪塔",
+      "sweetPotato+corn+cheese": "金黄三层焗薯"
+    },
+    "deluxeRatFeast": {
+      "chicken": "鸡肉生菜包",
+      "egg": "滑蛋鲜蔬卷",
+      "lettuce": "脆叶鸡丝杯",
+      "chicken+egg": "鸡蛋鸡肉叠",
+      "chicken+lettuce": "双层生菜堡",
+      "egg+lettuce": "鲜蔬厚蛋卷",
+      "chicken+egg+lettuce": "丰盛野餐盒"
     }
   },
   "appetiteArchetypes": {
@@ -6263,7 +6605,391 @@ const GAME_DATA = {
         ]
       }
     }
-  }
+  },
+  "touch": {
+    "normal": {
+      "id": "normal",
+      "name": "普通抚摸",
+      "love": 8,
+      "bond": 3
+    },
+    "sleep": {
+      "id": "sleep",
+      "name": "睡眠轻摸",
+      "love": 4,
+      "bond": 2
+    },
+    "wake": {
+      "id": "wake",
+      "name": "叫醒",
+      "love": 2,
+      "bond": 1
+    },
+    "pair": {
+      "id": "pair",
+      "name": "首次摸贴贴睡的伙伴",
+      "love": 5,
+      "bond": 3
+    },
+    "chew": {
+      "id": "chew",
+      "name": "夸奖磨牙",
+      "love": 3,
+      "bond": 2
+    },
+    "peek": {
+      "id": "peek",
+      "name": "找到躲猫猫的鼠鼠",
+      "love": 6,
+      "bond": 5
+    },
+    "hide": {
+      "id": "hide",
+      "name": "安抚躲藏的鼠鼠",
+      "love": 10,
+      "bond": 5
+    }
+  },
+  "tasteTitles": [
+    {
+      "order": 1,
+      "name": "干饭小黑洞",
+      "likes": 0,
+      "favorites": 0,
+      "dislikes": 0,
+      "maxDislikes": 0
+    },
+    {
+      "order": 2,
+      "name": "干饭小黑洞",
+      "likes": 14,
+      "favorites": 0,
+      "dislikes": 0
+    },
+    {
+      "order": 3,
+      "name": "傲娇美食家",
+      "likes": 0,
+      "favorites": 2,
+      "dislikes": 9
+    },
+    {
+      "order": 4,
+      "name": "专情挑嘴鼠",
+      "likes": 0,
+      "favorites": 0,
+      "dislikes": 8
+    },
+    {
+      "order": 5,
+      "name": "快乐小馋猫",
+      "likes": 11,
+      "favorites": 0,
+      "dislikes": 0
+    },
+    {
+      "order": 6,
+      "name": "随性小食客",
+      "likes": 0,
+      "favorites": 0,
+      "dislikes": 0
+    }
+  ],
+  "appetiteAdjustments": [
+    {
+      "id": "foodieA",
+      "traits": [
+        "affectionate",
+        "brave"
+      ],
+      "appetite": "foodie",
+      "delta": 0.06,
+      "floor": 0
+    },
+    {
+      "id": "foodieB",
+      "traits": [
+        "timid",
+        "smart"
+      ],
+      "appetite": "foodie",
+      "delta": -0.06,
+      "floor": 0.08
+    },
+    {
+      "id": "pickyA",
+      "traits": [
+        "affectionate",
+        "brave"
+      ],
+      "appetite": "picky",
+      "delta": -0.04,
+      "floor": 0.05
+    },
+    {
+      "id": "pickyB",
+      "traits": [
+        "timid",
+        "smart"
+      ],
+      "appetite": "picky",
+      "delta": 0.04,
+      "floor": 0
+    },
+    {
+      "id": "gourmetA",
+      "traits": [
+        "affectionate",
+        "brave"
+      ],
+      "appetite": "gourmet",
+      "delta": -0.02,
+      "floor": 0.04
+    },
+    {
+      "id": "gourmetB",
+      "traits": [
+        "timid",
+        "smart"
+      ],
+      "appetite": "gourmet",
+      "delta": 0.02,
+      "floor": 0
+    }
+  ],
+  "actions": {
+    "id": "home",
+    "idleActions": [
+      "groom",
+      "nap",
+      "sniff",
+      "groom",
+      "stand",
+      "nap",
+      "sniff"
+    ],
+    "awakeIdleActions": [
+      "groom",
+      "sniff",
+      "groom",
+      "stand",
+      "sniff"
+    ],
+    "feedRare": [
+      "boggle",
+      "tail_wag",
+      "popcorn"
+    ]
+  },
+  "recipeClues": {
+    "egg": "带壳的金黄小太阳",
+    "lettuce": "脆生生的绿叶",
+    "sweetPotato": "烤出蜜的薯块",
+    "broccoli": "翠绿的小树",
+    "corn": "一粒粒甜金豆",
+    "chicken": "白嫩的禽肉",
+    "cheese": "会拉丝的奶香方块",
+    "oatFlour": "磨成粉的麦子"
+  },
+  "tasteLines": {
+    "favorite": {
+      "id": "favorite",
+      "snack": "天呐是最爱的{食物}💖",
+      "dish": "太好吃啦！人间美味💖"
+    },
+    "like": {
+      "id": "like",
+      "snack": "好好吃！嚼嚼嚼💛",
+      "dish": "真香呀，大口干饭💛"
+    },
+    "neutral": {
+      "id": "neutral",
+      "snack": "谢谢主人～嚼嚼",
+      "dish": "嗯，味道还不错～"
+    },
+    "dislike": {
+      "id": "dislike",
+      "snack": "这个味道怪怪的，我不要吃啦…",
+      "dish": "这个味道怪怪的，我不要吃啦…"
+    }
+  },
+  "themes": {
+    "blossom": {
+      "id": "blossom",
+      "name": "春樱来信",
+      "price": 180,
+      "wall": "#f69cba44",
+      "rug": [
+        "#f4c5c8",
+        "#b57c8a",
+        "#be7287"
+      ],
+      "accent": "#fff1e9"
+    },
+    "maple": {
+      "id": "maple",
+      "name": "枫糖午后",
+      "price": 260,
+      "wall": "#eda24355",
+      "rug": [
+        "#eeba80",
+        "#af694a",
+        "#a96244"
+      ],
+      "accent": "#b65333"
+    },
+    "frost": {
+      "id": "frost",
+      "name": "初雪星夜",
+      "price": 360,
+      "wall": "#80a3e565",
+      "rug": [
+        "#acccdc",
+        "#6986ac",
+        "#637a99"
+      ],
+      "accent": "#ffffff"
+    }
+  },
+  "interactions": {
+    "recordConsole": {
+      "id": "recordConsole",
+      "seconds": 300,
+      "effect": "love",
+      "amount": 3,
+      "hint": "轻点转动黑胶，同房鼠鼠心情 +3",
+      "message": "跟着节拍摇一摇 · 心情 +3"
+    },
+    "miniFridge": {
+      "id": "miniFridge",
+      "seconds": 900,
+      "effect": "ingredient",
+      "amount": 1,
+      "hint": "轻点取出新鲜食材 ×1",
+      "message": "打开保鲜格 · {食物} +1"
+    },
+    "teaTrolley": {
+      "id": "teaTrolley",
+      "seconds": 600,
+      "effect": "snack",
+      "amount": 1,
+      "pool": [
+        "sunflower",
+        "oats"
+      ],
+      "hint": "轻点开茶会，领零食吸引鼠鼠",
+      "message": "下午茶时间 · {食物} +1"
+    },
+    "lamp": {
+      "id": "lamp",
+      "seconds": 300,
+      "effect": "energy",
+      "amount": 8,
+      "hint": "轻点洒下星光，同房鼠鼠精力 +8",
+      "message": "星光小憩 · 精力 +8"
+    }
+  },
+  "zones": [
+    {
+      "key": "play",
+      "name": "游戏角",
+      "anchor": "cardboardBox",
+      "tag": "toy",
+      "radius": 135,
+      "friendBonus": 0,
+      "hint": "把球和纸箱窝摆在一起",
+      "effect": "更爱玩球、躲猫猫"
+    },
+    {
+      "key": "sleep",
+      "name": "安睡角",
+      "anchor": "lamp",
+      "tag": "rest",
+      "radius": 135,
+      "friendBonus": 0,
+      "hint": "把小花夜灯放在睡处旁",
+      "effect": "更爱在灯下睡，容易贴贴"
+    },
+    {
+      "key": "meal",
+      "name": "聚餐角",
+      "anchor": "foodBowl",
+      "bowl": "water",
+      "radius": 135,
+      "friendBonus": 1,
+      "hint": "把食盆和水盆摆在一起",
+      "effect": "更爱理毛，同餐亲密度 +1"
+    }
+  ],
+  "secrets": {
+    "id": "home",
+    "materials": [
+      "棉花",
+      "碎纸",
+      "小毛毯",
+      "旧衣服",
+      "柔软垫材"
+    ],
+    "hidingPlaces": [
+      "basket",
+      "stool",
+      "tea",
+      "bookcase",
+      "nightstand"
+    ],
+    "basket": {
+      "x": 325,
+      "depth": 0.82
+    },
+    "habits": {
+      "feed": "会回到老地方等你喂饭",
+      "sleep": "最爱在熟悉的小窝睡觉",
+      "ball": "睡醒就想找球玩",
+      "stash": "习惯存下几口夜宵",
+      "explore": "喜欢独自去探险",
+      "follow": "喜欢跟着你的指尖跑",
+      "shy": "见到陌生家具会先躲起来"
+    },
+    "incidents": {
+      "cushion": "把抱枕推歪了",
+      "tissue": "把纸巾撕了一地",
+      "bag": "把零食袋拖到了角落",
+      "ball": "把球推进了沙发底下",
+      "squat": "偷偷占了伙伴的小窝"
+    }
+  },
+  "accessories": {
+    "none": "不佩戴",
+    "bow": "蝴蝶结",
+    "scarf": "小围巾",
+    "crown": "小皇冠"
+  },
+  "achievements": [
+    {
+      "id": "rooms",
+      "name": "温馨小家",
+      "hint": "解锁全部房间",
+      "icon": 4
+    },
+    {
+      "id": "snacks",
+      "name": "零食鉴赏家",
+      "hint": "尝遍所有零食",
+      "icon": 12
+    },
+    {
+      "id": "kitchen",
+      "name": "厨房小能手",
+      "hint": "研发全部招牌菜系",
+      "icon": 0
+    },
+    {
+      "id": "rare",
+      "name": "鼠鼠观察员",
+      "hint": "发现全部稀有行为",
+      "icon": 7
+    }
+  ]
 }
 
 if (typeof module !== 'undefined') module.exports = GAME_DATA

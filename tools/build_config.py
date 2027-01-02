@@ -1,5 +1,6 @@
 """Compile system workbooks into the shared web / WeChat data module."""
 import argparse
+from itertools import combinations
 import json
 import math
 from pathlib import Path
@@ -83,7 +84,7 @@ def read_sheet(books, ref, fields, spec):
                 continue
             row[key] = value
         key = row[columns[offset]]
-        if name in ('角色帧', '行为权重'):
+        if name in ('角色帧', '行为权重', '加量菜名'):
             key = (key, row[columns[1]])
         require(key not in rows, f'{title} 第 {cells[0].row} 行重复键 {key}')
         rows[key] = row
@@ -93,6 +94,10 @@ def read_sheet(books, ref, fields, spec):
         diff = set(spec['keys']) ^ rows.keys()
         require(not diff, f'{title} 固定 ID 有增删，请检查 {diff}')
         return [rows[key] for key in spec['keys']]
+    if 'types' in spec:
+        diff = spec['types'].keys() ^ rows.keys()
+        require(not diff, f'{title} 参数 ID 有增删，请检查 {diff}')
+        return [rows[key] for key in spec['types']]
     missing = set(spec.get('required', [])) - rows.keys()
     require(not missing, f'{title} 缺少必要 ID {missing}')
     return list(rows.values())
@@ -186,6 +191,51 @@ def parameters(t):
     require(0 < values['maxOfflineSeconds'] <= values['maxOfflineGrowthSeconds'],
             '养成 / 参数 离线结算上限需为正数且不超过单次离线成长上限')
     require(values['startMinute'] < 1440, '行为.xlsx / 参数 startMinute 范围为 0～1439')
+    extra = life_parameters(t)
+    require(values.keys().isdisjoint(extra), '生活参数与全局参数 ID 重复')
+    values.update(extra)
+    return values
+
+
+def life_parameters(t):
+    types = SCHEMA['生活参数']['types']
+    values = {}
+    snacks = by_id(t['零食'])
+    for row in t['生活参数']:
+        key, value = row['id'], row['value']
+        kind = types[key]
+        title = f'生活.xlsx / 参数 {key}'
+        if kind == 'snack':
+            require(isinstance(value, str) and value in snacks and not snacks[value].get('party'),
+                    f'{title} 请填普通零食 ID')
+        elif kind == 'array':
+            try:
+                value = json.loads(str(value))
+            except ValueError as exc:
+                raise ValueError(f'{title} 需要整数数组') from exc
+            require(isinstance(value, list) and value and all(type(x) is int and number(x) for x in value),
+                    f'{title} 请填写非空整数数组')
+        else:
+            require(number(value) and value >= 0, f'{title} 需要非负数')
+            if kind in ('int', 'positive', 'stat'):
+                require(value == int(value), f'{title} 需要整数')
+                value = int(value)
+            if kind == 'positive':
+                require(value > 0, f'{title} 需要正整数')
+            if kind in ('chance', 'parent', 'stat'):
+                limit = {'chance': 1, 'parent': 0.5, 'stat': 100}[kind]
+                require(value <= limit, f'{title} 上限 {limit}')
+        values[key] = value
+    days = values['anniversaries']
+    require(days[0] > 0 and days == sorted(set(days)), '生活 / 参数 anniversaries 需严格递增且为正数')
+    require(values['lowLove'] < values['highLove'], '生活 / 参数 lowLove 应低于 highLove')
+    require(values['lightNapMin'] <= min(values['dawnNapMax'], values['nightNapMax']) and
+            values['lateNapMin'] <= values['lateNapMax'], '生活 / 参数 小睡时长上下界错误')
+    require(values['onlineWindow'] <= values['returnAfter'] <= values['fastForwardAfter'] <= 300,
+            '生活 / 参数 在线、返回、快速结算门槛应依次递增，逐秒模拟最多 300 秒')
+    require(values['nameLimit'] <= 6 and values['shopQuantityLimit'] <= 9999,
+            '生活 / 参数 名字最多 6 字，批量购买最多 9999 份')
+    require(values['summaryAfter'] > values['fastForwardAfter'], '生活 / 参数 离线报告需晚于快速结算门槛')
     return values
 
 
@@ -280,7 +330,12 @@ def behavior_tables(t):
         require(owner in owners and action in actions and row['weight'] >= 0, f'行为权重 检查 {owner} 和 {action}')
         owners[owner]['behaviorWeights'][action] = row['weight']
     minutes = [0] * 1440
+    transitions = by_id(t['光影过渡'])
     for key, period in periods.items():
+        transition = transitions[key]
+        require(0 <= transition['daylight'] <= 1 and transition['fadeIn'] >= 0 and transition['fadeOut'] > 0,
+                f'光影过渡 {key} 请检查日光强度、渐入和渐出时间')
+        period['lighting'].update({k: v for k, v in transition.items() if k != 'id'})
         require(0 < period['sleepThreshold'] <= 100 and period['energyDrainScale'] > 0, f'昼夜时段 {key} 门槛或倍率错误')
         light = period['lighting']
         tint = light.setdefault('ambientTint', None)
@@ -367,7 +422,7 @@ def artwork(t):
         region = crop(row, optional=True)
         if row['sheet'] in assets:
             foods[row['id']] = region
-    for entry in t['照顾属性'] + t['主粮包'] + t['家具玩具']:
+    for entry in t['照顾属性'] + t['主粮包'] + t['家具玩具'] + t['家庭成就']:
         require(-1 <= entry.get('icon', 0) < len(icons), f'图标序号越界 {entry}')
     return dict(assets=assets, frames=frames, clips=clips, icons=icons, food=foods)
 
@@ -472,6 +527,118 @@ def check_life_tables(t, sim, traits, art):
         require(not re.search('[{}]', clean), f'回忆事件 {key} 标题或正文变量错误')
 
 
+def recipe_variants(dishes, rows):
+    # 按基础配方的食材顺序导出，Excel 排序不应改变抽取口味和每日提示的顺序。
+    groups = {key: {} for key, dish in dishes.items() if not dish.get('fallback')}
+    for row in rows:
+        key, extra = row['dish'], row['extra']
+        require(key in groups, f'加量菜名 {key} 不是招牌料理')
+        parts = [part.strip() for part in extra.split('+')]
+        subset = frozenset(parts)
+        require(len(subset) == len(parts) and subset <= set(dishes[key]['recipe']),
+                f'加量菜名 {key} 的 {extra} 食材错误')
+        require(subset not in groups[key], f'加量菜名 {key} 的 {extra} 组合重复')
+        groups[key][subset] = row['name']
+    names = {}
+    for key, variants in groups.items():
+        recipe = dishes[key]['recipe']
+        names[key] = {}
+        for count in range(1, len(recipe) + 1):
+            for parts in combinations(recipe, count):
+                extra = '+'.join(parts)
+                require(frozenset(parts) in variants, f'加量菜名 {key} 缺少组合 {extra}')
+                names[key][extra] = variants[frozenset(parts)]
+    return names
+
+
+def stage_bonuses(t, stages, bonuses):
+    levels = {row['level']: row for row in t[bonuses]}
+    require(set(levels) == set(range(1, len(t[stages]) + 1)), f'{bonuses} 序号需从 1 开始逐一对应{stages}')
+    for i, stage in enumerate(t[stages], 1):
+        bonus = levels[i]
+        require(all(v >= 0 for v in bonus.values() if number(v)), f'{bonuses} 第 {i} 档不能为负')
+        stage.update({key: value for key, value in bonus.items() if key != 'level'})
+        if 'label' in bonus:
+            stage['label'] = (bonus['label'].replace('{减时}', str(bonus['giftReduce']))
+                              .replace('{心情}', str(bonus['petLove'])).replace('{硬币}', str(bonus['wishBonus'])))
+            require(not re.search('[{}]', stage['label']), f'{bonuses} 第 {i} 档提示变量错误')
+
+
+def home_rules(t, items):
+    for row in t['房间主题']:
+        require(row['price'] >= 0 and len(row['rug']) == 3 and re.fullmatch('#[a-fA-F0-9]{8}', row['wall']) and
+                all(re.fullmatch('#[a-fA-F0-9]{6}', color) for color in row['rug'] + [row['accent']]),
+                f"房间主题 {row['id']} 价格或配色错误")
+    for row in t['家具互动']:
+        key, effect = row['id'], row['effect']
+        require(key in items and row['seconds'] >= 0 and row['amount'] > 0, f'家具互动 {key} 家具、冷却或数量错误')
+        require(effect in ('love', 'energy', 'ingredient', 'snack'), f'家具互动 {key} 未知效果')
+        pool = row.get('pool', [])
+        if effect == 'snack':
+            choices = {food['id'] for food in t['零食'] if not food.get('party')}
+            require(pool and set(pool) <= choices, f'家具互动 {key} 请填普通零食 ID')
+        elif effect == 'ingredient':
+            require(set(pool) <= by_id(t['食材']).keys(), f'家具互动 {key} 食材 ID 错误')
+        else:
+            require(not pool, f'家具互动 {key} 非物品奖励请留空候选物品')
+        for field in ('hint', 'message'):
+            row[field] = row[field].replace('{数量}', str(row['amount']))
+            text = row[field]
+            if effect in ('ingredient', 'snack') and field == 'message':
+                text = text.replace('{食物}', '')
+            require(not re.search('[{}]', text), f'家具互动 {key} {field} 提示变量错误')
+    tags = {tag for item in items.values() for tag in item.get('tags', [])}
+    for zone in t['活动角']:
+        key = zone['key']
+        require(zone['anchor'] in items and zone['radius'] > 0 and zone['friendBonus'] >= 0,
+                f'活动角 {key} 家具、距离或加成错误')
+        require(('tag' in zone and zone['tag'] in tags and 'bowl' not in zone) or
+                ('tag' not in zone and zone.get('bowl') in ('food', 'water')), f'活动角 {key} 请填一个配对条件')
+        zone['effect'] = zone['effect'].replace('{亲密度}', str(zone['friendBonus']))
+    secret = t['小秘密'][0]
+    require(1 <= len(secret['materials']) <= 5 and len(set(secret['materials'])) == len(secret['materials']),
+            '小秘密 材料需为 1～5 种且不重复')
+    require(set(secret['hidingPlaces']) <= items.keys(), '小秘密 藏粮地点需填家具 ID')
+    require(0 <= secret['basket']['depth'] <= 1 and 0 <= secret['basket']['x'] <= 390, '小秘密 篮子坐标越界')
+    secret.update(habits={r['id']: r['text'] for r in t['习惯手记']}, incidents={r['id']: r['text'] for r in t['捣蛋事件']})
+    return dict(themes=by_id(t['房间主题']), interactions=by_id(t['家具互动']), zones=t['活动角'], secrets=secret,
+                accessories={r['id']: r['name'] for r in t['饰品']}, achievements=t['家庭成就'])
+
+
+def life_rules(t, sim, traits):
+    stage_bonuses(t, '羁绊阶段', '羁绊加成')
+    stage_bonuses(t, '伙伴关系', '伙伴加成')
+    for row in t['抚摸奖励']:
+        require(min(row['bond'], row['love']) >= 0, f"抚摸奖励 {row['id']} 不能为负")
+    income = sorted(t['离线收益'], key=lambda r: r['seconds'])
+    require(income[0]['seconds'] == 0 and all(r['seconds'] % 10 == 0 and r['scale'] >= 0 for r in income),
+            '离线收益 需从 0 秒开始，按 10 秒步长配置，倍率非负')
+    sim['offlineIncome'] = income
+    for row in t['食性修正']:
+        require(set(row['traits']) <= traits.keys() and row['appetite'] in by_id(t['食性概率']) and row['floor'] >= 0,
+                f"食性修正 {row['id']} 请检查性格、食性和权重下限")
+    titles = sorted(t['口味称号'], key=lambda r: r['order'])
+    for row in titles:
+        require(min(row['likes'], row['favorites'], row['dislikes']) >= 0 and
+                row.get('maxDislikes', row['dislikes']) >= row['dislikes'], f"口味称号 {row['name']} 门槛错误")
+    last = titles[-1]
+    require(not (last['likes'] or last['favorites'] or last['dislikes']) and 'maxDislikes' not in last,
+            '口味称号 最后一项请将下限设为 0 并留空上限')
+    actions = t['动作组合'][0]
+    poses = {'groom', 'nap', 'sniff', 'stand'}
+    require(set(actions['idleActions']) <= poses and set(actions['awakeIdleActions']) <= poses - {'nap'},
+            '动作组合 待机动作无效，清醒时不能小睡')
+    rare = {row['id'] for row in t['行为库'] if row['layer'] == 'rare' and not row.get('sleep')}
+    require(set(actions['feedRare']) <= rare, '动作组合 请填非睡眠的稀有行为 ID')
+    clues = {r['id']: r['clue'] for r in t['食材谜面']}
+    require(clues.keys() == by_id(t['食材']).keys(), '食材谜面 需对应商店全部食材 ID')
+    for row in t['投喂台词']:
+        require(not re.search('[{}]', (row['dish'] + row['snack']).replace('{食物}', '')),
+                f"投喂台词 {row['id']} 变量错误")
+    return dict(touch=by_id(t['抚摸奖励']), tasteTitles=titles, appetiteAdjustments=t['食性修正'],
+                actions=actions, recipeClues=clues, tasteLines=by_id(t['投喂台词']))
+
+
 def compile_data(t):
     sim = parameters(t)
     econ = economy(t, sim)
@@ -495,12 +662,16 @@ def compile_data(t):
             require(value >= 0 and int(value) == value, f'遗传参数 {key} 需非负整数')
     art = artwork(t)
     check_life_tables(t, sim, traits, art)
+    dishes = by_id(t['料理配方'])
+    items = furniture(t, art['assets'])
+    life = life_rules(t, sim, traits)
     return dict(sim=sim, timePeriods=periods, stats=t['照顾属性'], economy=econ,
                 wishes=by_id(t['心愿内容']), memories=by_id(t['回忆事件']),
                 snackTiers=t['零食解锁'], snacks=by_id(t['零食']), ingredients=by_id(t['食材']),
-                dishes=by_id(t['料理配方']), appetiteArchetypes=by_id(t['食性概率']),
-                rooms=t['房间解锁'], furniture=furniture(t, art['assets']), coats=t['毛色'], traits=traits,
-                starters=t['创始鼠'], behaviors=actions, genetics=genes, art=art)
+                dishes=dishes, recipeVariants=recipe_variants(dishes, t['加量菜名']), appetiteArchetypes=by_id(t['食性概率']),
+                rooms=t['房间解锁'], furniture=items, coats=t['毛色'], traits=traits,
+                starters=t['创始鼠'], behaviors=actions, genetics=genes, art=art,
+                **life, **home_rules(t, items))
 
 
 def render(data):
